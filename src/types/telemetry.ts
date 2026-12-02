@@ -20,8 +20,13 @@ export type FusionClassification =
 export type EventDisposition = 'ACCEPTED' | 'REJECTED' | 'REVIEW_REQUIRED';
 export type PassageDirection = 'INBOUND' | 'OUTBOUND' | 'NONE' | 'INDETERMINATE';
 
+export type InspectionResultStatus = 'PASS' | 'REVIEW_REQUIRED' | 'FLAGGED';
+export type HandlingStatusType = 'NORMAL' | 'IN_TRANSIT' | 'IMPACT_ALERT' | 'STATIONARY';
+
 export interface ToteRecord {
   toteId: string;
+  componentName: string;
+  barcodeQr: string;
   epc: string;
   bleDeviceId: string;
   skuSummary: string;
@@ -37,6 +42,27 @@ export interface ToteRecord {
   reliabilityScore: number;
   readQualityRisk: 'LOW' | 'MEDIUM' | 'HIGH';
   anomalyScore: number;
+  inspectionStatus: InspectionResultStatus | 'PENDING';
+  handlingStatus: HandlingStatusType;
+  updatedAt: string;
+  sourceMode: SourceTag;
+}
+
+export interface InspectionRecord {
+  id: string;
+  componentId: string;
+  componentName: string;
+  rfidEpc: string;
+  timestamp: string;
+  aiResult: InspectionResultStatus;
+  inspectionStatus: 'COMPLETED' | 'PENDING_REVIEW' | 'FLAGGED';
+  confidence: number | null;
+  anomalyIndicators: string[];
+  relatedHandlingEventId: string | null;
+  evidenceSummary: string;
+  evidenceType: 'USB_CAMERA' | 'SENSOR_FUSION' | 'MANUAL_QC';
+  imageDataUrl: string | null;
+  notes: string;
   sourceMode: SourceTag;
 }
 
@@ -479,6 +505,7 @@ export interface DashboardSnapshot {
   readQualityForecasts: ReadQualityForecast[];
   anomalies: TempShockAnomaly[];
   exceptions: ExceptionItem[];
+  inspections: InspectionRecord[];
   hardwareDevices: HardwareDeviceStatus[];
   hardwareConfig: HardwareConfig;
   simulationState: SimulationControlsState;

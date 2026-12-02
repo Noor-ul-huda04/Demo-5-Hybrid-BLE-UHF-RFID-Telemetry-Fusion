@@ -3,24 +3,34 @@ import path from 'node:path';
 import express from 'express';
 import { WebSocket, WebSocketServer } from 'ws';
 import { MODEL_VERSION } from './server/ai/gbdtFusionEngine.ts';
+import { analyzeCapturedComponentImage } from './server/ai/visionInspector.ts';
 import {
+  createComponentRecord,
   db,
   getAllBleBeacons,
   getAllTotes,
   getExceptions,
   getHardwareConfig,
+  getInspections,
   getRecentAnomalies,
   getRecentIrEvents,
   getRecentPredictions,
   getRecentRfidObservations,
   initSchema,
+  insertInspectionRecord,
   logOperatorAction,
   logSystemEvent,
   saveHardwareConfig,
 } from './server/db.ts';
 import { bleAdapter, irAdapter, probeLiveHardwareDevices, rfidAdapter } from './server/hardware/adapters.ts';
 import { telemetryEngine } from './server/simulation/engine.ts';
-import type { GatewayId, HardwareConfig, PassageDirection } from './src/types/telemetry.ts';
+import type {
+  GatewayId,
+  HardwareConfig,
+  InspectionResultStatus,
+  PassageDirection,
+  ToteRecord,
+} from './src/types/telemetry.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 
@@ -42,7 +52,7 @@ async function startServer(): Promise<void> {
   telemetryEngine.initialize();
 
   const app = express();
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '8mb' }));
 
   const server = http.createServer(app);
   const wss = new WebSocketServer({ server, path: '/ws' });
@@ -229,6 +239,137 @@ async function startServer(): Promise<void> {
   app.post('/api/anomalies/:id/ack', (req, res) => {
     telemetryEngine.acknowledgeAnomaly(req.params.id);
     res.json({ ok: true, snapshot: telemetryEngine.getSnapshot() });
+  });
+
+  // Register a new aerospace component into SQLite
+  app.post('/api/components', (req, res) => {
+    const body = req.body ?? {};
+    const componentId = String(body.componentId ?? '').trim();
+    const componentName = String(body.componentName ?? '').trim();
+    const epc = String(body.epc ?? '').trim().toUpperCase();
+    const barcodeQr = String(body.barcodeQr ?? '').trim() || `QR-${componentId}`;
+    const bleDeviceId = String(body.bleDeviceId ?? '').trim() || `BLE-${componentId}`;
+    const validLocations: Array<ToteRecord['currentLocation']> = [
+      'PORTAL_TRANSIT',
+      'DOCK_STAGING',
+      'AISLE_OUTBOUND',
+      'STEEL_RACK_2_5M',
+    ];
+    const location: ToteRecord['currentLocation'] = validLocations.includes(body.location)
+      ? body.location
+      : 'DOCK_STAGING';
+
+    if (!componentId || !componentName || !epc) {
+      res.status(400).json({ error: 'Component ID, Component Name, and RFID Tag EPC are required.' });
+      return;
+    }
+
+    const activeSource = getHardwareConfig().operatingMode === 'SIMULATION' ? 'SIMULATED' : 'LIVE_HARDWARE';
+    try {
+      createComponentRecord({
+        componentId,
+        componentName,
+        epc,
+        barcodeQr,
+        bleDeviceId,
+        location,
+        sourceMode: activeSource,
+      });
+      logOperatorAction('ADD_COMPONENT', componentId, `Registered aerospace component ${componentName} (${epc})`);
+      const snapshot = telemetryEngine.getSnapshot();
+      broadcastSnapshot(snapshot);
+      res.json({ ok: true, snapshot });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to create component';
+      res.status(409).json({ error: msg.includes('UNIQUE') ? 'Component ID or RFID EPC already exists.' : msg });
+    }
+  });
+
+  // Record or analyze an AI inspection event
+  app.get('/api/inspections', (_req, res) => {
+    const activeSource = getHardwareConfig().operatingMode === 'SIMULATION' ? 'SIMULATED' : 'LIVE_HARDWARE';
+    res.json({ inspections: getInspections(120, activeSource) });
+  });
+
+  app.post('/api/inspections', async (req, res) => {
+    const body = req.body ?? {};
+    const componentId = String(body.componentId ?? '').trim();
+    const runAiVision = Boolean(body.runAiVision);
+    const imageDataUrl = typeof body.imageDataUrl === 'string' && body.imageDataUrl.startsWith('data:image/')
+      ? body.imageDataUrl
+      : null;
+    const notes = String(body.notes ?? '').trim();
+    const relatedHandlingEventId = body.relatedHandlingEventId ? String(body.relatedHandlingEventId) : null;
+
+    if (!componentId) {
+      res.status(400).json({ error: 'Select a registered component before recording an inspection.' });
+      return;
+    }
+
+    const activeSource = getHardwareConfig().operatingMode === 'SIMULATION' ? 'SIMULATED' : 'LIVE_HARDWARE';
+    const comp = getAllTotes(activeSource).find((t) => t.toteId === componentId);
+    if (!comp) {
+      res.status(404).json({ error: `Component ${componentId} was not found in active mode.` });
+      return;
+    }
+
+    let aiResult: InspectionResultStatus =
+      body.manualResult === 'PASS' || body.manualResult === 'FLAGGED' || body.manualResult === 'REVIEW_REQUIRED'
+        ? body.manualResult
+        : 'REVIEW_REQUIRED';
+    let confidence: number | null = null;
+    let anomalyIndicators: string[] = [];
+    let evidenceSummary = notes || 'Manual QC inspection logged';
+    let evidenceType: 'USB_CAMERA' | 'SENSOR_FUSION' | 'MANUAL_QC' = imageDataUrl ? 'USB_CAMERA' : 'MANUAL_QC';
+
+    if (runAiVision) {
+      if (!imageDataUrl) {
+        res.status(400).json({ error: 'Capture an image from a connected USB camera before running AI vision analysis.' });
+        return;
+      }
+      try {
+        const vision = await analyzeCapturedComponentImage({
+          imageDataUrl,
+          componentId: comp.toteId,
+          componentName: comp.componentName,
+        });
+        aiResult = vision.aiResult;
+        confidence = vision.confidence;
+        anomalyIndicators = vision.anomalyIndicators;
+        evidenceSummary = vision.summary;
+        evidenceType = 'USB_CAMERA';
+      } catch (err) {
+        res.status(503).json({
+          error: err instanceof Error ? err.message : 'AI Vision analysis failed.',
+        });
+        return;
+      }
+    }
+
+    const nowIso = new Date().toISOString();
+    insertInspectionRecord({
+      id: `INSP-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+      componentId: comp.toteId,
+      componentName: comp.componentName,
+      rfidEpc: comp.epc,
+      timestamp: nowIso,
+      aiResult,
+      inspectionStatus:
+        aiResult === 'PASS' ? 'COMPLETED' : aiResult === 'FLAGGED' ? 'FLAGGED' : 'PENDING_REVIEW',
+      confidence,
+      anomalyIndicators,
+      relatedHandlingEventId,
+      evidenceSummary,
+      evidenceType,
+      imageDataUrl,
+      notes,
+      sourceMode: activeSource,
+    });
+
+    logOperatorAction('RECORD_INSPECTION', comp.toteId, `Inspection logged: ${aiResult} (${evidenceType})`);
+    const snapshot = telemetryEngine.getSnapshot();
+    broadcastSnapshot(snapshot);
+    res.json({ ok: true, snapshot });
   });
 
   // CSV & JSON Exports with timestamps & modelVersion

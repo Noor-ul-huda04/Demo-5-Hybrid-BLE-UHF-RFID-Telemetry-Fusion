@@ -7,8 +7,11 @@ import type {
   BleBeaconState,
   ExceptionItem,
   FusionPrediction,
+  HandlingStatusType,
   HardwareConfig,
   HardwareDeviceStatus,
+  InspectionRecord,
+  InspectionResultStatus,
   IrGateEvent,
   OperatorActionLog,
   RfidObservation,
@@ -265,9 +268,37 @@ export function initSchema(): void {
       message TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS components_meta (
+      tote_id TEXT PRIMARY KEY,
+      component_name TEXT NOT NULL,
+      barcode_qr TEXT NOT NULL,
+      inspection_status TEXT NOT NULL DEFAULT 'PENDING',
+      handling_status TEXT NOT NULL DEFAULT 'NORMAL',
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS inspections (
+      id TEXT PRIMARY KEY,
+      component_id TEXT NOT NULL,
+      component_name TEXT NOT NULL,
+      rfid_epc TEXT NOT NULL,
+      timestamp TEXT NOT NULL,
+      ai_result TEXT NOT NULL,
+      inspection_status TEXT NOT NULL,
+      confidence REAL,
+      anomaly_indicators_json TEXT NOT NULL,
+      related_handling_event_id TEXT,
+      evidence_summary TEXT NOT NULL,
+      evidence_type TEXT NOT NULL,
+      image_data_url TEXT,
+      notes TEXT NOT NULL,
+      source_mode TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_rfid_ts ON rfid_observations(timestamp DESC);
     CREATE INDEX IF NOT EXISTS idx_pred_ts ON fusion_predictions(timestamp DESC);
     CREATE INDEX IF NOT EXISTS idx_ble_hist_ts ON ble_telemetry_history(timestamp DESC);
+    CREATE INDEX IF NOT EXISTS idx_inspections_ts ON inspections(timestamp DESC);
   `);
 }
 
@@ -323,26 +354,28 @@ export const DEFAULT_HARDWARE_CONFIG: HardwareConfig = {
 };
 
 const INITIAL_SKUS = [
-  'Fastener Kits · 24 units',
-  'Servo Actuators · 8 units',
-  'PLC I/O Modules · 12 units',
-  'Optical Encoders · 16 units',
-  'Pneumatic Valves · 18 units',
-  'Shielded Harnesses · 30 units',
-  'Thermal Relays · 20 units',
-  'Linear Bearings · 14 units',
-  'Proximity Sensors · 40 units',
-  'DIN Power Supplies · 10 units',
-  'Stepper Drivers · 15 units',
-  'Pressure Gauges · 22 units',
-  'Safety Interlocks · 12 units',
-  'Ethernet Switches · 6 units',
-  'Control Panels · 4 units',
+  'Turbine Blade Assembly · SN-TB101',
+  'Titanium Actuator Housing · SN-TA102',
+  'Avionics Bus Controller · SN-AB103',
+  'Hydraulic Servo Manifold · SN-HS104',
+  'Cryo Fuel Valve Body · SN-CF105',
+  'Composite Wing Rib · SN-CW106',
+  'Thermal Shield Relay · SN-TS107',
+  'Gimbal Bearing Ring · SN-GB108',
+  'Airframe Proximity Array · SN-AP109',
+  'Flight Power Bus Unit · SN-FP110',
+  'Flap Drive Gearbox · SN-FD111',
+  'Bleed Air Sensor Pod · SN-BA112',
+  'Landing Gear Interlock · SN-LG113',
+  'ARINC Data Concentrator · SN-AD114',
+  'Cockpit Harness Loom · SN-CH115',
 ];
 
 export function seedInitialInventory(forceReset = false): void {
   if (forceReset) {
     db.exec(`
+      DELETE FROM inspections;
+      DELETE FROM components_meta;
       DELETE FROM exceptions;
       DELETE FROM anomalies;
       DELETE FROM fusion_predictions;
@@ -601,29 +634,205 @@ export function upsertLiveBleBeacon(b: {
 }
 
 export function getAllTotes(sourceMode?: ToteRecord['sourceMode']): ToteRecord[] {
+  const baseQuery = `
+    SELECT t.*, m.component_name, m.barcode_qr, m.inspection_status, m.handling_status, m.updated_at
+    FROM totes t
+    LEFT JOIN components_meta m ON m.tote_id = t.tote_id
+  `;
   const rows = sourceMode
-    ? (db.prepare('SELECT * FROM totes WHERE source_mode = ? ORDER BY tote_id ASC').all(sourceMode) as Array<
+    ? (db.prepare(`${baseQuery} WHERE t.source_mode = ? ORDER BY t.tote_id ASC`).all(sourceMode) as Array<
         Record<string, unknown>
       >)
-    : (db.prepare('SELECT * FROM totes ORDER BY tote_id ASC').all() as Array<Record<string, unknown>>);
+    : (db.prepare(`${baseQuery} ORDER BY t.tote_id ASC`).all() as Array<Record<string, unknown>>);
+  const nowIso = new Date().toISOString();
+  return rows.map((r) => {
+    const toteId = String(r.tote_id);
+    const epc = String(r.epc);
+    const skuSummary = String(r.sku_summary);
+    const anomalyScore = Number(r.anomaly_score);
+    const zoneRole = r.zone_role as ToteRecord['zoneRole'];
+    const lastCrossing = r.last_verified_crossing_at ? String(r.last_verified_crossing_at) : null;
+    const defaultName = skuSummary.split('·')[0].trim() || `Component ${toteId}`;
+    const defaultQr = `QR-${toteId}-${epc.slice(-4)}`;
+    const defaultHandling: HandlingStatusType =
+      anomalyScore >= 0.7
+        ? 'IMPACT_ALERT'
+        : zoneRole === 'MOVING_CART'
+          ? 'IN_TRANSIT'
+          : lastCrossing
+            ? 'NORMAL'
+            : 'STATIONARY';
+    const defaultInspection: InspectionResultStatus | 'PENDING' =
+      anomalyScore >= 0.7 ? 'FLAGGED' : 'PENDING';
+
+    return {
+      toteId,
+      componentName: r.component_name ? String(r.component_name) : defaultName,
+      barcodeQr: r.barcode_qr ? String(r.barcode_qr) : defaultQr,
+      epc,
+      bleDeviceId: String(r.ble_device_id),
+      skuSummary,
+      criticalityWeight: Number(r.criticality_weight),
+      zoneRole,
+      currentLocation: r.current_location as ToteRecord['currentLocation'],
+      tagOrientationDeg: Number(r.tag_orientation_deg),
+      supportsTempHumidity: Boolean(r.supports_temp_humidity),
+      lastVerifiedCrossingAt: lastCrossing,
+      lastDirection: r.last_direction as ToteRecord['lastDirection'],
+      crossingCount: Number(r.crossing_count),
+      strayReadCount: Number(r.stray_read_count),
+      reliabilityScore: Number(r.reliability_score),
+      readQualityRisk: r.read_quality_risk as ToteRecord['readQualityRisk'],
+      anomalyScore,
+      inspectionStatus: (r.inspection_status
+        ? String(r.inspection_status)
+        : defaultInspection) as ToteRecord['inspectionStatus'],
+      handlingStatus: (r.handling_status
+        ? String(r.handling_status)
+        : defaultHandling) as ToteRecord['handlingStatus'],
+      updatedAt: r.updated_at ? String(r.updated_at) : (lastCrossing ?? nowIso),
+      sourceMode: r.source_mode as ToteRecord['sourceMode'],
+    };
+  });
+}
+
+export function createComponentRecord(input: {
+  componentId: string;
+  componentName: string;
+  epc: string;
+  barcodeQr: string;
+  bleDeviceId: string;
+  location: ToteRecord['currentLocation'];
+  sourceMode: ToteRecord['sourceMode'];
+}): void {
+  const nowIso = new Date().toISOString();
+  const zoneRole: ToteRecord['zoneRole'] =
+    input.location === 'PORTAL_TRANSIT' || input.location === 'DOCK_STAGING'
+      ? 'MOVING_CART'
+      : 'STATIONARY_RACK';
+
+  db.exec('BEGIN');
+  try {
+    db.prepare(`
+      INSERT INTO totes (
+        tote_id, epc, ble_device_id, sku_summary, criticality_weight, zone_role,
+        current_location, tag_orientation_deg, supports_temp_humidity,
+        last_verified_crossing_at, last_direction, crossing_count, stray_read_count,
+        reliability_score, read_quality_risk, anomaly_score, source_mode
+      ) VALUES (?, ?, ?, ?, 0.85, ?, ?, 0, 1, NULL, 'NONE', 0, 0, 0.95, 'LOW', 0, ?)
+    `).run(
+      input.componentId,
+      input.epc,
+      input.bleDeviceId,
+      `${input.componentName} · Registered`,
+      zoneRole,
+      input.location,
+      input.sourceMode
+    );
+
+    db.prepare(`
+      INSERT OR REPLACE INTO components_meta (
+        tote_id, component_name, barcode_qr, inspection_status, handling_status, updated_at
+      ) VALUES (?, ?, ?, 'PENDING', 'NORMAL', ?)
+    `).run(input.componentId, input.componentName, input.barcodeQr, nowIso);
+
+    db.prepare(`
+      INSERT OR IGNORE INTO ble_beacons (
+        ble_device_id, epc, tote_id, accel_x, accel_y, accel_z, motion_energy,
+        gateway_id, rssi_dbm, last_packet_at, packet_freshness_sec, connection_status,
+        supports_temp_humidity, external_temp_c, external_humidity_pct, temp_baseline_c,
+        temp_gradient_c_per_min, shock_peak_g, missing_packet_streak, source_mode
+      ) VALUES (?, ?, ?, 0, 0, 1.0, 0.01, NULL, NULL, NULL, 999, 'DISCONNECTED', 0, NULL, NULL, NULL, NULL, 1.0, 0, ?)
+    `).run(input.bleDeviceId, input.epc, input.componentId, input.sourceMode);
+
+    db.exec('COMMIT');
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // Ignore rollback errors
+    }
+    throw err;
+  }
+}
+
+export function insertInspectionRecord(rec: InspectionRecord): void {
+  db.exec('BEGIN');
+  try {
+    db.prepare(`
+      INSERT INTO inspections (
+        id, component_id, component_name, rfid_epc, timestamp, ai_result,
+        inspection_status, confidence, anomaly_indicators_json,
+        related_handling_event_id, evidence_summary, evidence_type,
+        image_data_url, notes, source_mode
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      rec.id,
+      rec.componentId,
+      rec.componentName,
+      rec.rfidEpc,
+      rec.timestamp,
+      rec.aiResult,
+      rec.inspectionStatus,
+      rec.confidence,
+      JSON.stringify(rec.anomalyIndicators),
+      rec.relatedHandlingEventId,
+      rec.evidenceSummary,
+      rec.evidenceType,
+      rec.imageDataUrl,
+      rec.notes,
+      rec.sourceMode
+    );
+
+    db.prepare(`
+      INSERT INTO components_meta (tote_id, component_name, barcode_qr, inspection_status, handling_status, updated_at)
+      VALUES (?, ?, ?, ?, 'NORMAL', ?)
+      ON CONFLICT(tote_id) DO UPDATE SET
+        inspection_status = excluded.inspection_status,
+        updated_at = excluded.updated_at
+    `).run(
+      rec.componentId,
+      rec.componentName,
+      `QR-${rec.componentId}-${rec.rfidEpc.slice(-4)}`,
+      rec.aiResult,
+      rec.timestamp
+    );
+
+    db.exec('COMMIT');
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      // Ignore rollback errors
+    }
+    throw err;
+  }
+}
+
+export function getInspections(limit = 120, sourceMode?: InspectionRecord['sourceMode']): InspectionRecord[] {
+  const rows = sourceMode
+    ? (db
+        .prepare('SELECT * FROM inspections WHERE source_mode = ? ORDER BY timestamp DESC LIMIT ?')
+        .all(sourceMode, limit) as Array<Record<string, unknown>>)
+    : (db.prepare('SELECT * FROM inspections ORDER BY timestamp DESC LIMIT ?').all(limit) as Array<
+        Record<string, unknown>
+      >);
   return rows.map((r) => ({
-    toteId: String(r.tote_id),
-    epc: String(r.epc),
-    bleDeviceId: String(r.ble_device_id),
-    skuSummary: String(r.sku_summary),
-    criticalityWeight: Number(r.criticality_weight),
-    zoneRole: r.zone_role as ToteRecord['zoneRole'],
-    currentLocation: r.current_location as ToteRecord['currentLocation'],
-    tagOrientationDeg: Number(r.tag_orientation_deg),
-    supportsTempHumidity: Boolean(r.supports_temp_humidity),
-    lastVerifiedCrossingAt: r.last_verified_crossing_at ? String(r.last_verified_crossing_at) : null,
-    lastDirection: r.last_direction as ToteRecord['lastDirection'],
-    crossingCount: Number(r.crossing_count),
-    strayReadCount: Number(r.stray_read_count),
-    reliabilityScore: Number(r.reliability_score),
-    readQualityRisk: r.read_quality_risk as ToteRecord['readQualityRisk'],
-    anomalyScore: Number(r.anomaly_score),
-    sourceMode: r.source_mode as ToteRecord['sourceMode'],
+    id: String(r.id),
+    componentId: String(r.component_id),
+    componentName: String(r.component_name),
+    rfidEpc: String(r.rfid_epc),
+    timestamp: String(r.timestamp),
+    aiResult: r.ai_result as InspectionRecord['aiResult'],
+    inspectionStatus: r.inspection_status as InspectionRecord['inspectionStatus'],
+    confidence: r.confidence !== null && r.confidence !== undefined ? Number(r.confidence) : null,
+    anomalyIndicators: JSON.parse(String(r.anomaly_indicators_json || '[]')) as string[],
+    relatedHandlingEventId: r.related_handling_event_id ? String(r.related_handling_event_id) : null,
+    evidenceSummary: String(r.evidence_summary),
+    evidenceType: r.evidence_type as InspectionRecord['evidenceType'],
+    imageDataUrl: r.image_data_url ? String(r.image_data_url) : null,
+    notes: String(r.notes),
+    sourceMode: r.source_mode as InspectionRecord['sourceMode'],
   }));
 }
 

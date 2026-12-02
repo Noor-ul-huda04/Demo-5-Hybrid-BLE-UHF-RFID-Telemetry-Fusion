@@ -14,6 +14,7 @@ import {
   getExceptions,
   getHardwareConfig,
   getHardwareDevices,
+  getInspections,
   getOperatorActions,
   getRecentAnomalies,
   getRecentIrEvents,
@@ -383,6 +384,8 @@ export class TelemetryEngine {
           });
           targetTote = {
             toteId: fallbackToteId,
+            componentName: `BLE Sensor Node (${b.dmac.slice(-4)})`,
+            barcodeQr: `QR-${fallbackToteId}-${b.dmac.slice(-4)}`,
             epc: fallbackEpc,
             bleDeviceId: b.dmac,
             skuSummary: `Live BLE KSensor (${b.dmac.slice(-4)})`,
@@ -398,6 +401,9 @@ export class TelemetryEngine {
             reliabilityScore: 0.9,
             readQualityRisk: 'LOW',
             anomalyScore: 0,
+            inspectionStatus: 'PENDING',
+            handlingStatus: (b.motionEnergy ?? 0) >= 0.25 ? 'IN_TRANSIT' : 'STATIONARY',
+            updatedAt: nowIso,
             sourceMode: 'LIVE_HARDWARE',
           };
           toteByBleMap.set(b.dmac, targetTote);
@@ -1301,6 +1307,7 @@ export class TelemetryEngine {
     const predictions = getRecentPredictions(160, activeSource);
     const anomalies = getRecentAnomalies(50, activeSource);
     const exceptions = getExceptions(80, activeSource);
+    const inspections = getInspections(120, activeSource);
     const hardwareDevices = getHardwareDevices();
     const operatorActions = getOperatorActions(40);
     const systemLogs = getSystemLogs(50);
@@ -1450,6 +1457,7 @@ export class TelemetryEngine {
       readQualityForecasts,
       anomalies,
       exceptions,
+      inspections,
       hardwareDevices,
       hardwareConfig: config,
       simulationState: { ...this.simState },
