@@ -1,17 +1,21 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   CheckCircle2,
+  Code2,
   Cpu,
   Plus,
   Radio,
   RefreshCw,
   Server,
+  Table as TableIcon,
   Wifi,
   X,
   XCircle,
 } from 'lucide-react';
-import type { DashboardSnapshot, HardwareConfig } from '../types/telemetry.ts';
+import type { DashboardSnapshot, GatewayEndpointStatus, HardwareConfig } from '../types/telemetry.ts';
 import { PortalVisual } from './PortalVisual.tsx';
+
+export type GatewayApiKey = GatewayEndpointStatus['key'];
 
 function fmtAgo(iso: string | null): string {
   if (!iso) return 'Never';
@@ -24,11 +28,21 @@ function fmtAgo(iso: string | null): string {
 
 export const DevicesPage: React.FC<{
   snapshot: DashboardSnapshot;
+  selectedApiKey?: GatewayApiKey;
+  onSelectApiKey?: (key: GatewayApiKey) => void;
   refreshingLive: boolean;
   onRefreshLive: () => Promise<void>;
   onProbeHardware: () => Promise<void>;
   onSaveConfig: (config: HardwareConfig) => Promise<void>;
-}> = ({ snapshot, refreshingLive, onRefreshLive, onProbeHardware, onSaveConfig }) => {
+}> = ({
+  snapshot,
+  selectedApiKey = 'rfid_latest',
+  onSelectApiKey,
+  refreshingLive,
+  onRefreshLive,
+  onProbeHardware,
+  onSaveConfig,
+}) => {
   const [probing, setProbing] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [deviceType, setDeviceType] = useState<'RFID' | 'BLE'>('RFID');
@@ -36,9 +50,23 @@ export const DevicesPage: React.FC<{
   const [port, setPort] = useState(String(snapshot.hardwareConfig.rfidReader.port));
   const [saving, setSaving] = useState(false);
 
+  const [activeApi, setActiveApi] = useState<GatewayApiKey>(selectedApiKey);
+  const [viewMode, setViewMode] = useState<'table' | 'json'>('table');
+
+  useEffect(() => {
+    setActiveApi(selectedApiKey);
+  }, [selectedApiKey]);
+
   const isLive = snapshot.operatingMode === 'LIVE_HARDWARE';
   const rfidEp = snapshot.liveGateway.endpoints.find((e) => e.key === 'rfid_latest');
   const bleEp = snapshot.liveGateway.endpoints.find((e) => e.key === 'ble_latest');
+  const activeEndpoint = snapshot.liveGateway.endpoints.find((e) => e.key === activeApi) ?? rfidEp;
+
+  const handleSelectApi = async (key: GatewayApiKey) => {
+    setActiveApi(key);
+    onSelectApiKey?.(key);
+    await onRefreshLive();
+  };
 
   const handleProbe = async () => {
     setProbing(true);
@@ -74,6 +102,7 @@ export const DevicesPage: React.FC<{
   const rows = [
     {
       id: 'rfid',
+      apiKey: 'rfid_latest' as GatewayApiKey | null,
       name: 'RFID Reader',
       type: 'UHF (4-Port)',
       model: 'GAO-4P',
@@ -84,6 +113,7 @@ export const DevicesPage: React.FC<{
     },
     {
       id: 'ble',
+      apiKey: 'ble_latest' as GatewayApiKey | null,
       name: 'BLE Gateway',
       type: 'BLE 5.0',
       model: 'GAO-217030',
@@ -94,6 +124,7 @@ export const DevicesPage: React.FC<{
     },
     {
       id: 'ir1',
+      apiKey: null,
       name: 'IR Gate 1',
       type: 'IR Sensor (IN)',
       model: 'IR-01',
@@ -104,6 +135,7 @@ export const DevicesPage: React.FC<{
     },
     {
       id: 'ir2',
+      apiKey: null,
       name: 'IR Gate 2',
       type: 'IR Sensor (OUT)',
       model: 'IR-02',
@@ -114,6 +146,7 @@ export const DevicesPage: React.FC<{
     },
     {
       id: 'edge',
+      apiKey: null,
       name: 'Edge Computer',
       type: 'AI Processor',
       model: 'IPC-01',
@@ -123,6 +156,13 @@ export const DevicesPage: React.FC<{
       icon: Cpu,
     },
   ];
+
+  const selectedApiPayload = (() => {
+    if (activeApi === 'rfid_latest') return snapshot.liveGateway.rfidLatest;
+    if (activeApi === 'rfid_history') return snapshot.liveGateway.rfidHistory;
+    if (activeApi === 'ble_latest') return snapshot.liveGateway.bleLatest;
+    return snapshot.liveGateway.bleHistory;
+  })();
 
   return (
     <div className="space-y-5">
@@ -182,11 +222,15 @@ export const DevicesPage: React.FC<{
                 {rows.map((row) => {
                   const Icon = row.icon;
                   return (
-                    <tr key={row.id} className="hover:bg-slate-50">
+                    <tr
+                      key={row.id}
+                      onClick={() => row.apiKey && void handleSelectApi(row.apiKey)}
+                      className={row.apiKey ? 'cursor-pointer hover:bg-blue-50/50' : 'hover:bg-slate-50'}
+                    >
                       <td className="py-3 pr-3 font-medium text-slate-900 whitespace-nowrap">
                         <span className="inline-flex items-center gap-2">
                           <Icon className="w-4 h-4 text-slate-600 shrink-0" />
-                          {row.name}
+                          <span>{row.name}</span>
                         </span>
                       </td>
                       <td className="py-3 px-3 text-slate-600 whitespace-nowrap">{row.type}</td>
@@ -232,37 +276,264 @@ export const DevicesPage: React.FC<{
         </div>
       </div>
 
-      {/* Live Aperture Gateway REST APIs Telemetry Strip */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-slate-900">Aperture Gateway REST API Endpoints</h2>
+      {/* Interactive Live Aperture Gateway REST APIs + Data Inspector */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold text-slate-900">Aperture Gateway REST API Endpoints</h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Click any endpoint card below to fetch and inspect its live JSON and decoded telemetry records
+            </p>
+          </div>
           <span className="text-xs font-mono text-slate-500">
             Last Sync: {snapshot.liveGateway.lastSyncAt ? fmtAgo(snapshot.liveGateway.lastSyncAt) : '—'}
           </span>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-          {snapshot.liveGateway.endpoints.map((ep) => (
-            <div key={ep.key} className="border border-slate-200 rounded-lg p-3 bg-slate-50/70">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-slate-900">{ep.label}</span>
-                <span
-                  className={`text-[11px] font-mono font-semibold ${
-                    ep.ok ? 'text-emerald-700' : 'text-red-700'
-                  }`}
+          {snapshot.liveGateway.endpoints.map((ep) => {
+            const selected = activeApi === ep.key;
+            return (
+              <button
+                key={ep.key}
+                type="button"
+                onClick={() => void handleSelectApi(ep.key)}
+                className={`text-left border rounded-lg p-3.5 transition-colors ${
+                  selected
+                    ? 'border-[#1D6FE8] bg-blue-50/70 ring-1 ring-[#1D6FE8]'
+                    : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100/80'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-900">{ep.label}</span>
+                  <span
+                    className={`text-[11px] font-mono font-semibold ${
+                      ep.ok ? 'text-emerald-700' : 'text-red-700'
+                    }`}
+                  >
+                    {ep.ok ? `${ep.latencyMs ?? 0} ms` : 'ERR'}
+                  </span>
+                </div>
+                <div className="font-mono text-[11px] text-slate-500 truncate mt-1" title={ep.url}>
+                  {ep.url}
+                </div>
+                <div className="mt-2 flex items-center justify-between text-[11px] font-mono">
+                  <span className="text-slate-700">
+                    {ep.recordCount} {ep.key.includes('history') ? 'batches' : 'records'}
+                  </span>
+                  <span className="text-[#1D6FE8] font-medium">
+                    {selected ? 'Inspecting' : 'View Data'}
+                  </span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Selected API Live Data Inspector */}
+        {activeEndpoint && (
+          <div className="border border-slate-200 rounded-lg overflow-hidden">
+            <div className="bg-slate-50 border-b border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 text-xs">
+                  <span className="font-semibold text-slate-900">{activeEndpoint.label}</span>
+                  <span className="font-mono text-[11px] text-slate-500">
+                    HTTP {activeEndpoint.httpStatus ?? '—'} ·{' '}
+                    {activeEndpoint.ok ? `${activeEndpoint.recordCount} items` : activeEndpoint.error ?? 'Error'}
+                  </span>
+                </div>
+                <div className="font-mono text-[11px] text-slate-600 truncate">{activeEndpoint.url}</div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1 p-0.5 bg-slate-200/70 rounded-md text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('table')}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded ${
+                      viewMode === 'table' ? 'bg-white text-slate-900 font-semibold shadow-xs' : 'text-slate-600'
+                    }`}
+                  >
+                    <TableIcon className="w-3.5 h-3.5" />
+                    Table
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('json')}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded ${
+                      viewMode === 'json' ? 'bg-white text-slate-900 font-semibold shadow-xs' : 'text-slate-600'
+                    }`}
+                  >
+                    <Code2 className="w-3.5 h-3.5" />
+                    Raw JSON
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={refreshingLive}
+                  onClick={() => void handleSelectApi(activeApi)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                 >
-                  {ep.ok ? `${ep.latencyMs ?? 0} ms` : 'ERR'}
-                </span>
-              </div>
-              <div className="font-mono text-[11px] text-slate-500 truncate mt-1" title={ep.url}>
-                {ep.url}
-              </div>
-              <div className="mt-2 text-[11px] font-mono text-slate-700">
-                {ep.recordCount} {ep.key.includes('history') ? 'batches' : 'records'}
+                  <RefreshCw className={`w-3 h-3 ${refreshingLive ? 'animate-spin' : ''}`} />
+                  Fetch Live
+                </button>
               </div>
             </div>
-          ))}
-        </div>
+
+            {viewMode === 'json' ? (
+              <pre className="p-4 text-[11px] font-mono bg-slate-950 text-slate-100 overflow-x-auto max-h-96 overflow-y-auto">
+                {JSON.stringify(selectedApiPayload, null, 2)}
+              </pre>
+            ) : (
+              <div className="overflow-x-auto max-h-96 overflow-y-auto">
+                {activeApi === 'rfid_latest' && (
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                      <tr>
+                        <th className="py-2 px-3">EPC</th>
+                        <th className="py-2 px-3">Antenna</th>
+                        <th className="py-2 px-3 text-right">RSSI</th>
+                        <th className="py-2 px-3 text-right">Count</th>
+                        <th className="py-2 px-3">Reader Serial</th>
+                        <th className="py-2 px-3">Timestamp</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {snapshot.liveGateway.rfidLatest.records.map((r, i) => (
+                        <tr key={`${r.epc}-${r.ant}-${r.timestamp}-${i}`} className="hover:bg-slate-50">
+                          <td className="py-2 px-3 font-mono font-medium text-slate-900">{r.epc}</td>
+                          <td className="py-2 px-3 font-mono text-[#1D6FE8]">{r.antennaId}</td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums">{r.rssiDbm} dBm</td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums">{r.count}</td>
+                          <td className="py-2 px-3 font-mono text-slate-600">{r.serialno}</td>
+                          <td className="py-2 px-3 font-mono text-slate-500">{r.timestamp}</td>
+                        </tr>
+                      ))}
+                      {snapshot.liveGateway.rfidLatest.records.length === 0 && (
+                        <tr>
+                          <td colSpan={6} className="py-8 text-center text-slate-500">
+                            No live UHF RFID records returned by this endpoint.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                )}
+
+                {activeApi === 'rfid_history' && (
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                      <tr>
+                        <th className="py-2 px-3">Received At</th>
+                        <th className="py-2 px-3">Reader Serials</th>
+                        <th className="py-2 px-3 text-right">Records</th>
+                        <th className="py-2 px-3 text-right">Unique EPCs</th>
+                        <th className="py-2 px-3">Antennas</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {snapshot.liveGateway.rfidHistory.batches.map((b, i) => (
+                        <tr key={`${b.receivedAt}-${i}`} className="hover:bg-slate-50">
+                          <td className="py-2 px-3 font-mono text-slate-900">{b.receivedAt}</td>
+                          <td className="py-2 px-3 font-mono text-slate-600">{b.serialnos.join(', ') || '—'}</td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums">{b.recordCount}</td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums text-[#1D6FE8]">{b.uniqueEpcs}</td>
+                          <td className="py-2 px-3 font-mono text-slate-600">
+                            {b.antennas.map((a) => `ANT-${a}`).join(', ')}
+                          </td>
+                        </tr>
+                      ))}
+                      {snapshot.liveGateway.rfidHistory.batches.length === 0 && (
+                        <tr>
+                          <td colSpan={5} className="py-8 text-center text-slate-500">
+                            No UHF RFID history batches returned by this endpoint.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                )}
+
+                {activeApi === 'ble_latest' && (
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                      <tr>
+                        <th className="py-2 px-3">DMAC</th>
+                        <th className="py-2 px-3">Frame Type</th>
+                        <th className="py-2 px-3 text-right">RSSI</th>
+                        <th className="py-2 px-3 text-right">Temp</th>
+                        <th className="py-2 px-3 text-right">Motion (g)</th>
+                        <th className="py-2 px-3 text-right">Battery</th>
+                        <th className="py-2 px-3">Timestamp</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {snapshot.liveGateway.bleLatest.beacons.map((b, i) => (
+                        <tr key={`${b.dmac}-${b.frameType}-${i}`} className="hover:bg-slate-50">
+                          <td className="py-2 px-3 font-mono font-medium text-slate-900">{b.dmac}</td>
+                          <td className="py-2 px-3 text-slate-700">{b.frameLabel}</td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums">{b.rssiDbm} dBm</td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums">
+                            {b.tempC !== null ? `${b.tempC.toFixed(1)} °C` : '—'}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums">
+                            {b.motionEnergy !== null ? b.motionEnergy.toFixed(3) : '—'}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums">
+                            {b.vbattMv !== null ? `${b.vbattMv} mV` : '—'}
+                          </td>
+                          <td className="py-2 px-3 font-mono text-slate-500">{b.time}</td>
+                        </tr>
+                      ))}
+                      {snapshot.liveGateway.bleLatest.beacons.length === 0 && (
+                        <tr>
+                          <td colSpan={7} className="py-8 text-center text-slate-500">
+                            No live BLE beacon objects returned by this endpoint.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                )}
+
+                {activeApi === 'ble_history' && (
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                      <tr>
+                        <th className="py-2 px-3">Received At</th>
+                        <th className="py-2 px-3">Gateway MAC</th>
+                        <th className="py-2 px-3 text-right">Total Objects</th>
+                        <th className="py-2 px-3 text-right">Unique DMACs</th>
+                        <th className="py-2 px-3 text-right">KSensor</th>
+                        <th className="py-2 px-3 text-right">Type 8 Env</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {snapshot.liveGateway.bleHistory.batches.map((b, i) => (
+                        <tr key={`${b.receivedAt}-${i}`} className="hover:bg-slate-50">
+                          <td className="py-2 px-3 font-mono text-slate-900">{b.receivedAt}</td>
+                          <td className="py-2 px-3 font-mono text-slate-600">{b.gmac}</td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums">{b.totalObjects}</td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums text-[#1D6FE8]">{b.uniqueDmacs}</td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums">{b.ksensorCount}</td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums">{b.type8Count}</td>
+                        </tr>
+                      ))}
+                      {snapshot.liveGateway.bleHistory.batches.length === 0 && (
+                        <tr>
+                          <td colSpan={6} className="py-8 text-center text-slate-500">
+                            No BLE history batches returned by this endpoint.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Add / Configure Device Modal */}

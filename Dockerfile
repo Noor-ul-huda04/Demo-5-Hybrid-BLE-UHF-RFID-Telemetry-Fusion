@@ -8,11 +8,11 @@ WORKDIR /app
 # Install dependencies first for optimal Docker layer caching
 COPY package.json ./
 COPY bun.lock* package-lock.json* ./
-RUN npm install --no-audit --no-fund
+RUN npm install --legacy-peer-deps --no-audit --no-fund
 
 # Copy source and build production Vite frontend bundle into /app/dist
 COPY . .
-RUN npm run build && npm prune --omit=dev
+RUN npm run build && npm prune --omit=dev --legacy-peer-deps
 
 FROM node:22-bookworm-slim AS runner
 

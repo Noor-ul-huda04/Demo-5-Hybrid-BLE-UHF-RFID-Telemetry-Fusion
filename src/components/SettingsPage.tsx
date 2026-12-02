@@ -24,6 +24,7 @@ export const SettingsPage: React.FC<{
   onProbeHardware: () => Promise<void>;
   onAckAnomaly: (id: string) => Promise<void>;
   onDemoAction: (action: string, params?: Record<string, unknown>) => Promise<void>;
+  onInspectApi?: (key: 'rfid_latest' | 'rfid_history' | 'ble_latest' | 'ble_history') => void;
 }> = ({
   snapshot,
   warehouseName,
@@ -36,6 +37,7 @@ export const SettingsPage: React.FC<{
   onProbeHardware,
   onAckAnomaly,
   onDemoAction,
+  onInspectApi,
 }) => {
   const [tab, setTab] = useState<SettingsTab>('SYSTEM');
   const [config, setConfig] = useState<HardwareConfig>(snapshot.hardwareConfig);
@@ -485,7 +487,18 @@ export const SettingsPage: React.FC<{
         <div className="space-y-4 text-xs">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
-              <label className="block font-medium text-slate-700 mb-1">UHF RFID Latest URL</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="font-medium text-slate-700">UHF RFID Latest URL</label>
+                {onInspectApi && (
+                  <button
+                    type="button"
+                    onClick={() => onInspectApi('rfid_latest')}
+                    className="text-[11px] font-medium text-[#1D6FE8] hover:underline"
+                  >
+                    View Live Data
+                  </button>
+                )}
+              </div>
               <input
                 type="text"
                 value={config.gatewayApis.rfidLatestUrl}
@@ -499,7 +512,18 @@ export const SettingsPage: React.FC<{
               />
             </div>
             <div>
-              <label className="block font-medium text-slate-700 mb-1">UHF RFID History URL</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="font-medium text-slate-700">UHF RFID History URL</label>
+                {onInspectApi && (
+                  <button
+                    type="button"
+                    onClick={() => onInspectApi('rfid_history')}
+                    className="text-[11px] font-medium text-[#1D6FE8] hover:underline"
+                  >
+                    View Live Data
+                  </button>
+                )}
+              </div>
               <input
                 type="text"
                 value={config.gatewayApis.rfidHistoryUrl}
@@ -513,7 +537,18 @@ export const SettingsPage: React.FC<{
               />
             </div>
             <div>
-              <label className="block font-medium text-slate-700 mb-1">BLE Latest URL</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="font-medium text-slate-700">BLE Latest URL</label>
+                {onInspectApi && (
+                  <button
+                    type="button"
+                    onClick={() => onInspectApi('ble_latest')}
+                    className="text-[11px] font-medium text-[#1D6FE8] hover:underline"
+                  >
+                    View Live Data
+                  </button>
+                )}
+              </div>
               <input
                 type="text"
                 value={config.gatewayApis.bleLatestUrl}
@@ -527,7 +562,18 @@ export const SettingsPage: React.FC<{
               />
             </div>
             <div>
-              <label className="block font-medium text-slate-700 mb-1">BLE History URL</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="font-medium text-slate-700">BLE History URL</label>
+                {onInspectApi && (
+                  <button
+                    type="button"
+                    onClick={() => onInspectApi('ble_history')}
+                    className="text-[11px] font-medium text-[#1D6FE8] hover:underline"
+                  >
+                    View Live Data
+                  </button>
+                )}
+              </div>
               <input
                 type="text"
                 value={config.gatewayApis.bleHistoryUrl}

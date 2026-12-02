@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { AnalyticsPage } from './components/AnalyticsPage.tsx';
 import { DashboardPage, type NavSection } from './components/DashboardPage.tsx';
-import { DevicesPage } from './components/DevicesPage.tsx';
+import { DevicesPage, type GatewayApiKey } from './components/DevicesPage.tsx';
 import { EventsPage } from './components/EventsPage.tsx';
 import { InventoryPage } from './components/InventoryPage.tsx';
 import { SettingsPage } from './components/SettingsPage.tsx';
@@ -71,6 +71,7 @@ export function App() {
 
   const [warehouseName, setWarehouseName] = useState('Warehouse A');
   const [eventSearchSeed, setEventSearchSeed] = useState('');
+  const [selectedApiKey, setSelectedApiKey] = useState<GatewayApiKey>('rfid_latest');
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
   const notifRef = useRef<HTMLDivElement | null>(null);
@@ -218,6 +219,12 @@ export function App() {
   const handleInspectToteEvents = (toteId: string) => {
     setEventSearchSeed(toteId);
     setSection('events');
+  };
+
+  const handleInspectApi = (key: GatewayApiKey) => {
+    setSelectedApiKey(key);
+    setSection('devices');
+    void handleRefreshLive();
   };
 
   const activeAlerts = useMemo(() => {
@@ -497,7 +504,9 @@ export function App() {
             </div>
           )}
 
-          {section === 'dashboard' && <DashboardPage snapshot={snapshot} onNavigate={setSection} />}
+          {section === 'dashboard' && (
+            <DashboardPage snapshot={snapshot} onNavigate={setSection} onInspectApi={handleInspectApi} />
+          )}
 
           {section === 'events' && (
             <EventsPage
@@ -520,6 +529,8 @@ export function App() {
           {section === 'devices' && (
             <DevicesPage
               snapshot={snapshot}
+              selectedApiKey={selectedApiKey}
+              onSelectApiKey={setSelectedApiKey}
               refreshingLive={refreshingLive}
               onRefreshLive={handleRefreshLive}
               onProbeHardware={handleProbeHardware}
@@ -540,6 +551,7 @@ export function App() {
               onProbeHardware={handleProbeHardware}
               onAckAnomaly={handleAckAnomaly}
               onDemoAction={handleDemoAction}
+              onInspectApi={handleInspectApi}
             />
           )}
         </main>

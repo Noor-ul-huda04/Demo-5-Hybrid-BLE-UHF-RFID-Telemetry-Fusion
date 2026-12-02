@@ -30,7 +30,8 @@ function fmtDirection(dir: string): string {
 export const DashboardPage: React.FC<{
   snapshot: DashboardSnapshot;
   onNavigate: (section: NavSection) => void;
-}> = ({ snapshot, onNavigate }) => {
+  onInspectApi?: (key: 'rfid_latest' | 'rfid_history' | 'ble_latest' | 'ble_history') => void;
+}> = ({ snapshot, onNavigate, onInspectApi }) => {
   const { kpis, predictions, analytics, liveGateway, hardwareDevices, simulationState } = snapshot;
   const isLive = snapshot.operatingMode === 'LIVE_HARDWARE';
 
@@ -155,7 +156,11 @@ export const DashboardPage: React.FC<{
             </div>
 
             <div className="md:col-span-5 space-y-3.5">
-              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+              <button
+                type="button"
+                onClick={() => (onInspectApi ? onInspectApi('rfid_latest') : onNavigate('devices'))}
+                className="w-full flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 hover:bg-slate-50 rounded px-1 -mx-1 transition-colors"
+              >
                 <div className="flex items-center gap-2 text-xs font-medium text-slate-800">
                   <span className={`w-2 h-2 rounded-full ${rfidOnline ? 'bg-blue-600' : 'bg-red-500'}`} />
                   <span>UHF RFID</span>
@@ -167,9 +172,13 @@ export const DashboardPage: React.FC<{
                 >
                   {rfidOnline ? 'Online' : 'Offline'}
                 </span>
-              </div>
+              </button>
 
-              <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
+              <button
+                type="button"
+                onClick={() => (onInspectApi ? onInspectApi('ble_latest') : onNavigate('devices'))}
+                className="w-full flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100 hover:bg-slate-50 rounded px-1 -mx-1 transition-colors"
+              >
                 <div className="flex items-center gap-2 text-xs font-medium text-slate-800">
                   <span className={`w-2 h-2 rounded-full ${bleOnline ? 'bg-sky-600' : 'bg-red-500'}`} />
                   <span>BLE Gateway</span>
@@ -181,7 +190,7 @@ export const DashboardPage: React.FC<{
                 >
                   {bleOnline ? 'Online' : 'Offline'}
                 </span>
-              </div>
+              </button>
 
               <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-slate-100">
                 <div className="flex items-center gap-2 text-xs font-medium text-slate-800">
