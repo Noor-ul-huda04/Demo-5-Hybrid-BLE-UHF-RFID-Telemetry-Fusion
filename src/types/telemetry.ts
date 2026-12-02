@@ -1,0 +1,503 @@
+export type OperatingMode = 'SIMULATION' | 'LIVE_HARDWARE';
+export type SourceTag = 'SIMULATED' | 'LIVE_HARDWARE';
+
+export type ToteZoneRole = 'MOVING_CART' | 'STATIONARY_RACK';
+export type ToteLocationState =
+  | 'PORTAL_TRANSIT'
+  | 'DOCK_STAGING'
+  | 'AISLE_OUTBOUND'
+  | 'STEEL_RACK_2_5M';
+
+export type AntennaId = 'ANT-1' | 'ANT-2' | 'ANT-3' | 'ANT-4';
+export type GatewayId = 'GW-BLE-01' | 'GW-BLE-02';
+export type IrGateId = 'IR-GATE-1' | 'IR-GATE-2';
+
+export type FusionClassification =
+  | 'GENUINE_CROSSING'
+  | 'STATIONARY_STRAY'
+  | 'UNCERTAIN';
+
+export type EventDisposition = 'ACCEPTED' | 'REJECTED' | 'REVIEW_REQUIRED';
+export type PassageDirection = 'INBOUND' | 'OUTBOUND' | 'NONE' | 'INDETERMINATE';
+
+export interface ToteRecord {
+  toteId: string;
+  epc: string;
+  bleDeviceId: string;
+  skuSummary: string;
+  criticalityWeight: number;
+  zoneRole: ToteZoneRole;
+  currentLocation: ToteLocationState;
+  tagOrientationDeg: number;
+  supportsTempHumidity: boolean;
+  lastVerifiedCrossingAt: string | null;
+  lastDirection: PassageDirection;
+  crossingCount: number;
+  strayReadCount: number;
+  reliabilityScore: number;
+  readQualityRisk: 'LOW' | 'MEDIUM' | 'HIGH';
+  anomalyScore: number;
+  sourceMode: SourceTag;
+}
+
+export interface RfidObservation {
+  id: string;
+  timestamp: string;
+  epc: string;
+  toteId: string;
+  readerId: string;
+  antennaId: AntennaId;
+  rssiDbm: number;
+  readCount: number;
+  readFrequencyHz: number;
+  antennaProgression: string;
+  rfPhaseRad: number | null;
+  dopplerHz: number | null;
+  classification: FusionClassification;
+  isSuspectedStray: boolean;
+  sourceMode: SourceTag;
+}
+
+export interface BleBeaconState {
+  bleDeviceId: string;
+  epc: string;
+  toteId: string;
+  accelX: number;
+  accelY: number;
+  accelZ: number;
+  motionEnergy: number;
+  gatewayId: GatewayId | null;
+  rssiDbm: number | null;
+  lastPacketAt: string | null;
+  packetFreshnessSec: number;
+  connectionStatus: 'CONNECTED' | 'STALE' | 'MISSING' | 'DISCONNECTED';
+  supportsTempHumidity: boolean;
+  externalTempC: number | null;
+  externalHumidityPct: number | null;
+  tempBaselineC: number | null;
+  tempGradientCPerMin: number | null;
+  shockPeakG: number;
+  missingPacketStreak: number;
+  sourceMode: SourceTag;
+}
+
+export interface IrGateEvent {
+  id: string;
+  timestamp: string;
+  gate1TriggeredAt: string | null;
+  gate2TriggeredAt: string | null;
+  gateSequence: string;
+  direction: PassageDirection;
+  passageConfirmed: boolean;
+  durationMs: number | null;
+  matchedToteIds: string[];
+  sensorHealth: 'NOMINAL' | 'DEGRADED' | 'FAULT';
+  sourceMode: SourceTag;
+}
+
+export interface FusionFeatureVector {
+  rssiMeanDbm: number;
+  rssiMaxDbm: number;
+  rssiTimeSlopeDbmPerSec: number;
+  readCount: number;
+  antennaDiversity: number;
+  antennaProgressionScore: number;
+  bleMotionEnergy: number;
+  blePacketFreshnessSec: number;
+  epcBleMappingConfidence: number;
+  irGateConfirmed: number;
+  irDirectionScore: number;
+  phaseDeltaRad: number | null;
+  dopplerHz: number | null;
+}
+
+export interface SensorReliabilityReport {
+  overallScore: number;
+  rssiStability: number;
+  bleFreshnessScore: number;
+  bleMissingPenalty: number;
+  gatewayConnectivityScore: number;
+  epcBleMappingScore: number;
+  irAvailabilityScore: number;
+  rfNoiseFloorDbm: number;
+  warnings: string[];
+}
+
+export interface FusionPrediction {
+  id: string;
+  timestamp: string;
+  modelVersion: string;
+  toteId: string;
+  epc: string;
+  bleDeviceId: string;
+  predictedClass: FusionClassification;
+  calibratedConfidence: number;
+  classProbabilities: {
+    GENUINE_CROSSING: number;
+    STATIONARY_STRAY: number;
+    UNCERTAIN: number;
+  };
+  disposition: EventDisposition;
+  direction: PassageDirection;
+  inferenceLatencyMs: number;
+  endToEndLatencyMs: number;
+  features: FusionFeatureVector;
+  reliability: SensorReliabilityReport;
+  supportingEvidence: string[];
+  explanation: string;
+  groundTruthLabel: 'CROSSING' | 'STATIONARY' | 'UNKNOWN';
+  rawRfidBaselineDecision: 'CROSSING' | 'NO_READ';
+  deterministicRuleDecision: 'CROSSING' | 'REJECTED';
+  sourceMode: SourceTag;
+}
+
+export interface ReadQualityForecast {
+  toteId: string;
+  epc: string;
+  predictedMissRiskPct: number;
+  riskLevel: 'LOW' | 'MEDIUM' | 'HIGH';
+  avgRssiDbm: number;
+  avgReadCount: number;
+  tagOrientationDeg: number;
+  rackMultipathFactor: number;
+  recommendations: string[];
+  rationale: string;
+}
+
+export interface TempShockAnomaly {
+  id: string;
+  timestamp: string;
+  toteId: string;
+  bleDeviceId: string;
+  anomalyType: 'TEMP_EXCURSION' | 'TEMP_GRADIENT' | 'HANDLING_SHOCK' | 'ABNORMAL_ACCEL';
+  severity: 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  anomalyScore: number;
+  measuredValue: number;
+  baselineValue: number;
+  unit: string;
+  measurementScope: 'EXTERNAL_TOTE_MOUNTED_BEACON';
+  description: string;
+  acknowledged: boolean;
+  sourceMode: SourceTag;
+}
+
+export interface ExceptionItem {
+  id: string;
+  timestamp: string;
+  toteId: string;
+  epc: string;
+  predictionId: string;
+  reason: string;
+  inventoryMismatchRisk: number;
+  affectedSkuCount: number;
+  confidenceScore: number;
+  expectedVerificationMinutes: number;
+  rescanRecommended: boolean;
+  aiPriorityScore: number;
+  fifoRank: number;
+  fixedThresholdRank: number;
+  recommendedAction: string;
+  actionRationale: string;
+  status: 'OPEN' | 'VERIFIED_CROSSING' | 'CONFIRMED_STRAY' | 'RESCAN_DISPATCHED';
+  resolvedBy: string | null;
+  resolvedAt: string | null;
+  sourceMode: SourceTag;
+}
+
+export interface HardwareDeviceStatus {
+  deviceId: string;
+  name: string;
+  category: 'UHF_RFID_READER' | 'BLE_GATEWAY' | 'IR_OPTICAL_GATE' | 'EDGE_PC' | 'POE_SWITCH';
+  ipAddress: string;
+  port: number | null;
+  protocol: string;
+  status: 'CONNECTED' | 'DISCONNECTED' | 'SIMULATED' | 'ERROR';
+  lastHeartbeatAt: string | null;
+  dataFreshnessSec: number | null;
+  lastError: string | null;
+  packetCount: number;
+  sourceMode: SourceTag;
+}
+
+export interface GatewayApisConfig {
+  enabled: boolean;
+  pollIntervalMs: number;
+  historyPollIntervalMs: number;
+  rfidLatestUrl: string;
+  rfidHistoryUrl: string;
+  bleLatestUrl: string;
+  bleHistoryUrl: string;
+}
+
+export interface HardwareConfig {
+  operatingMode: OperatingMode;
+  rfidReader: {
+    readerId: string;
+    ipAddress: string;
+    port: number;
+    protocol: 'LLRP_TCP' | 'HTTP_REST' | 'MQTT_JSON';
+    antennasEnabled: AntennaId[];
+    supportsPhaseDoppler: boolean;
+    pollIntervalMs: number;
+  };
+  bleGateways: Array<{
+    gatewayId: GatewayId;
+    ipAddress: string;
+    port: number;
+    protocol: 'MQTT_JSON' | 'HTTP_WEBHOOK' | 'WEBSOCKET';
+    mqttTopic: string;
+    zoneLabel: string;
+    enabled: boolean;
+  }>;
+  irSensors: {
+    interfaceType: 'MODBUS_TCP' | 'HTTP_GPIO_BRIDGE' | 'SERIAL_USB';
+    hostOrDevice: string;
+    port: number;
+    gate1PinOrRegister: string;
+    gate2PinOrRegister: string;
+    maxSequenceWindowMs: number;
+  };
+  gatewayApis: GatewayApisConfig;
+  systemSettings: {
+    confidenceAcceptThreshold: number;
+    confidenceRejectThreshold: number;
+    bleStaleThresholdSec: number;
+    bleMissingThresholdSec: number;
+    shockThresholdG: number;
+    tempDeviationThresholdC: number;
+    rfNoiseFloorDbm: number;
+  };
+}
+
+export interface GatewayEndpointStatus {
+  key: 'rfid_latest' | 'rfid_history' | 'ble_latest' | 'ble_history';
+  label: string;
+  category: 'UHF_RFID' | 'BLE';
+  url: string;
+  ok: boolean;
+  httpStatus: number | null;
+  lastFetchedAt: string | null;
+  latencyMs: number | null;
+  receivedAt: string | null;
+  recordCount: number;
+  error: string | null;
+}
+
+export interface LiveRfidRecord {
+  epc: string;
+  ant: number;
+  antennaId: AntennaId;
+  rssiRaw: number;
+  rssiDbm: number;
+  count: number;
+  customcode: string;
+  serialno: string;
+  timestamp: string;
+  receivedAt: string;
+}
+
+export interface LiveRfidHistoryBatch {
+  receivedAt: string;
+  recordCount: number;
+  uniqueEpcs: number;
+  antennas: number[];
+  serialnos: string[];
+  records: LiveRfidRecord[];
+}
+
+export type BleFrameKind = 'KSENSOR_IMU' | 'TYPE8_ENV' | 'IBEACON' | 'EDDYSTONE_UID' | 'RAW_ADV';
+
+export interface LiveBleBeaconRecord {
+  dmac: string;
+  frameType: number;
+  frameKind: BleFrameKind;
+  frameLabel: string;
+  rssiDbm: number;
+  time: string;
+  receivedAt: string;
+  gmac: string;
+  vbattMv: number | null;
+  tempC: number | null;
+  humidityPct: number | null;
+  accelX: number | null;
+  accelY: number | null;
+  accelZ: number | null;
+  magG: number | null;
+  motionEnergy: number | null;
+  uuid: string | null;
+  majorId: number | null;
+  minorId: number | null;
+  refPower: number | null;
+  nid: string | null;
+  sid: string | null;
+  advCnt: number | null;
+  secCnt: number | null;
+  rawDataHex: string | null;
+  hasImu: boolean;
+  hasTemp: boolean;
+}
+
+export interface LiveBleHistoryBatch {
+  receivedAt: string;
+  gmac: string;
+  totalObjects: number;
+  uniqueDmacs: number;
+  ksensorCount: number;
+  type8Count: number;
+  ibeaconCount: number;
+  eddystoneCount: number;
+}
+
+export interface LiveGatewaySnapshot {
+  lastSyncAt: string | null;
+  endpoints: GatewayEndpointStatus[];
+  rfidLatest: {
+    receivedAt: string | null;
+    serialnos: string[];
+    totalReads: number;
+    uniqueEpcCount: number;
+    records: LiveRfidRecord[];
+  };
+  rfidHistory: {
+    count: number;
+    maxRecordsRetained: number;
+    totalFrames: number;
+    uniqueEpcs: string[];
+    batches: LiveRfidHistoryBatch[];
+  };
+  bleLatest: {
+    receivedAt: string | null;
+    gmac: string | null;
+    totalObjects: number;
+    uniqueDmacCount: number;
+    ksensorCount: number;
+    type8Count: number;
+    beacons: LiveBleBeaconRecord[];
+  };
+  bleHistory: {
+    count: number;
+    maxRecordsRetained: number;
+    totalObjects: number;
+    uniqueDmacs: string[];
+    batches: LiveBleHistoryBatch[];
+  };
+}
+
+export interface SimulationControlsState {
+  running: boolean;
+  cartSpeedMps: number;
+  gw1Connected: boolean;
+  gw2Connected: boolean;
+  irSensorsOperational: boolean;
+  missingBleTotes: string[];
+  rotatedTagTotes: Record<string, number>;
+  tempExcursionToteId: string | null;
+  tempExcursionDeltaC: number;
+  activeCartProgressPct: number;
+  lastActionLabel: string;
+  cycleCount: number;
+}
+
+export interface AnalyticsSummary {
+  sampleCount: number;
+  sourceMode: SourceTag | 'MIXED';
+  modelVersion: string;
+  crossingPrecision: number;
+  crossingRecall: number;
+  falsePositivePerStationaryTagHour: number;
+  avgSensorReliability: number;
+  expectedCalibrationError: number;
+  gatewayDropoutConfidenceDrop: number;
+  latencyMs: {
+    p50: number;
+    p95: number;
+    p99: number;
+    endToEndAvg: number;
+  };
+  tempAnomalyPrecision: number;
+  shockAnomalyPrecision: number;
+  calibrationBins: Array<{
+    binLabel: string;
+    meanPredictedConf: number;
+    empiricalAccuracy: number;
+    count: number;
+  }>;
+  methodComparison: Array<{
+    method: 'RAW_RFID' | 'DETERMINISTIC_RULE' | 'AI_GBDT_FUSION';
+    label: string;
+    precision: number;
+    recall: number;
+    f1Score: number;
+    falsePositives: number;
+    truePositives: number;
+    trueNegatives: number;
+    falseNegatives: number;
+  }>;
+}
+
+export interface OperatorActionLog {
+  id: string;
+  timestamp: string;
+  actionType: string;
+  targetId: string;
+  details: string;
+  operatorName: string;
+}
+
+export interface SystemLogEntry {
+  id: string;
+  timestamp: string;
+  level: 'INFO' | 'WARN' | 'ERROR';
+  component: string;
+  message: string;
+}
+
+export interface DashboardSnapshot {
+  operatingMode: OperatingMode;
+  modelVersion: string;
+  generatedAt: string;
+  kpis: {
+    totalRegisteredTotes: number;
+    movingTotes: number;
+    stationaryTotes: number;
+    totalRfidReads: number;
+    verifiedPortalCrossings: number;
+    rejectedRfidEvents: number;
+    suspectedFalseReads: number;
+    bleGatewayStatus: string;
+    rfidReaderStatus: string;
+    irSensorStatus: string;
+    activeAnomalies: number;
+    aiClassificationConfidence: number;
+    openExceptions: number;
+  };
+  totes: ToteRecord[];
+  bleBeacons: BleBeaconState[];
+  rfidObservations: RfidObservation[];
+  irEvents: IrGateEvent[];
+  predictions: FusionPrediction[];
+  readQualityForecasts: ReadQualityForecast[];
+  anomalies: TempShockAnomaly[];
+  exceptions: ExceptionItem[];
+  hardwareDevices: HardwareDeviceStatus[];
+  hardwareConfig: HardwareConfig;
+  simulationState: SimulationControlsState;
+  analytics: AnalyticsSummary;
+  timelineSeries: Array<{
+    bucketLabel: string;
+    verifiedCrossings: number;
+    rejectedStrays: number;
+    uncertainEvents: number;
+    rawRfidReads: number;
+  }>;
+  antennaDistribution: Array<{
+    antennaId: AntennaId;
+    label: string;
+    movingReads: number;
+    stationaryStrayReads: number;
+    avgRssiDbm: number;
+  }>;
+  operatorActions: OperatorActionLog[];
+  systemLogs: SystemLogEntry[];
+  liveGateway: LiveGatewaySnapshot;
+}

@@ -1,0 +1,26 @@
+# Render Blueprint specification for Docker Web Service deployment
+# Docs: https://render.com/docs/blueprint-spec
+
+services:
+  - type: web
+    name: hybrid-ble-rfid-telemetry-fusion
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    autoDeployTrigger: commit
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "10000"
+      - key: DATA_DIR
+        value: /app/data
+      - key: GEMINI_API_KEY
+        sync: false
+    # Optional Persistent Disk (requires Starter plan or higher; update DATA_DIR to /var/data):
+    # disk:
+    #   name: telemetry-sqlite-data
+    #   mountPath: /var/data
+    #   sizeGB: 1

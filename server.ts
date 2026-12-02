@@ -1,0 +1,343 @@
+import http from 'node:http';
+import path from 'node:path';
+import express from 'express';
+import { WebSocket, WebSocketServer } from 'ws';
+import { MODEL_VERSION } from './server/ai/gbdtFusionEngine.ts';
+import {
+  db,
+  getAllBleBeacons,
+  getAllTotes,
+  getExceptions,
+  getHardwareConfig,
+  getRecentAnomalies,
+  getRecentIrEvents,
+  getRecentPredictions,
+  getRecentRfidObservations,
+  initSchema,
+  logOperatorAction,
+  logSystemEvent,
+  saveHardwareConfig,
+} from './server/db.ts';
+import { bleAdapter, irAdapter, probeLiveHardwareDevices, rfidAdapter } from './server/hardware/adapters.ts';
+import { telemetryEngine } from './server/simulation/engine.ts';
+import type { GatewayId, HardwareConfig, PassageDirection } from './src/types/telemetry.ts';
+
+const PORT = Number(process.env.PORT) || 3000;
+
+function toCsv(rows: Array<Record<string, unknown>>): string {
+  if (rows.length === 0) return '';
+  const headers = Object.keys(rows[0]);
+  const escape = (val: unknown) => {
+    const str = val === null || val === undefined ? '' : typeof val === 'object' ? JSON.stringify(val) : String(val);
+    if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  };
+  return [headers.join(','), ...rows.map((r) => headers.map((h) => escape(r[h])).join(','))].join('\n');
+}
+
+async function startServer(): Promise<void> {
+  initSchema();
+  telemetryEngine.initialize();
+
+  const app = express();
+  app.use(express.json({ limit: '2mb' }));
+
+  const server = http.createServer(app);
+  const wss = new WebSocketServer({ server, path: '/ws' });
+
+  const broadcastSnapshot = (snapshot: ReturnType<typeof telemetryEngine.getSnapshot>) => {
+    const payload = JSON.stringify({ type: 'snapshot', data: snapshot });
+    for (const client of wss.clients) {
+      if (client.readyState === WebSocket.OPEN) {
+        client.send(payload);
+      }
+    }
+  };
+
+  telemetryEngine.setBroadcaster(broadcastSnapshot);
+
+  wss.on('connection', (ws) => {
+    ws.send(JSON.stringify({ type: 'snapshot', data: telemetryEngine.getSnapshot() }));
+    ws.on('error', (err) => {
+      logSystemEvent('WARN', 'WebSocket', `Client socket error: ${err.message}`);
+    });
+  });
+
+  // Health & snapshot
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, modelVersion: MODEL_VERSION, timestamp: new Date().toISOString() });
+  });
+
+  app.get('/api/snapshot', (_req, res) => {
+    res.json(telemetryEngine.getSnapshot());
+  });
+
+  // Operating mode switch
+  app.post('/api/mode', async (req, res) => {
+    const mode = req.body?.operatingMode;
+    if (mode !== 'SIMULATION' && mode !== 'LIVE_HARDWARE') {
+      res.status(400).json({ error: 'operatingMode must be SIMULATION or LIVE_HARDWARE' });
+      return;
+    }
+    await telemetryEngine.switchOperatingMode(mode);
+    res.json({ ok: true, snapshot: telemetryEngine.getSnapshot() });
+  });
+
+  // Demo simulation controls
+  app.post('/api/demo/action', (req, res) => {
+    const { action, direction, speedMps, toteId, angleDeg, gatewayId, enabled, deltaC, peakG } = req.body ?? {};
+    const cfg = getHardwareConfig();
+    if (cfg.operatingMode !== 'SIMULATION' && action !== 'reset') {
+      res.status(409).json({
+        error: 'Simulation actions require SIMULATION mode. Switch operating mode back to Simulation first.',
+      });
+      return;
+    }
+
+    switch (action) {
+      case 'start':
+        telemetryEngine.setSimulationRunning(true);
+        break;
+      case 'stop':
+        telemetryEngine.setSimulationRunning(false);
+        break;
+      case 'reset':
+        telemetryEngine.resetDemo();
+        break;
+      case 'move_cart':
+        telemetryEngine.triggerPortalCrossingWave((direction as PassageDirection) ?? 'INBOUND', false);
+        break;
+      case 'rack_burst':
+        telemetryEngine.triggerStationaryRackBurst(false);
+        break;
+      case 'set_speed':
+        telemetryEngine.setCartSpeed(Number(speedMps ?? 1.15));
+        break;
+      case 'rotate_tag':
+        telemetryEngine.rotateToteTag(String(toteId ?? 'TOTE-01'), Number(angleDeg ?? 45));
+        break;
+      case 'toggle_gateway':
+        telemetryEngine.toggleGatewayConnection((gatewayId as GatewayId) ?? 'GW-BLE-01', Boolean(enabled));
+        break;
+      case 'toggle_missing_ble':
+        telemetryEngine.toggleMissingBle(String(toteId ?? 'TOTE-02'), Boolean(enabled));
+        break;
+      case 'toggle_ir':
+        telemetryEngine.toggleIrSensors(Boolean(enabled));
+        break;
+      case 'temp_excursion':
+        telemetryEngine.injectTemperatureExcursion(String(toteId ?? 'TOTE-03'), Number(deltaC ?? 6.4));
+        break;
+      case 'shock_event':
+        telemetryEngine.injectShockEvent(String(toteId ?? 'TOTE-04'), Number(peakG ?? 3.45));
+        break;
+      default:
+        res.status(400).json({ error: `Unknown demo action: ${String(action)}` });
+        return;
+    }
+
+    res.json({ ok: true, snapshot: telemetryEngine.getSnapshot() });
+  });
+
+  // Live Aperture Gateway APIs (UHF RFID & BLE latest + history)
+  app.get('/api/gateway/live', (_req, res) => {
+    res.json(telemetryEngine.getSnapshot().liveGateway);
+  });
+
+  app.post('/api/gateway/refresh', async (_req, res) => {
+    await telemetryEngine.syncGatewayAll(false);
+    res.json({ ok: true, snapshot: telemetryEngine.getSnapshot() });
+  });
+
+  // Hardware configuration & probe
+  app.put('/api/hardware/config', (req, res) => {
+    const incoming = req.body as Partial<HardwareConfig>;
+    const current = getHardwareConfig();
+    const updated: HardwareConfig = {
+      operatingMode: incoming.operatingMode ?? current.operatingMode,
+      rfidReader: { ...current.rfidReader, ...(incoming.rfidReader ?? {}) },
+      bleGateways: incoming.bleGateways ?? current.bleGateways,
+      irSensors: { ...current.irSensors, ...(incoming.irSensors ?? {}) },
+      gatewayApis: { ...current.gatewayApis, ...(incoming.gatewayApis ?? {}) },
+      systemSettings: { ...current.systemSettings, ...(incoming.systemSettings ?? {}) },
+    };
+    saveHardwareConfig(updated);
+    logOperatorAction('UPDATE_CONFIG', 'HARDWARE_SETTINGS', 'Saved hardware adapter & threshold configuration');
+    broadcastSnapshot(telemetryEngine.getSnapshot());
+    res.json({ ok: true, config: updated });
+  });
+
+  app.post('/api/hardware/probe', async (_req, res) => {
+    const devices = await probeLiveHardwareDevices();
+    await telemetryEngine.syncGatewayAll(false);
+    broadcastSnapshot(telemetryEngine.getSnapshot());
+    res.json({ ok: true, devices, snapshot: telemetryEngine.getSnapshot() });
+  });
+
+  // Live hardware ingestion endpoints
+  app.post('/api/ingest/rfid', (req, res) => {
+    const cfg = getHardwareConfig();
+    const validation = rfidAdapter.validateIncomingPayload(req.body ?? {}, cfg.rfidReader);
+    if (!validation.valid || !validation.normalized) {
+      res.status(400).json({ error: validation.error });
+      return;
+    }
+    const result = telemetryEngine.ingestLiveRfid(validation.normalized);
+    if (!result.ok) {
+      res.status(422).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  });
+
+  app.post('/api/ingest/ble', (req, res) => {
+    const validation = bleAdapter.validateIncomingPayload(req.body ?? {});
+    if (!validation.valid || !validation.normalized) {
+      res.status(400).json({ error: validation.error });
+      return;
+    }
+    const result = telemetryEngine.ingestLiveBle(validation.normalized);
+    if (!result.ok) {
+      res.status(422).json({ error: result.error });
+      return;
+    }
+    res.json(result);
+  });
+
+  app.post('/api/ingest/ir', (req, res) => {
+    const validation = irAdapter.validateIncomingPayload(req.body ?? {});
+    if (!validation.valid || !validation.normalized) {
+      res.status(400).json({ error: validation.error });
+      return;
+    }
+    res.json(telemetryEngine.ingestLiveIr(validation.normalized));
+  });
+
+  // Exception & anomaly resolution
+  app.post('/api/exceptions/:id/resolve', (req, res) => {
+    const { action } = req.body ?? {};
+    if (!['VERIFIED_CROSSING', 'CONFIRMED_STRAY', 'RESCAN_DISPATCHED'].includes(action)) {
+      res.status(400).json({ error: 'Invalid exception resolution action' });
+      return;
+    }
+    telemetryEngine.resolveException(req.params.id, action);
+    res.json({ ok: true, snapshot: telemetryEngine.getSnapshot() });
+  });
+
+  app.post('/api/anomalies/:id/ack', (req, res) => {
+    telemetryEngine.acknowledgeAnomaly(req.params.id);
+    res.json({ ok: true, snapshot: telemetryEngine.getSnapshot() });
+  });
+
+  // CSV & JSON Exports with timestamps & modelVersion
+  app.get('/api/export', (req, res) => {
+    const format = req.query.format === 'csv' ? 'csv' : 'json';
+    const dataset = String(req.query.dataset ?? 'predictions');
+    const exportedAt = new Date().toISOString();
+
+    const activeSource = getHardwareConfig().operatingMode === 'SIMULATION' ? 'SIMULATED' : 'LIVE_HARDWARE';
+    let rows: Array<Record<string, unknown>> = [];
+    if (dataset === 'rfid') {
+      rows = getRecentRfidObservations(500, activeSource).map((r) => ({ ...r, modelVersion: MODEL_VERSION, exportedAt }));
+    } else if (dataset === 'totes') {
+      rows = getAllTotes(activeSource).map((t) => ({ ...t, modelVersion: MODEL_VERSION, exportedAt }));
+    } else if (dataset === 'ble') {
+      rows = getAllBleBeacons(activeSource).map((b) => ({ ...b, modelVersion: MODEL_VERSION, exportedAt }));
+    } else if (dataset === 'ir') {
+      rows = getRecentIrEvents(200, activeSource).map((ev) => ({ ...ev, modelVersion: MODEL_VERSION, exportedAt }));
+    } else if (dataset === 'anomalies') {
+      rows = getRecentAnomalies(200, activeSource).map((a) => ({ ...a, modelVersion: MODEL_VERSION, exportedAt }));
+    } else if (dataset === 'exceptions') {
+      rows = getExceptions(200, activeSource).map((e) => ({ ...e, modelVersion: MODEL_VERSION, exportedAt }));
+    } else {
+      rows = getRecentPredictions(500, activeSource).map((p) => ({
+        id: p.id,
+        timestamp: p.timestamp,
+        modelVersion: p.modelVersion,
+        toteId: p.toteId,
+        epc: p.epc,
+        bleDeviceId: p.bleDeviceId,
+        predictedClass: p.predictedClass,
+        calibratedConfidence: p.calibratedConfidence,
+        disposition: p.disposition,
+        direction: p.direction,
+        inferenceLatencyMs: p.inferenceLatencyMs,
+        endToEndLatencyMs: p.endToEndLatencyMs,
+        reliabilityScore: p.reliability.overallScore,
+        groundTruthLabel: p.groundTruthLabel,
+        rawRfidBaselineDecision: p.rawRfidBaselineDecision,
+        deterministicRuleDecision: p.deterministicRuleDecision,
+        sourceMode: p.sourceMode,
+        exportedAt,
+      }));
+    }
+
+    if (format === 'csv') {
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="demo5_${dataset}_${Date.now()}.csv"`);
+      res.send(toCsv(rows));
+    } else {
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="demo5_${dataset}_${Date.now()}.json"`);
+      res.send(
+        JSON.stringify(
+          {
+            exportedAt,
+            modelVersion: MODEL_VERSION,
+            dataset,
+            operatingMode: getHardwareConfig().operatingMode,
+            recordCount: rows.length,
+            records: rows,
+          },
+          null,
+          2
+        )
+      );
+    }
+  });
+
+  // Vite middleware in dev, static dist in production
+  if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(process.cwd(), 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  const shutdown = (signal: string) => {
+    console.log(`Received ${signal}, shutting down gracefully...`);
+    telemetryEngine.stopLoop();
+    wss.close();
+    server.close(() => {
+      try {
+        db.close();
+      } catch {
+        // Ignore DB close errors during shutdown
+      }
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
+
+  server.listen(PORT, '0.0.0.0', () => {
+    console.log(`Demo 5 Edge Fusion Server running on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start Demo 5 server:', err);
+  process.exit(1);
+});

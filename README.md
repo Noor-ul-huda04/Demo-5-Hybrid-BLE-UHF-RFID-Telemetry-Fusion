@@ -1,11 +1,53 @@
-<div align="center">
+# Demo 5 — Hybrid BLE + UHF RFID Dock-Door & Aisle Telemetry Fusion Pipeline
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Industrial AIoT engineering prototype combining passive EPC Gen2 UHF RFID observations, 3-axis IMU BLE beacon telemetry, and dual IR optical gate ground truth through a calibrated Gradient-Boosted Decision Tree (GBDT) sensor fusion pipeline.
 
-  <h1>Built with AI Studio</h2>
+## Hardware Architecture
+- **4-port UHF RFID fixed reader** (`RDR-PORTAL-01`) with **4 circularly polarized panel antennas** (`ANT-1`..`ANT-4`) mounted on a **2.0 m × 2.4 m modular portal arch**
+- **1–2 GAO BLE gateways** (`GW-BLE-01` portal zone, `GW-BLE-02` rack/aisle zone)
+- **15 dual-tagged plastic totes** (`TOTE-01`..`TOTE-15`): 6 moving on a rolling cart, 9 stationary on a steel rack (~2.5 m standoff)
+- **2 IR optical gate sensors** (`IR-GATE-1`, `IR-GATE-2`) for independent passage and direction ground truth
+- **Network PoE switch + Edge PC** running SQLite persistence, REST/WebSocket APIs, and the AI fusion engine
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## Running Locally
+1. Install Node.js dependencies:
+   ```bash
+   npm install
+   ```
+2. Start the Edge PC server (Express + WebSockets + Vite on port `3000`):
+   ```bash
+   npm run dev
+   ```
+3. For production build and execution:
+   ```bash
+   npm run build
+   npm start
+   ```
+4. Optional Python 3.11 Edge MQTT Acquisition Bridge (`edge_python/`):
+   ```bash
+   pip install -r edge_python/requirements.txt
+   python3 edge_python/edge_acquisition.py
+   ```
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## Live Hardware Ingestion Endpoints
+When operating in **Live Hardware Mode**, adapters never fabricate connectivity. Real hardware services or the Python MQTT bridge post validated JSON payloads to:
+- `POST /api/ingest/rfid` (`epc`, `readerId`, `antennaId`, `rssiDbm`, `readCount`)
+- `POST /api/ingest/ble` (`bleDeviceId`, `gatewayId`, `accelX`, `accelY`, `accelZ`, optional `externalTempC`, `externalHumidityPct`)
+- `POST /api/ingest/ir` (`gateSequence`, `direction`, `passageConfirmed`, `durationMs`)
 
-</div>
+## Deploying to Render with Docker
+The repository includes a multi-stage `Dockerfile`, `.dockerignore`, and `render.yaml` Blueprint:
+
+1. **Blueprint Deploy (Recommended)**:
+   - Push this repository to GitHub/GitLab.
+   - In Render Dashboard, click **New -> Blueprint** and select your repository; Render reads `render.yaml` (`runtime: docker`, health check `/api/health`).
+2. **Manual Docker Web Service**:
+   - Click **New -> Web Service**, select your repository, and choose **Docker** as the runtime.
+   - Health Check Path: `/api/health`
+   - Environment variables: `NODE_ENV=production`, `PORT=10000`, `DATA_DIR=/app/data` (or `/var/data` if attaching a Render Persistent Disk on a paid plan).
+3. **Local Docker Verification**:
+   ```bash
+   docker build -t demo5-telemetry-fusion .
+   docker run --rm -p 10000:10000 -e PORT=10000 demo5-telemetry-fusion
+   ```
+

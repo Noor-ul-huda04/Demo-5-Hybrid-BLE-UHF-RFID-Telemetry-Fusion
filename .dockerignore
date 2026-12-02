@@ -1,0 +1,15 @@
+node_modules/
+dist/
+build/
+data/
+.git/
+.gitignore
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+.aistudio/
+coverage/
+edge_python/__pycache__/
+edge_python/.venv/
