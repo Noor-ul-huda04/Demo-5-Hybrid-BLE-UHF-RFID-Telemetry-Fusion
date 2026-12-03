@@ -39,8 +39,12 @@ export const DashboardPage: React.FC<{
   const bleEp = liveGateway.endpoints.find((e) => e.key === 'ble_latest');
   const irDev = hardwareDevices.find((d) => d.category === 'IR_OPTICAL_GATE');
 
-  const rfidOnline = isLive ? Boolean(rfidEp?.ok) : kpis.rfidReaderStatus === 'CONNECTED' || kpis.rfidReaderStatus === 'SIMULATED';
-  const bleOnline = isLive ? Boolean(bleEp?.ok) : kpis.bleGatewayStatus !== 'DISCONNECTED';
+  const rfidOnline = isLive
+    ? Boolean(rfidEp?.ok && rfidEp.serviceStatus === 'CONNECTED')
+    : kpis.rfidReaderStatus.includes('Simulated') || kpis.rfidReaderStatus === 'CONNECTED';
+  const bleOnline = isLive
+    ? Boolean(bleEp?.ok && bleEp.serviceStatus === 'CONNECTED')
+    : simulationState.gw1Connected || simulationState.gw2Connected;
   const irOnline = isLive ? irDev?.status === 'CONNECTED' : simulationState.irSensorsOperational;
 
   const latestPred = predictions[0] ?? null;
@@ -52,7 +56,8 @@ export const DashboardPage: React.FC<{
         : 'Uncertain'
     : 'Awaiting';
 
-  const healthPct = (analytics.avgSensorReliability * 100).toFixed(1);
+  const hasPredictions = predictions.length > 0;
+  const healthPct = hasPredictions ? `${(analytics.avgSensorReliability * 100).toFixed(1)}%` : '—';
   const recentEvents = predictions.slice(0, 4);
 
   return (
@@ -66,10 +71,14 @@ export const DashboardPage: React.FC<{
           <div className="min-w-0">
             <div className="text-xs font-medium text-slate-500">RFID Reads</div>
             <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums leading-tight mt-0.5">
-              {kpis.totalRfidReads}
+              {isLive ? (rfidEp?.ok ? liveGateway.rfidLatest.totalReads : 0) : kpis.totalRfidReads}
             </div>
-            <div className="text-[11px] font-medium text-emerald-700 mt-0.5 truncate">
-              {isLive ? `${liveGateway.rfidLatest.uniqueEpcCount} live EPCs` : 'Active window'}
+            <div className={`text-[11px] font-medium mt-0.5 truncate ${isLive && !rfidEp?.ok ? 'text-red-700' : 'text-emerald-700'}`}>
+              {isLive
+                ? rfidEp?.ok
+                  ? `${liveGateway.rfidLatest.uniqueEpcCount} live EPCs · ${kpis.totalRfidReads} total`
+                  : 'UHF API Disconnected'
+                : 'Active window'}
             </div>
           </div>
         </div>
@@ -83,7 +92,7 @@ export const DashboardPage: React.FC<{
             <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums leading-tight mt-0.5">
               {kpis.verifiedPortalCrossings}
             </div>
-            <div className="text-[11px] text-slate-500 mt-0.5">Today</div>
+            <div className="text-[11px] text-slate-500 mt-0.5">Recorded</div>
           </div>
         </div>
 
@@ -107,7 +116,7 @@ export const DashboardPage: React.FC<{
           <div className="min-w-0">
             <div className="text-xs font-medium text-slate-500">Avg. Processing</div>
             <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums leading-tight mt-0.5">
-              {Math.round(analytics.latencyMs.endToEndAvg)} ms
+              {hasPredictions ? `${Math.round(analytics.latencyMs.endToEndAvg)} ms` : '—'}
             </div>
             <div className="text-[11px] text-slate-500 mt-0.5">End-to-end fusion</div>
           </div>
@@ -120,10 +129,26 @@ export const DashboardPage: React.FC<{
           <div className="min-w-0">
             <div className="text-xs font-medium text-slate-500">System Health</div>
             <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums leading-tight mt-0.5">
-              {healthPct}%
+              {healthPct}
             </div>
-            <div className={`text-[11px] font-medium mt-0.5 ${rfidOnline && bleOnline ? 'text-emerald-700' : 'text-amber-700'}`}>
-              {isLive ? (rfidOnline && bleOnline ? 'Online' : 'Partial Link') : 'Simulator Online'}
+            <div
+              className={`text-[11px] font-medium mt-0.5 truncate ${
+                isLive
+                  ? liveGateway.liveUnavailable
+                    ? 'text-red-700'
+                    : rfidOnline && bleOnline
+                      ? 'text-emerald-700'
+                      : 'text-amber-700'
+                  : 'text-emerald-700'
+              }`}
+            >
+              {isLive
+                ? liveGateway.liveUnavailable
+                  ? 'Unavailable'
+                  : rfidOnline && bleOnline
+                    ? `Live (${rfidEp?.freshnessSec ?? 0}s fresh)`
+                    : 'Partial Link'
+                : 'Simulator Online'}
             </div>
           </div>
         </div>
@@ -134,9 +159,16 @@ export const DashboardPage: React.FC<{
         {/* Left: Dock-Door Portal (Real-time) */}
         <div className="xl:col-span-6 bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-sm font-semibold text-slate-900">
-              Dock-Door Portal <span className="font-normal text-slate-500">(Real-time)</span>
-            </h2>
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">
+                Dock-Door Portal <span className="font-normal text-slate-500">(Real-time)</span>
+              </h2>
+              {isLive && (
+                <div className="text-[11px] font-mono text-slate-500 mt-0.5">
+                  Last update: {liveGateway.lastSuccessAt ? fmtTime(liveGateway.lastSuccessAt) : 'No live sync yet'}
+                </div>
+              )}
+            </div>
             <button
               type="button"
               onClick={() => onNavigate('devices')}
@@ -167,10 +199,14 @@ export const DashboardPage: React.FC<{
                 </div>
                 <span
                   className={`text-[11px] font-medium px-2 py-0.5 rounded ${
-                    rfidOnline ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'
+                    rfidOnline
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : isLive && rfidEp?.serviceStatus === 'EMPTY'
+                        ? 'bg-amber-50 text-amber-700'
+                        : 'bg-red-50 text-red-700'
                   }`}
                 >
-                  {rfidOnline ? 'Online' : 'Offline'}
+                  {rfidOnline ? 'Online' : isLive && rfidEp?.serviceStatus === 'EMPTY' ? 'Empty' : 'Disconnected'}
                 </span>
               </button>
 
@@ -185,10 +221,14 @@ export const DashboardPage: React.FC<{
                 </div>
                 <span
                   className={`text-[11px] font-medium px-2 py-0.5 rounded ${
-                    bleOnline ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'
+                    bleOnline
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : isLive && bleEp?.serviceStatus === 'EMPTY'
+                        ? 'bg-amber-50 text-amber-700'
+                        : 'bg-red-50 text-red-700'
                   }`}
                 >
-                  {bleOnline ? 'Online' : 'Offline'}
+                  {bleOnline ? 'Online' : isLive && bleEp?.serviceStatus === 'EMPTY' ? 'Empty' : 'Disconnected'}
                 </span>
               </button>
 
@@ -208,11 +248,17 @@ export const DashboardPage: React.FC<{
 
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-2 text-xs font-medium text-slate-800">
-                  <span className="w-2 h-2 rounded-full bg-emerald-600" />
+                  <span className={`w-2 h-2 rounded-full ${isLive && liveGateway.liveUnavailable ? 'bg-amber-500' : 'bg-emerald-600'}`} />
                   <span>AI Fusion</span>
                 </div>
-                <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-emerald-50 text-emerald-700">
-                  Running
+                <span
+                  className={`text-[11px] font-medium px-2 py-0.5 rounded ${
+                    isLive && liveGateway.liveUnavailable
+                      ? 'bg-amber-50 text-amber-700'
+                      : 'bg-emerald-50 text-emerald-700'
+                  }`}
+                >
+                  {isLive && liveGateway.liveUnavailable ? 'Awaiting Data' : 'Running'}
                 </span>
               </div>
             </div>
@@ -298,7 +344,14 @@ export const DashboardPage: React.FC<{
           {/* Recent Events */}
           <div className="bg-white border border-slate-200 rounded-xl p-5 flex-1">
             <div className="flex items-center justify-between mb-3">
-              <h2 className="text-sm font-semibold text-slate-900">Recent Events</h2>
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-semibold text-slate-900">Recent Events</h2>
+                {isLive && liveGateway.liveUnavailable && recentEvents.length > 0 && (
+                  <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-mono text-[10px] font-semibold">
+                    Historical
+                  </span>
+                )}
+              </div>
               <button
                 type="button"
                 onClick={() => onNavigate('events')}

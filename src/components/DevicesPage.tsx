@@ -52,6 +52,9 @@ export const DevicesPage: React.FC<{
 
   const [activeApi, setActiveApi] = useState<GatewayApiKey>(selectedApiKey);
   const [viewMode, setViewMode] = useState<'table' | 'json'>('table');
+  const [historyRange, setHistoryRange] = useState<'ALL' | '15M' | '1H' | 'CUSTOM'>('ALL');
+  const [historyFrom, setHistoryFrom] = useState('');
+  const [historyTo, setHistoryTo] = useState('');
 
   useEffect(() => {
     setActiveApi(selectedApiKey);
@@ -59,8 +62,50 @@ export const DevicesPage: React.FC<{
 
   const isLive = snapshot.operatingMode === 'LIVE_HARDWARE';
   const rfidEp = snapshot.liveGateway.endpoints.find((e) => e.key === 'rfid_latest');
+  const rfidHistEp = snapshot.liveGateway.endpoints.find((e) => e.key === 'rfid_history');
   const bleEp = snapshot.liveGateway.endpoints.find((e) => e.key === 'ble_latest');
+  const bleHistEp = snapshot.liveGateway.endpoints.find((e) => e.key === 'ble_history');
   const activeEndpoint = snapshot.liveGateway.endpoints.find((e) => e.key === activeApi) ?? rfidEp;
+
+  const isTimestampInHistoryFilter = (iso: string) => {
+    const ms = Date.parse(iso);
+    if (!Number.isFinite(ms)) return true;
+    const now = Date.now();
+    if (historyRange === '15M') return now - ms <= 15 * 60 * 1000;
+    if (historyRange === '1H') return now - ms <= 60 * 60 * 1000;
+    if (historyRange === 'CUSTOM') {
+      const fMs = historyFrom ? Date.parse(historyFrom) : NaN;
+      const tMs = historyTo ? Date.parse(historyTo) : NaN;
+      if (Number.isFinite(fMs) && ms < fMs) return false;
+      if (Number.isFinite(tMs) && ms > tMs) return false;
+    }
+    return true;
+  };
+
+  const filteredRfidHistoryBatches = snapshot.liveGateway.rfidHistory.batches.filter((b) =>
+    isTimestampInHistoryFilter(b.receivedAt)
+  );
+  const filteredBleHistoryBatches = snapshot.liveGateway.bleHistory.batches.filter((b) =>
+    isTimestampInHistoryFilter(b.receivedAt)
+  );
+
+  const exportHistoryQuery = (() => {
+    const params = new URLSearchParams({
+      dataset: activeApi === 'ble_history' ? 'ble_history' : 'rfid_history',
+      format: 'csv',
+    });
+    if (historyRange === '15M') {
+      params.set('from', new Date(Date.now() - 15 * 60 * 1000).toISOString());
+    } else if (historyRange === '1H') {
+      params.set('from', new Date(Date.now() - 60 * 60 * 1000).toISOString());
+    } else if (historyRange === 'CUSTOM') {
+      const fMs = historyFrom ? Date.parse(historyFrom) : NaN;
+      const tMs = historyTo ? Date.parse(historyTo) : NaN;
+      if (Number.isFinite(fMs)) params.set('from', new Date(fMs).toISOString());
+      if (Number.isFinite(tMs)) params.set('to', new Date(tMs).toISOString());
+    }
+    return `/api/export?${params.toString()}`;
+  })();
 
   const handleSelectApi = async (key: GatewayApiKey) => {
     setActiveApi(key);
@@ -107,8 +152,9 @@ export const DevicesPage: React.FC<{
       type: 'UHF (4-Port)',
       model: 'GAO-4P',
       ip: isLive ? 'gateway.aperture...' : snapshot.hardwareConfig.rfidReader.ipAddress,
-      online: isLive ? Boolean(rfidEp?.ok) : true,
-      lastSeen: isLive ? fmtAgo(rfidEp?.lastFetchedAt ?? null) : 'Now',
+      online: isLive ? Boolean(rfidEp?.ok && rfidEp.serviceStatus === 'CONNECTED') : true,
+      statusLabel: isLive ? (rfidEp?.serviceStatus === 'CONNECTED' ? 'Online' : rfidEp?.serviceStatus === 'EMPTY' ? 'Empty' : 'Disconnected') : 'Online',
+      lastSeen: isLive ? fmtAgo(rfidEp?.lastSuccessAt ?? null) : 'Now',
       icon: Radio,
     },
     {
@@ -118,8 +164,9 @@ export const DevicesPage: React.FC<{
       type: 'BLE 5.0',
       model: 'GAO-217030',
       ip: isLive ? 'gateway.aperture...' : snapshot.hardwareConfig.bleGateways[0]?.ipAddress ?? '192.168.1.20',
-      online: isLive ? Boolean(bleEp?.ok) : snapshot.simulationState.gw1Connected,
-      lastSeen: isLive ? fmtAgo(bleEp?.lastFetchedAt ?? null) : 'Now',
+      online: isLive ? Boolean(bleEp?.ok && bleEp.serviceStatus === 'CONNECTED') : snapshot.simulationState.gw1Connected,
+      statusLabel: isLive ? (bleEp?.serviceStatus === 'CONNECTED' ? 'Online' : bleEp?.serviceStatus === 'EMPTY' ? 'Empty' : 'Disconnected') : snapshot.simulationState.gw1Connected ? 'Online' : 'Offline',
+      lastSeen: isLive ? fmtAgo(bleEp?.lastSuccessAt ?? null) : 'Now',
       icon: Wifi,
     },
     {
@@ -130,6 +177,7 @@ export const DevicesPage: React.FC<{
       model: 'IR-01',
       ip: snapshot.hardwareConfig.irSensors.hostOrDevice,
       online: isLive ? false : snapshot.simulationState.irSensorsOperational,
+      statusLabel: isLive ? 'Standby' : snapshot.simulationState.irSensorsOperational ? 'Online' : 'Offline',
       lastSeen: isLive ? 'Standby' : 'Now',
       icon: Server,
     },
@@ -141,6 +189,7 @@ export const DevicesPage: React.FC<{
       model: 'IR-02',
       ip: snapshot.hardwareConfig.irSensors.hostOrDevice,
       online: isLive ? false : snapshot.simulationState.irSensorsOperational,
+      statusLabel: isLive ? 'Standby' : snapshot.simulationState.irSensorsOperational ? 'Online' : 'Offline',
       lastSeen: isLive ? 'Standby' : 'Now',
       icon: Server,
     },
@@ -152,6 +201,7 @@ export const DevicesPage: React.FC<{
       model: 'IPC-01',
       ip: '127.0.0.1:3000',
       online: true,
+      statusLabel: 'Online',
       lastSeen: 'Now',
       icon: Cpu,
     },
@@ -159,10 +209,14 @@ export const DevicesPage: React.FC<{
 
   const selectedApiPayload = (() => {
     if (activeApi === 'rfid_latest') return snapshot.liveGateway.rfidLatest;
-    if (activeApi === 'rfid_history') return snapshot.liveGateway.rfidHistory;
+    if (activeApi === 'rfid_history') return { ...snapshot.liveGateway.rfidHistory, batches: filteredRfidHistoryBatches };
     if (activeApi === 'ble_latest') return snapshot.liveGateway.bleLatest;
-    return snapshot.liveGateway.bleHistory;
+    return { ...snapshot.liveGateway.bleHistory, batches: filteredBleHistoryBatches };
   })();
+
+  const recentErrors = snapshot.liveGateway.endpoints
+    .filter((ep) => !ep.ok && ep.error)
+    .map((ep) => `${ep.label}: ${ep.error}${ep.processingError ? ` (${ep.processingError})` : ''}`);
 
   return (
     <div className="space-y-5">
@@ -240,12 +294,12 @@ export const DevicesPage: React.FC<{
                         {row.online ? (
                           <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                            Online
+                            {row.statusLabel}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-slate-500 font-medium">
-                            <XCircle className="w-3.5 h-3.5 text-slate-400" />
-                            {isLive ? 'Standby' : 'Offline'}
+                          <span className={`inline-flex items-center gap-1 font-medium ${row.statusLabel === 'Disconnected' ? 'text-red-700' : 'text-slate-500'}`}>
+                            <XCircle className={`w-3.5 h-3.5 ${row.statusLabel === 'Disconnected' ? 'text-red-600' : 'text-slate-400'}`} />
+                            {row.statusLabel}
                           </span>
                         )}
                       </td>
@@ -269,25 +323,73 @@ export const DevicesPage: React.FC<{
           <div className="flex-1 flex items-center justify-center">
             <PortalVisual
               showTopologyLabels={true}
-              rfidActive={isLive ? Boolean(rfidEp?.ok) : true}
+              rfidActive={isLive ? Boolean(rfidEp?.ok && rfidEp.serviceStatus === 'CONNECTED') : true}
               irActive={isLive ? false : snapshot.simulationState.irSensorsOperational}
             />
           </div>
         </div>
       </div>
 
-      {/* Interactive Live Aperture Gateway REST APIs + Data Inspector */}
+      {/* Interactive Live Aperture Gateway REST APIs + Diagnostics & Data Inspector */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-slate-900">Aperture Gateway REST API Endpoints</h2>
+            <h2 className="text-sm font-semibold text-slate-900">Aperture Gateway REST API Endpoints &amp; Diagnostics</h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Click any endpoint card below to fetch and inspect its live JSON and decoded telemetry records
+              Real-time latest and historical telemetry endpoints · Click any endpoint card to inspect decoded records or raw JSON
             </p>
           </div>
           <span className="text-xs font-mono text-slate-500">
-            Last Sync: {snapshot.liveGateway.lastSyncAt ? fmtAgo(snapshot.liveGateway.lastSyncAt) : '—'}
+            Last Sync: {snapshot.liveGateway.lastSyncAt ? fmtAgo(snapshot.liveGateway.lastSyncAt) : '—'} · Last Success:{' '}
+            {snapshot.liveGateway.lastSuccessAt ? fmtAgo(snapshot.liveGateway.lastSuccessAt) : 'Never'}
           </span>
+        </div>
+
+        {/* API Diagnostics Summary Row */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
+            <div className="text-slate-500">UHF RFID Latest / History</div>
+            <div className="mt-1 font-mono font-semibold text-slate-900">
+              {snapshot.liveGateway.rfidServiceStatus} / {rfidHistEp?.serviceStatus ?? 'DISCONNECTED'}
+            </div>
+            <div className="text-[11px] font-mono text-slate-500 mt-0.5">
+              Freshness: {rfidEp?.freshnessSec !== null && rfidEp?.freshnessSec !== undefined ? `${rfidEp.freshnessSec}s` : 'Unavailable'}
+            </div>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
+            <div className="text-slate-500">BLE Latest / History</div>
+            <div className="mt-1 font-mono font-semibold text-slate-900">
+              {snapshot.liveGateway.bleServiceStatus} / {bleHistEp?.serviceStatus ?? 'DISCONNECTED'}
+            </div>
+            <div className="text-[11px] font-mono text-slate-500 mt-0.5">
+              Freshness: {bleEp?.freshnessSec !== null && bleEp?.freshnessSec !== undefined ? `${bleEp.freshnessSec}s` : 'Unavailable'}
+            </div>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
+            <div className="text-slate-500">Last Successful Sync</div>
+            <div className="mt-1 font-mono font-semibold text-slate-900 truncate">
+              {snapshot.liveGateway.lastSuccessAt
+                ? new Date(snapshot.liveGateway.lastSuccessAt).toLocaleTimeString('en-US', { hour12: false })
+                : 'None'}
+            </div>
+            <div className="text-[11px] font-mono text-slate-500 mt-0.5">
+              {snapshot.liveGateway.lastSuccessAt ? fmtAgo(snapshot.liveGateway.lastSuccessAt) : 'Awaiting connection'}
+            </div>
+          </div>
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
+            <div className="text-slate-500">Last API / Processing Error</div>
+            <div
+              className={`mt-1 font-mono text-[11px] font-medium truncate ${
+                recentErrors.length > 0 ? 'text-red-700' : 'text-emerald-700'
+              }`}
+              title={recentErrors[0] ?? 'None'}
+            >
+              {recentErrors[0] ?? 'None (All endpoints healthy)'}
+            </div>
+            <div className="text-[11px] font-mono text-slate-500 mt-0.5">
+              {recentErrors.length > 1 ? `+${recentErrors.length - 1} more` : 'No credentials exposed'}
+            </div>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -319,12 +421,18 @@ export const DevicesPage: React.FC<{
                 </div>
                 <div className="mt-2 flex items-center justify-between text-[11px] font-mono">
                   <span className="text-slate-700">
-                    {ep.recordCount} {ep.key.includes('history') ? 'batches' : 'records'}
+                    {ep.recordCount} {ep.key.includes('history') ? 'batches' : 'records'} ·{' '}
+                    {ep.freshnessSec !== null ? `${ep.freshnessSec}s` : 'N/A'}
                   </span>
                   <span className="text-[#1D6FE8] font-medium">
-                    {selected ? 'Inspecting' : 'View Data'}
+                    {selected ? 'Inspecting' : ep.serviceStatus}
                   </span>
                 </div>
+                {!ep.ok && ep.error && (
+                  <div className="mt-1.5 text-[10px] font-mono text-red-700 truncate" title={ep.error}>
+                    {ep.error}
+                  </div>
+                )}
               </button>
             );
           })}
@@ -335,17 +443,66 @@ export const DevicesPage: React.FC<{
           <div className="border border-slate-200 rounded-lg overflow-hidden">
             <div className="bg-slate-50 border-b border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
-                <div className="flex items-center gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="font-semibold text-slate-900">{activeEndpoint.label}</span>
                   <span className="font-mono text-[11px] text-slate-500">
                     HTTP {activeEndpoint.httpStatus ?? '—'} ·{' '}
-                    {activeEndpoint.ok ? `${activeEndpoint.recordCount} items` : activeEndpoint.error ?? 'Error'}
+                    {activeEndpoint.ok
+                      ? `${activeEndpoint.recordCount} items (${activeEndpoint.serviceStatus})`
+                      : activeEndpoint.error ?? 'Disconnected'}
                   </span>
+                  {((activeApi === 'rfid_history' && snapshot.liveGateway.rfidHistory.staleFromCache) ||
+                    (activeApi === 'ble_history' && snapshot.liveGateway.bleHistory.staleFromCache)) && (
+                    <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-mono text-[10px] font-semibold">
+                      Historical (Cached — Live API Disconnected)
+                    </span>
+                  )}
                 </div>
                 <div className="font-mono text-[11px] text-slate-600 truncate">{activeEndpoint.url}</div>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {(activeApi === 'rfid_history' || activeApi === 'ble_history') && (
+                  <>
+                    <select
+                      aria-label="History time range"
+                      value={historyRange}
+                      onChange={(e) => setHistoryRange(e.target.value as 'ALL' | '15M' | '1H' | 'CUSTOM')}
+                      className="border border-slate-300 rounded px-2 py-1 text-xs bg-white text-slate-800"
+                    >
+                      <option value="ALL">All Retained</option>
+                      <option value="15M">Last 15m</option>
+                      <option value="1H">Last 1h</option>
+                      <option value="CUSTOM">Custom Range</option>
+                    </select>
+                    {historyRange === 'CUSTOM' && (
+                      <div className="flex items-center gap-1.5 text-[11px]">
+                        <input
+                          type="datetime-local"
+                          aria-label="History start time"
+                          value={historyFrom}
+                          onChange={(e) => setHistoryFrom(e.target.value)}
+                          className="border border-slate-300 rounded px-1.5 py-1 bg-white font-mono"
+                        />
+                        <span className="text-slate-400">to</span>
+                        <input
+                          type="datetime-local"
+                          aria-label="History end time"
+                          value={historyTo}
+                          onChange={(e) => setHistoryTo(e.target.value)}
+                          className="border border-slate-300 rounded px-1.5 py-1 bg-white font-mono"
+                        />
+                      </div>
+                    )}
+                    <a
+                      href={exportHistoryQuery}
+                      className="px-2.5 py-1 text-xs font-medium rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                    >
+                      Export CSV
+                    </a>
+                  </>
+                )}
+
                 <div className="flex items-center gap-1 p-0.5 bg-slate-200/70 rounded-md text-xs">
                   <button
                     type="button"
@@ -396,7 +553,7 @@ export const DevicesPage: React.FC<{
                         <th className="py-2 px-3 text-right">RSSI</th>
                         <th className="py-2 px-3 text-right">Count</th>
                         <th className="py-2 px-3">Reader Serial</th>
-                        <th className="py-2 px-3">Timestamp</th>
+                        <th className="py-2 px-3">Timestamp (UTC)</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -404,16 +561,22 @@ export const DevicesPage: React.FC<{
                         <tr key={`${r.epc}-${r.ant}-${r.timestamp}-${i}`} className="hover:bg-slate-50">
                           <td className="py-2 px-3 font-mono font-medium text-slate-900">{r.epc}</td>
                           <td className="py-2 px-3 font-mono text-[#1D6FE8]">{r.antennaId}</td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums">{r.rssiDbm} dBm</td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums">{r.count}</td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums">
+                            {r.rssiDbm !== null ? `${r.rssiDbm} dBm` : '—'}
+                          </td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums">{r.count ?? '—'}</td>
                           <td className="py-2 px-3 font-mono text-slate-600">{r.serialno}</td>
-                          <td className="py-2 px-3 font-mono text-slate-500">{r.timestamp}</td>
+                          <td className="py-2 px-3 font-mono text-slate-500" title={`Raw: ${r.rawTimestamp ?? r.timestamp}`}>
+                            {r.timestamp}
+                          </td>
                         </tr>
                       ))}
                       {snapshot.liveGateway.rfidLatest.records.length === 0 && (
                         <tr>
                           <td colSpan={6} className="py-8 text-center text-slate-500">
-                            No live UHF RFID records returned by this endpoint.
+                            {rfidEp?.ok
+                              ? 'Connected to UHF RFID gateway, no active tag reads in latest response.'
+                              : 'UHF RFID latest telemetry unavailable — gateway disconnected or unreachable.'}
                           </td>
                         </tr>
                       )}
@@ -433,7 +596,7 @@ export const DevicesPage: React.FC<{
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {snapshot.liveGateway.rfidHistory.batches.map((b, i) => (
+                      {filteredRfidHistoryBatches.map((b, i) => (
                         <tr key={`${b.receivedAt}-${i}`} className="hover:bg-slate-50">
                           <td className="py-2 px-3 font-mono text-slate-900">{b.receivedAt}</td>
                           <td className="py-2 px-3 font-mono text-slate-600">{b.serialnos.join(', ') || '—'}</td>
@@ -444,10 +607,10 @@ export const DevicesPage: React.FC<{
                           </td>
                         </tr>
                       ))}
-                      {snapshot.liveGateway.rfidHistory.batches.length === 0 && (
+                      {filteredRfidHistoryBatches.length === 0 && (
                         <tr>
                           <td colSpan={5} className="py-8 text-center text-slate-500">
-                            No UHF RFID history batches returned by this endpoint.
+                            No UHF RFID history batches match the selected filter.
                           </td>
                         </tr>
                       )}
@@ -465,7 +628,7 @@ export const DevicesPage: React.FC<{
                         <th className="py-2 px-3 text-right">Temp</th>
                         <th className="py-2 px-3 text-right">Motion (g)</th>
                         <th className="py-2 px-3 text-right">Battery</th>
-                        <th className="py-2 px-3">Timestamp</th>
+                        <th className="py-2 px-3">Timestamp (UTC)</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -473,7 +636,9 @@ export const DevicesPage: React.FC<{
                         <tr key={`${b.dmac}-${b.frameType}-${i}`} className="hover:bg-slate-50">
                           <td className="py-2 px-3 font-mono font-medium text-slate-900">{b.dmac}</td>
                           <td className="py-2 px-3 text-slate-700">{b.frameLabel}</td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums">{b.rssiDbm} dBm</td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums">
+                            {b.rssiDbm !== null ? `${b.rssiDbm} dBm` : '—'}
+                          </td>
                           <td className="py-2 px-3 text-right font-mono tabular-nums">
                             {b.tempC !== null ? `${b.tempC.toFixed(1)} °C` : '—'}
                           </td>
@@ -489,7 +654,9 @@ export const DevicesPage: React.FC<{
                       {snapshot.liveGateway.bleLatest.beacons.length === 0 && (
                         <tr>
                           <td colSpan={7} className="py-8 text-center text-slate-500">
-                            No live BLE beacon objects returned by this endpoint.
+                            {bleEp?.ok
+                              ? 'Connected to BLE gateway, no beacon advertisements in latest response.'
+                              : 'BLE latest telemetry unavailable — gateway disconnected or unreachable.'}
                           </td>
                         </tr>
                       )}
@@ -510,7 +677,7 @@ export const DevicesPage: React.FC<{
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
-                      {snapshot.liveGateway.bleHistory.batches.map((b, i) => (
+                      {filteredBleHistoryBatches.map((b, i) => (
                         <tr key={`${b.receivedAt}-${i}`} className="hover:bg-slate-50">
                           <td className="py-2 px-3 font-mono text-slate-900">{b.receivedAt}</td>
                           <td className="py-2 px-3 font-mono text-slate-600">{b.gmac}</td>
@@ -520,10 +687,10 @@ export const DevicesPage: React.FC<{
                           <td className="py-2 px-3 text-right font-mono tabular-nums">{b.type8Count}</td>
                         </tr>
                       ))}
-                      {snapshot.liveGateway.bleHistory.batches.length === 0 && (
+                      {filteredBleHistoryBatches.length === 0 && (
                         <tr>
                           <td colSpan={6} className="py-8 text-center text-slate-500">
-                            No BLE history batches returned by this endpoint.
+                            No BLE history batches match the selected filter.
                           </td>
                         </tr>
                       )}

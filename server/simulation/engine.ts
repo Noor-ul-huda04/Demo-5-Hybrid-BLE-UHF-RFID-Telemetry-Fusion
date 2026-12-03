@@ -64,9 +64,10 @@ export class TelemetryEngine {
 
   private intervalHandle: NodeJS.Timeout | null = null;
   private gatewayLatestHandle: NodeJS.Timeout | null = null;
-  private gatewayHistoryHandle: NodeJS.Timeout | null = null;
   private isSyncingLatest = false;
   private isSyncingHistory = false;
+  private lastLatestPollAtMs = 0;
+  private lastHistoryPollAtMs = 0;
   private seenLiveRfidKeys = new Set<string>();
   private liveEpcIndex = new Map<string, number>();
   private lastAnomalyKeyTimes = new Map<string, number>();
@@ -118,8 +119,6 @@ export class TelemetryEngine {
         const cfg = getHardwareConfig();
         if (cfg.operatingMode === 'SIMULATION' && this.simState.running) {
           this.tickSimulation();
-        } else if (cfg.operatingMode === 'LIVE_HARDWARE') {
-          this.refreshLiveFreshness();
         }
       }, 2800);
     }
@@ -127,19 +126,19 @@ export class TelemetryEngine {
     if (!this.gatewayLatestHandle) {
       this.gatewayLatestHandle = setInterval(() => {
         const cfg = getHardwareConfig();
-        if (cfg.operatingMode === 'LIVE_HARDWARE' && cfg.gatewayApis?.enabled) {
+        if (cfg.operatingMode !== 'LIVE_HARDWARE' || !cfg.gatewayApis?.enabled) return;
+        const now = Date.now();
+        const latestInterval = Math.max(2000, cfg.gatewayApis.pollIntervalMs || 3000);
+        const historyInterval = Math.max(5000, cfg.gatewayApis.historyPollIntervalMs || 15000);
+        if (now - this.lastLatestPollAtMs >= latestInterval) {
+          this.lastLatestPollAtMs = now;
           void this.syncGatewayLatest();
         }
-      }, 3000);
-    }
-
-    if (!this.gatewayHistoryHandle) {
-      this.gatewayHistoryHandle = setInterval(() => {
-        const cfg = getHardwareConfig();
-        if (cfg.operatingMode === 'LIVE_HARDWARE' && cfg.gatewayApis?.enabled) {
+        if (now - this.lastHistoryPollAtMs >= historyInterval) {
+          this.lastHistoryPollAtMs = now;
           void this.syncGatewayHistory();
         }
-      }, 15000);
+      }, 1000);
     }
   }
 
@@ -152,10 +151,6 @@ export class TelemetryEngine {
       clearInterval(this.gatewayLatestHandle);
       this.gatewayLatestHandle = null;
     }
-    if (this.gatewayHistoryHandle) {
-      clearInterval(this.gatewayHistoryHandle);
-      this.gatewayHistoryHandle = null;
-    }
   }
 
   private emitSnapshot(): void {
@@ -165,12 +160,16 @@ export class TelemetryEngine {
   }
 
   async syncGatewayAll(initial = false): Promise<void> {
+    if (this.isSyncingLatest || this.isSyncingHistory) return;
     const cfg = getHardwareConfig();
     if (!cfg.gatewayApis?.enabled) return;
+    this.isSyncingLatest = true;
+    this.isSyncingHistory = true;
+    this.lastLatestPollAtMs = Date.now();
+    this.lastHistoryPollAtMs = Date.now();
     try {
       const { latest, history } = await apertureGatewayClient.fetchAll(cfg.gatewayApis);
       if (cfg.operatingMode === 'LIVE_HARDWARE') {
-        // Hydrate history on initial boot or when live DB has no RFID rows yet
         const liveRfidCount = (
           db.prepare("SELECT COUNT(*) as c FROM rfid_observations WHERE source_mode = 'LIVE_HARDWARE'").get() as {
             c: number;
@@ -184,6 +183,8 @@ export class TelemetryEngine {
             bleOk: history.bleOk,
             rfidSerialno: latest.rfidSerialno,
             bleGmac: latest.bleGmac,
+            rfidError: latest.rfidError,
+            bleError: latest.bleError,
             isHistoryHydration: true,
           });
         }
@@ -194,12 +195,17 @@ export class TelemetryEngine {
           bleOk: latest.bleOk,
           rfidSerialno: latest.rfidSerialno,
           bleGmac: latest.bleGmac,
+          rfidError: latest.rfidError,
+          bleError: latest.bleError,
           isHistoryHydration: false,
         });
       }
       this.emitSnapshot();
     } catch (err) {
-      logSystemEvent('WARN', 'GatewayPoller', `Initial gateway sync error: ${err instanceof Error ? err.message : String(err)}`);
+      logSystemEvent('WARN', 'GatewayPoller', `Gateway sync error: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      this.isSyncingLatest = false;
+      this.isSyncingHistory = false;
     }
   }
 
@@ -211,6 +217,7 @@ export class TelemetryEngine {
       if (!cfg.gatewayApis?.enabled) return;
       const latest = await apertureGatewayClient.fetchLatest(cfg.gatewayApis);
       if (cfg.operatingMode === 'LIVE_HARDWARE') {
+        this.refreshLiveFreshness(false);
         this.processLiveGatewayBatch({
           rfidRecords: latest.rfidRecords,
           bleBeacons: latest.bleBeacons,
@@ -218,6 +225,8 @@ export class TelemetryEngine {
           bleOk: latest.bleOk,
           rfidSerialno: latest.rfidSerialno,
           bleGmac: latest.bleGmac,
+          rfidError: latest.rfidError,
+          bleError: latest.bleError,
           isHistoryHydration: false,
         });
       }
@@ -235,7 +244,18 @@ export class TelemetryEngine {
     try {
       const cfg = getHardwareConfig();
       if (!cfg.gatewayApis?.enabled) return;
-      await apertureGatewayClient.fetchHistory(cfg.gatewayApis);
+      const history = await apertureGatewayClient.fetchHistory(cfg.gatewayApis);
+      if (cfg.operatingMode === 'LIVE_HARDWARE' && (history.rfidOk || history.bleOk)) {
+        this.processLiveGatewayBatch({
+          rfidRecords: history.rfidHistoryRecords.slice(0, 80),
+          bleBeacons: history.bleHistoryBeacons,
+          rfidOk: history.rfidOk,
+          bleOk: history.bleOk,
+          rfidSerialno: null,
+          bleGmac: null,
+          isHistoryHydration: true,
+        });
+      }
       this.emitSnapshot();
     } catch (err) {
       logSystemEvent('WARN', 'GatewayPoller', `History gateway poll failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -251,45 +271,66 @@ export class TelemetryEngine {
     bleOk: boolean;
     rfidSerialno: string | null;
     bleGmac: string | null;
+    rfidError?: string | null;
+    bleError?: string | null;
     isHistoryHydration: boolean;
   }): void {
     const cfg = getHardwareConfig();
     const nowIso = new Date().toISOString();
-    const { rfidRecords, bleBeacons, rfidOk, bleOk, rfidSerialno, bleGmac } = params;
+    const { rfidRecords, bleBeacons, rfidOk, bleOk, rfidSerialno, bleGmac, rfidError, bleError } = params;
 
-    // 1. Update hardware device statuses honestly from live API response
-    if (rfidOk) {
-      db.prepare(`
-        UPDATE hardware_devices
-        SET ip_address = ?, port = NULL, protocol = 'HTTP_REST', status = 'CONNECTED',
-            last_heartbeat_at = ?, data_freshness_sec = 0.5, last_error = NULL,
-            packet_count = packet_count + ?, source_mode = 'LIVE_HARDWARE'
-        WHERE device_id = 'RDR-PORTAL-01'
-      `).run(
-        `gateway.apertureventurestudio.com (${rfidSerialno ?? 'UHF'})`,
-        nowIso,
-        rfidRecords.length
-      );
-    }
+    // 1. Update hardware device statuses honestly from live latest API responses (never let history hydration mask a live disconnect)
+    if (!params.isHistoryHydration) {
+      if (rfidOk) {
+        db.prepare(`
+          UPDATE hardware_devices
+          SET ip_address = ?, port = NULL, protocol = 'HTTP_REST', status = 'CONNECTED',
+              last_heartbeat_at = ?, data_freshness_sec = 0.5, last_error = NULL,
+              packet_count = packet_count + ?, source_mode = 'LIVE_HARDWARE'
+          WHERE device_id = 'RDR-PORTAL-01'
+        `).run(
+          `gateway.apertureventurestudio.com (${rfidSerialno ?? 'UHF'})`,
+          nowIso,
+          rfidRecords.length
+        );
+      } else {
+        db.prepare(`
+          UPDATE hardware_devices
+          SET status = 'DISCONNECTED', last_error = ?, source_mode = 'LIVE_HARDWARE'
+          WHERE device_id = 'RDR-PORTAL-01'
+        `).run(rfidError ?? 'UHF RFID gateway API unavailable');
+      }
 
-    if (bleOk) {
-      db.prepare(`
-        UPDATE hardware_devices
-        SET ip_address = ?, port = NULL, protocol = 'HTTP_REST', status = 'CONNECTED',
-            last_heartbeat_at = ?, data_freshness_sec = 0.5, last_error = NULL,
-            packet_count = packet_count + ?, source_mode = 'LIVE_HARDWARE'
-        WHERE device_id = 'GW-BLE-01'
-      `).run(
-        `gateway.apertureventurestudio.com (${bleGmac ?? 'BLE'})`,
-        nowIso,
-        bleBeacons.length
-      );
-      db.prepare(`
-        UPDATE hardware_devices
-        SET status = 'CONNECTED', last_heartbeat_at = ?, data_freshness_sec = 0.5, last_error = NULL,
-            source_mode = 'LIVE_HARDWARE'
-        WHERE device_id = 'EDGE-PC-01'
-      `).run(nowIso);
+      if (bleOk) {
+        db.prepare(`
+          UPDATE hardware_devices
+          SET ip_address = ?, port = NULL, protocol = 'HTTP_REST', status = 'CONNECTED',
+              last_heartbeat_at = ?, data_freshness_sec = 0.5, last_error = NULL,
+              packet_count = packet_count + ?, source_mode = 'LIVE_HARDWARE'
+          WHERE device_id = 'GW-BLE-01'
+        `).run(
+          `gateway.apertureventurestudio.com (${bleGmac ?? 'BLE'})`,
+          nowIso,
+          bleBeacons.length
+        );
+        db.prepare(`
+          UPDATE hardware_devices
+          SET status = 'CONNECTED', last_heartbeat_at = ?, data_freshness_sec = 0.5, last_error = NULL,
+              source_mode = 'LIVE_HARDWARE'
+          WHERE device_id = 'EDGE-PC-01'
+        `).run(nowIso);
+      } else {
+        db.prepare(`
+          UPDATE hardware_devices
+          SET status = 'DISCONNECTED', last_error = ?, source_mode = 'LIVE_HARDWARE'
+          WHERE device_id = 'GW-BLE-01'
+        `).run(bleError ?? 'BLE gateway API unavailable');
+        db.prepare(`
+          UPDATE ble_beacons
+          SET connection_status = 'DISCONNECTED'
+          WHERE source_mode = 'LIVE_HARDWARE'
+        `).run();
+      }
     }
 
     // 2. Deduplicate and upsert live BLE beacons (prioritizing KSensor IMU + Type 8 Env beacons)
@@ -362,7 +403,14 @@ export class TelemetryEngine {
         getAllBleBeacons('LIVE_HARDWARE').map((x) => [x.bleDeviceId, x])
       );
 
-      for (const b of sensorBeacons.slice(0, 30)) {
+      const beaconsToPersist = Array.from(beaconByDmac.values()).filter(
+        (b, i) =>
+          (b.hasImu || b.hasTemp)
+            ? i < 40 || existingBeaconById.has(b.dmac) || toteByBleMap.has(b.dmac)
+            : existingBeaconById.has(b.dmac) || toteByBleMap.has(b.dmac)
+      );
+
+      for (const b of beaconsToPersist) {
         const existingBeacon = existingBeaconById.get(b.dmac);
         let targetTote =
           toteByBleMap.get(b.dmac) ??
@@ -411,10 +459,17 @@ export class TelemetryEngine {
           toteByEpcMap.set(fallbackEpc, targetTote);
         }
 
-        const parsedTs = Date.parse(b.time.replace(' ', 'T') + 'Z');
+        const parsedTs = Date.parse(b.time);
+        const packetIso = Number.isFinite(parsedTs) ? new Date(parsedTs).toISOString() : b.receivedAt;
         const freshnessSec = Number.isFinite(parsedTs)
-          ? Math.max(0.2, Math.min(60, Number(((Date.now() - parsedTs) / 1000).toFixed(1))))
-          : 1.0;
+          ? Math.max(0, Math.min(999, Number(((Date.now() - parsedTs) / 1000).toFixed(1))))
+          : 999;
+        const bleConnStatus: 'CONNECTED' | 'STALE' | 'DISCONNECTED' =
+          freshnessSec > cfg.systemSettings.bleMissingThresholdSec
+            ? 'DISCONNECTED'
+            : freshnessSec > cfg.systemSettings.bleStaleThresholdSec
+              ? 'STALE'
+              : 'CONNECTED';
 
         upsertLiveBleBeacon({
           bleDeviceId: b.dmac,
@@ -422,19 +477,20 @@ export class TelemetryEngine {
           toteId: targetTote.toteId,
           accelX: b.accelX ?? 0,
           accelY: b.accelY ?? 0,
-          accelZ: b.accelZ ?? 1.0,
-          motionEnergy: b.motionEnergy ?? 0.02,
+          accelZ: b.accelZ ?? 0,
+          motionEnergy: b.hasImu && b.motionEnergy !== null ? b.motionEnergy : 0,
+          hasImu: b.hasImu,
           gatewayId: 'GW-BLE-01',
           rssiDbm: b.rssiDbm,
-          lastPacketAt: nowIso,
-          packetFreshnessSec: Math.min(freshnessSec, 3.0),
-          connectionStatus: 'CONNECTED',
+          lastPacketAt: packetIso,
+          packetFreshnessSec: freshnessSec,
+          connectionStatus: bleConnStatus,
           supportsTempHumidity: b.hasTemp,
           externalTempC: b.tempC,
           externalHumidityPct: b.humidityPct,
           tempBaselineC: b.tempC !== null ? Number(b.tempC.toFixed(1)) : null,
           tempGradientCPerMin: b.hasTemp ? 0.01 : null,
-          shockPeakG: b.magG ?? 1.0,
+          shockPeakG: b.hasImu && b.magG !== null ? b.magG : 0,
         });
       }
 
@@ -457,40 +513,48 @@ export class TelemetryEngine {
         if (!tote) continue;
 
         const idx = this.liveEpcIndex.get(epc) ?? 1;
-        const pairedBeacon = beaconById.get(tote.bleDeviceId) ?? liveBeacons[0];
-        const obsList: RfidObservation[] = records.map((r, rIdx) => {
-          const parsedIso = (() => {
-            const d = new Date(r.timestamp.replace(' ', 'T'));
-            return Number.isNaN(d.getTime()) ? nowIso : d.toISOString();
-          })();
-          return {
-            id: `GW-RFID-${Date.now()}-${idx}-${rIdx}-${Math.random().toString(36).slice(2, 6)}`,
-            timestamp: parsedIso,
-            epc: r.epc,
-            toteId: tote.toteId,
-            readerId: r.serialno,
-            antennaId: r.antennaId,
-            rssiDbm: r.rssiDbm,
-            readCount: r.count,
-            readFrequencyHz: Number((records.length * 1.5).toFixed(1)),
-            antennaProgression:
-              records.length > 1
-                ? Array.from(new Set(records.map((x) => x.antennaId))).join(' -> ')
-                : `${r.antennaId} (Live Gateway)`,
-            rfPhaseRad: null,
-            dopplerHz: null,
-            classification: 'UNCERTAIN',
-            isSuspectedStray: false,
-            sourceMode: 'LIVE_HARDWARE',
-          };
-        });
+        const explicitBeacon = beaconById.get(tote.bleDeviceId);
+        const bleMappingSource: 'REGISTERED' | 'CORRELATED' | 'UNPAIRED' =
+          explicitBeacon
+            ? tote.skuSummary.startsWith('Live UHF Tag')
+              ? 'CORRELATED'
+              : 'REGISTERED'
+            : 'UNPAIRED';
+        const obsList: RfidObservation[] = records
+          .filter((r) => r.rssiDbm !== null)
+          .map((r, rIdx) => {
+            const parsedMs = Date.parse(r.timestamp);
+            const parsedIso = Number.isFinite(parsedMs) ? new Date(parsedMs).toISOString() : nowIso;
+            return {
+              id: `GW-RFID-${Date.now()}-${idx}-${rIdx}-${Math.random().toString(36).slice(2, 6)}`,
+              timestamp: parsedIso,
+              epc: r.epc,
+              toteId: tote.toteId,
+              readerId: r.serialno,
+              antennaId: r.antennaId,
+              rssiDbm: r.rssiDbm as number,
+              readCount: r.count ?? 1,
+              readFrequencyHz: Number((records.length * 1.5).toFixed(1)),
+              antennaProgression:
+                records.length > 1
+                  ? Array.from(new Set(records.map((x) => x.antennaId))).join(' -> ')
+                  : `${r.antennaId} (Live Gateway)`,
+              rfPhaseRad: null,
+              dopplerHz: null,
+              classification: 'UNCERTAIN',
+              isSuspectedStray: false,
+              sourceMode: 'LIVE_HARDWARE',
+            };
+          });
+
+        if (obsList.length === 0) continue;
 
         const recentSameTote = getRecentRfidObservations(12, 'LIVE_HARDWARE').filter((o) => o.epc === epc);
         const windowObs = [...recentSameTote.slice(0, 4).reverse(), ...obsList];
 
         const pred = classifyFusionEvent({
           tote,
-          bleBeacon: pairedBeacon,
+          bleBeacon: explicitBeacon,
           observations: windowObs,
           irEvent: null,
           irAvailable: false,
@@ -498,6 +562,7 @@ export class TelemetryEngine {
           config: cfg,
           groundTruthLabel: 'UNKNOWN',
           sourceMode: 'LIVE_HARDWARE',
+          bleMappingSource,
         });
 
         for (const o of obsList) {
@@ -568,7 +633,7 @@ export class TelemetryEngine {
     }
   }
 
-  private refreshLiveFreshness(): void {
+  private refreshLiveFreshness(broadcast = false): void {
     const beacons = getAllBleBeacons('LIVE_HARDWARE');
     const cfg = getHardwareConfig();
     const nowMs = Date.now();
@@ -588,7 +653,9 @@ export class TelemetryEngine {
       }
       updateBle.run(Math.min(999, ageSec), status, b.bleDeviceId);
     }
-    this.emitSnapshot();
+    if (broadcast) {
+      this.emitSnapshot();
+    }
   }
 
   private tickSimulation(): void {
@@ -1389,7 +1456,7 @@ export class TelemetryEngine {
 
     const analytics = computeAnalyticsSummary(predictions, anomalies, activeSource);
 
-    // Timeline buckets (last 10 groups of predictions)
+    // Timeline buckets (last groups of predictions, plus historical timestamps)
     const reversedPreds = [...predictions].reverse();
     const bucketSize = Math.max(1, Math.ceil(reversedPreds.length / 8));
     const timelineSeries: DashboardSnapshot['timelineSeries'] = [];
@@ -1399,6 +1466,7 @@ export class TelemetryEngine {
       const label = lastTs ? new Date(lastTs).toLocaleTimeString('en-US', { hour12: false, minute: '2-digit', second: '2-digit' }) : `W${i}`;
       timelineSeries.push({
         bucketLabel: label,
+        timestampIso: lastTs,
         verifiedCrossings: slice.filter((p) => p.predictedClass === 'GENUINE_CROSSING').length,
         rejectedStrays: slice.filter((p) => p.predictedClass === 'STATIONARY_STRAY').length,
         uncertainEvents: slice.filter((p) => p.predictedClass === 'UNCERTAIN').length,
@@ -1419,7 +1487,7 @@ export class TelemetryEngine {
         const movingReads = antObs.filter((o) => !o.isSuspectedStray).reduce((s, o) => s + o.readCount, 0);
         const stationaryStrayReads = antObs.filter((o) => o.isSuspectedStray).reduce((s, o) => s + o.readCount, 0);
         const avgRssi =
-          antObs.length > 0 ? Number((antObs.reduce((s, o) => s + o.rssiDbm, 0) / antObs.length).toFixed(1)) : -72;
+          antObs.length > 0 ? Number((antObs.reduce((s, o) => s + o.rssiDbm, 0) / antObs.length).toFixed(1)) : null;
         return {
           antennaId: ant,
           label: antLabels[ant],

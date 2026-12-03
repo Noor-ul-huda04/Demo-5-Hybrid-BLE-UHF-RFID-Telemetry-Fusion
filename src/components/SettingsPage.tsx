@@ -25,6 +25,13 @@ export const SettingsPage: React.FC<{
   onAckAnomaly: (id: string) => Promise<void>;
   onDemoAction: (action: string, params?: Record<string, unknown>) => Promise<void>;
   onInspectApi?: (key: 'rfid_latest' | 'rfid_history' | 'ble_latest' | 'ble_history') => void;
+  cloudUserEmail?: string | null;
+  cloudUserName?: string | null;
+  cloudCounts?: { totes: number; bleReadings: number; rfidSnapshots: number; telemetryEvents: number } | null;
+  cloudSyncing?: boolean;
+  onSignInCloud?: () => Promise<void>;
+  onSignOutCloud?: () => Promise<void>;
+  onSyncCloudNow?: () => Promise<void>;
 }> = ({
   snapshot,
   warehouseName,
@@ -38,6 +45,13 @@ export const SettingsPage: React.FC<{
   onAckAnomaly,
   onDemoAction,
   onInspectApi,
+  cloudUserEmail = null,
+  cloudUserName = null,
+  cloudCounts = null,
+  cloudSyncing = false,
+  onSignInCloud,
+  onSignOutCloud,
+  onSyncCloudNow,
 }) => {
   const [tab, setTab] = useState<SettingsTab>('SYSTEM');
   const [config, setConfig] = useState<HardwareConfig>(snapshot.hardwareConfig);
@@ -54,6 +68,11 @@ export const SettingsPage: React.FC<{
   }, [snapshot.hardwareConfig]);
 
   const isLive = snapshot.operatingMode === 'LIVE_HARDWARE';
+
+  const safeNum = (raw: string, fallback: number) => {
+    const parsed = Number(raw);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  };
 
   const handleSave = async () => {
     setSaving(true);
@@ -210,6 +229,65 @@ export const SettingsPage: React.FC<{
                 </button>
               </div>
             </div>
+
+            <div className="pt-2 border-t border-slate-100 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-slate-800">Cloud Database (Firestore)</span>
+                <span
+                  className={`font-mono text-[11px] ${
+                    cloudUserEmail ? 'text-emerald-700' : 'text-slate-500'
+                  }`}
+                >
+                  {cloudUserEmail ? 'Connected' : 'Local SQLite Only'}
+                </span>
+              </div>
+              {cloudUserEmail ? (
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
+                  <div className="text-slate-700">
+                    Signed in as <strong className="text-slate-900">{cloudUserName || cloudUserEmail}</strong>
+                  </div>
+                  {cloudCounts && (
+                    <div className="font-mono text-[11px] text-slate-600">
+                      Totes: {cloudCounts.totes} · BLE: {cloudCounts.bleReadings} · RFID: {cloudCounts.rfidSnapshots} · Events: {cloudCounts.telemetryEvents}
+                    </div>
+                  )}
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {onSyncCloudNow && (
+                      <button
+                        type="button"
+                        disabled={cloudSyncing}
+                        onClick={() => void onSyncCloudNow()}
+                        className="px-3 py-1.5 rounded-md bg-[#1D6FE8] text-white font-medium hover:bg-[#175AC0] disabled:opacity-50"
+                      >
+                        {cloudSyncing ? 'Syncing...' : 'Sync Now'}
+                      </button>
+                    )}
+                    {onSignOutCloud && (
+                      <button
+                        type="button"
+                        onClick={() => void onSignOutCloud()}
+                        className="px-3 py-1.5 rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                      >
+                        Sign Out
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 flex items-center justify-between gap-3">
+                  <span className="text-slate-600">Sign in with Google to persist totes, BLE/RFID telemetry, events, and settings to Firestore.</span>
+                  {onSignInCloud && (
+                    <button
+                      type="button"
+                      onClick={() => void onSignInCloud()}
+                      className="shrink-0 px-3 py-1.5 rounded-md bg-[#1D6FE8] text-white font-medium hover:bg-[#175AC0]"
+                    >
+                      Sign In
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Right Column: AI Configuration */}
@@ -232,13 +310,13 @@ export const SettingsPage: React.FC<{
                 step="0.02"
                 min="0.5"
                 max="0.99"
-                value={config.systemSettings.confidenceAcceptThreshold}
+                value={Number.isFinite(config.systemSettings.confidenceAcceptThreshold) ? config.systemSettings.confidenceAcceptThreshold : 0.72}
                 onChange={(e) =>
                   setConfig({
                     ...config,
                     systemSettings: {
                       ...config.systemSettings,
-                      confidenceAcceptThreshold: Number(e.target.value),
+                      confidenceAcceptThreshold: safeNum(e.target.value, config.systemSettings.confidenceAcceptThreshold),
                     },
                   })
                 }
@@ -282,11 +360,14 @@ export const SettingsPage: React.FC<{
               <input
                 type="number"
                 step="0.02"
-                value={config.systemSettings.confidenceAcceptThreshold}
+                value={Number.isFinite(config.systemSettings.confidenceAcceptThreshold) ? config.systemSettings.confidenceAcceptThreshold : 0.72}
                 onChange={(e) =>
                   setConfig({
                     ...config,
-                    systemSettings: { ...config.systemSettings, confidenceAcceptThreshold: Number(e.target.value) },
+                    systemSettings: {
+                      ...config.systemSettings,
+                      confidenceAcceptThreshold: safeNum(e.target.value, config.systemSettings.confidenceAcceptThreshold),
+                    },
                   })
                 }
                 className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
@@ -297,11 +378,14 @@ export const SettingsPage: React.FC<{
               <input
                 type="number"
                 step="0.02"
-                value={config.systemSettings.confidenceRejectThreshold}
+                value={Number.isFinite(config.systemSettings.confidenceRejectThreshold) ? config.systemSettings.confidenceRejectThreshold : 0.35}
                 onChange={(e) =>
                   setConfig({
                     ...config,
-                    systemSettings: { ...config.systemSettings, confidenceRejectThreshold: Number(e.target.value) },
+                    systemSettings: {
+                      ...config.systemSettings,
+                      confidenceRejectThreshold: safeNum(e.target.value, config.systemSettings.confidenceRejectThreshold),
+                    },
                   })
                 }
                 className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
@@ -381,11 +465,14 @@ export const SettingsPage: React.FC<{
               <input
                 type="number"
                 step="0.1"
-                value={config.systemSettings.shockThresholdG}
+                value={Number.isFinite(config.systemSettings.shockThresholdG) ? config.systemSettings.shockThresholdG : 2.5}
                 onChange={(e) =>
                   setConfig({
                     ...config,
-                    systemSettings: { ...config.systemSettings, shockThresholdG: Number(e.target.value) },
+                    systemSettings: {
+                      ...config.systemSettings,
+                      shockThresholdG: safeNum(e.target.value, config.systemSettings.shockThresholdG),
+                    },
                   })
                 }
                 className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
@@ -396,11 +483,14 @@ export const SettingsPage: React.FC<{
               <input
                 type="number"
                 step="0.5"
-                value={config.systemSettings.tempDeviationThresholdC}
+                value={Number.isFinite(config.systemSettings.tempDeviationThresholdC) ? config.systemSettings.tempDeviationThresholdC : 6}
                 onChange={(e) =>
                   setConfig({
                     ...config,
-                    systemSettings: { ...config.systemSettings, tempDeviationThresholdC: Number(e.target.value) },
+                    systemSettings: {
+                      ...config.systemSettings,
+                      tempDeviationThresholdC: safeNum(e.target.value, config.systemSettings.tempDeviationThresholdC),
+                    },
                   })
                 }
                 className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
@@ -410,11 +500,14 @@ export const SettingsPage: React.FC<{
               <label className="block font-medium text-slate-700 mb-1">BLE Stale Window (s)</label>
               <input
                 type="number"
-                value={config.systemSettings.bleStaleThresholdSec}
+                value={Number.isFinite(config.systemSettings.bleStaleThresholdSec) ? config.systemSettings.bleStaleThresholdSec : 6}
                 onChange={(e) =>
                   setConfig({
                     ...config,
-                    systemSettings: { ...config.systemSettings, bleStaleThresholdSec: Number(e.target.value) },
+                    systemSettings: {
+                      ...config.systemSettings,
+                      bleStaleThresholdSec: safeNum(e.target.value, config.systemSettings.bleStaleThresholdSec),
+                    },
                   })
                 }
                 className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
@@ -424,11 +517,14 @@ export const SettingsPage: React.FC<{
               <label className="block font-medium text-slate-700 mb-1">RF Noise Floor (dBm)</label>
               <input
                 type="number"
-                value={config.systemSettings.rfNoiseFloorDbm}
+                value={Number.isFinite(config.systemSettings.rfNoiseFloorDbm) ? config.systemSettings.rfNoiseFloorDbm : -82}
                 onChange={(e) =>
                   setConfig({
                     ...config,
-                    systemSettings: { ...config.systemSettings, rfNoiseFloorDbm: Number(e.target.value) },
+                    systemSettings: {
+                      ...config.systemSettings,
+                      rfNoiseFloorDbm: safeNum(e.target.value, config.systemSettings.rfNoiseFloorDbm),
+                    },
                   })
                 }
                 className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"

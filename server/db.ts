@@ -300,6 +300,12 @@ export function initSchema(): void {
     CREATE INDEX IF NOT EXISTS idx_ble_hist_ts ON ble_telemetry_history(timestamp DESC);
     CREATE INDEX IF NOT EXISTS idx_inspections_ts ON inspections(timestamp DESC);
   `);
+
+  try {
+    db.exec('ALTER TABLE ble_beacons ADD COLUMN has_imu INTEGER NOT NULL DEFAULT 1;');
+  } catch {
+    // Column already exists
+  }
 }
 
 export const DEFAULT_HARDWARE_CONFIG: HardwareConfig = {
@@ -572,6 +578,7 @@ export function upsertLiveBleBeacon(b: {
   accelY: number;
   accelZ: number;
   motionEnergy: number;
+  hasImu: boolean;
   gatewayId: BleBeaconState['gatewayId'];
   rssiDbm: number | null;
   lastPacketAt: string;
@@ -587,10 +594,10 @@ export function upsertLiveBleBeacon(b: {
   db.prepare(`
     INSERT INTO ble_beacons (
       ble_device_id, epc, tote_id, accel_x, accel_y, accel_z, motion_energy,
-      gateway_id, rssi_dbm, last_packet_at, packet_freshness_sec, connection_status,
+      has_imu, gateway_id, rssi_dbm, last_packet_at, packet_freshness_sec, connection_status,
       supports_temp_humidity, external_temp_c, external_humidity_pct, temp_baseline_c,
       temp_gradient_c_per_min, shock_peak_g, missing_packet_streak, source_mode
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'LIVE_HARDWARE')
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'LIVE_HARDWARE')
     ON CONFLICT(ble_device_id) DO UPDATE SET
       epc = excluded.epc,
       tote_id = excluded.tote_id,
@@ -598,6 +605,7 @@ export function upsertLiveBleBeacon(b: {
       accel_y = excluded.accel_y,
       accel_z = excluded.accel_z,
       motion_energy = excluded.motion_energy,
+      has_imu = excluded.has_imu,
       gateway_id = excluded.gateway_id,
       rssi_dbm = excluded.rssi_dbm,
       last_packet_at = excluded.last_packet_at,
@@ -619,6 +627,7 @@ export function upsertLiveBleBeacon(b: {
     b.accelY,
     b.accelZ,
     b.motionEnergy,
+    b.hasImu ? 1 : 0,
     b.gatewayId,
     b.rssiDbm,
     b.lastPacketAt,
@@ -850,6 +859,7 @@ export function getAllBleBeacons(sourceMode?: BleBeaconState['sourceMode']): Ble
     accelY: Number(r.accel_y),
     accelZ: Number(r.accel_z),
     motionEnergy: Number(r.motion_energy),
+    hasImu: r.has_imu === undefined || r.has_imu === null ? true : Boolean(r.has_imu),
     gatewayId: r.gateway_id ? (String(r.gateway_id) as BleBeaconState['gatewayId']) : null,
     rssiDbm: r.rssi_dbm !== null && r.rssi_dbm !== undefined ? Number(r.rssi_dbm) : null,
     lastPacketAt: r.last_packet_at ? String(r.last_packet_at) : null,

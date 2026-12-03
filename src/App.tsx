@@ -11,12 +11,33 @@ import {
   User,
   X,
 } from 'lucide-react';
+import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
 import { AnalyticsPage } from './components/AnalyticsPage.tsx';
 import { DashboardPage, type NavSection } from './components/DashboardPage.tsx';
 import { DevicesPage, type GatewayApiKey } from './components/DevicesPage.tsx';
 import { EventsPage } from './components/EventsPage.tsx';
 import { InventoryPage } from './components/InventoryPage.tsx';
 import { SettingsPage } from './components/SettingsPage.tsx';
+import {
+  auth,
+  firebaseProjectId,
+  firestoreDatabaseId,
+  signInOperatorWithGoogle,
+  signOutOperator,
+} from './lib/firebase.ts';
+import {
+  clearSyncCache,
+  ensureOperatorProfile,
+  loadTotesFromFirestore,
+  loadWarehouseSettingsFromFirestore,
+  subscribeCloudSummary,
+  syncBleReadingsToFirestore,
+  syncEventsToFirestore,
+  syncRfidSnapshotsToFirestore,
+  syncTotesToFirestore,
+  syncWarehouseSettingsToFirestore,
+  type CloudSyncCounts,
+} from './lib/firestoreSync.ts';
 import type {
   DashboardSnapshot,
   HardwareConfig,
@@ -74,6 +95,12 @@ export function App() {
   const [selectedApiKey, setSelectedApiKey] = useState<GatewayApiKey>('rfid_latest');
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [cloudCounts, setCloudCounts] = useState<CloudSyncCounts | null>(null);
+  const [cloudSyncing, setCloudSyncing] = useState(false);
+  const hydratedUidRef = useRef<string | null>(null);
+  const lastCloudSyncMsRef = useRef<number>(0);
   const notifRef = useRef<HTMLDivElement | null>(null);
   const profileRef = useRef<HTMLDivElement | null>(null);
 
@@ -140,6 +167,126 @@ export function App() {
     return () => document.removeEventListener('mousedown', onDocClick);
   }, []);
 
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      setFirebaseUser(user);
+      setAuthReady(true);
+      if (!user) {
+        hydratedUidRef.current = null;
+        clearSyncCache();
+        setCloudCounts(null);
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  useEffect(() => {
+    if (!authReady || !firebaseUser) return;
+    const unsub = subscribeCloudSummary(firebaseUser, (counts) => {
+      setCloudCounts(counts);
+    });
+    return () => unsub();
+  }, [authReady, firebaseUser]);
+
+  const formatCloudError = useCallback((err: unknown): string => {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes('Quota exceeded')) {
+      return `Firestore daily quota exceeded (resets tomorrow). Upgrade console: https://console.firebase.google.com/project/${firebaseProjectId}/firestore/databases/${firestoreDatabaseId}/data?openUpgradeDialog=true`;
+    }
+    return msg;
+  }, []);
+
+  const syncAllToCloud = useCallback(
+    async (user: FirebaseUser, activeSnap: DashboardSnapshot, whName: string) => {
+      setCloudSyncing(true);
+      try {
+        await ensureOperatorProfile(user, whName);
+        await syncWarehouseSettingsToFirestore(user, whName, activeSnap);
+        await syncTotesToFirestore(user, activeSnap.totes);
+        await syncBleReadingsToFirestore(user, activeSnap.bleBeacons);
+        await syncRfidSnapshotsToFirestore(user, activeSnap.rfidObservations);
+        await syncEventsToFirestore(user, activeSnap.predictions);
+        lastCloudSyncMsRef.current = Date.now();
+      } catch (err) {
+        setErrorBanner(formatCloudError(err));
+      } finally {
+        setCloudSyncing(false);
+      }
+    },
+    [formatCloudError]
+  );
+
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !snapshot) return;
+    if (hydratedUidRef.current === firebaseUser.uid) return;
+    hydratedUidRef.current = firebaseUser.uid;
+
+    void (async () => {
+      try {
+        await ensureOperatorProfile(firebaseUser, warehouseName);
+        const savedSettings = await loadWarehouseSettingsFromFirestore(firebaseUser);
+        if (savedSettings) {
+          setWarehouseName(savedSettings.warehouseName);
+          const mergedConfig: HardwareConfig = {
+            ...snapshot.hardwareConfig,
+            operatingMode: savedSettings.operatingMode,
+            gatewayApis: {
+              ...snapshot.hardwareConfig.gatewayApis,
+              rfidLatestUrl: savedSettings.rfidLatestUrl || snapshot.hardwareConfig.gatewayApis.rfidLatestUrl,
+              rfidHistoryUrl: savedSettings.rfidHistoryUrl || snapshot.hardwareConfig.gatewayApis.rfidHistoryUrl,
+              bleLatestUrl: savedSettings.bleLatestUrl || snapshot.hardwareConfig.gatewayApis.bleLatestUrl,
+              bleHistoryUrl: savedSettings.bleHistoryUrl || snapshot.hardwareConfig.gatewayApis.bleHistoryUrl,
+            },
+            systemSettings: {
+              ...snapshot.hardwareConfig.systemSettings,
+              confidenceAcceptThreshold: savedSettings.confidenceAcceptThreshold,
+              confidenceRejectThreshold: savedSettings.confidenceRejectThreshold,
+              shockThresholdG: savedSettings.shockThresholdG,
+              tempDeviationThresholdC: savedSettings.tempDeviationThresholdC,
+              bleStaleThresholdSec: savedSettings.bleStaleThresholdSec,
+              rfNoiseFloorDbm: savedSettings.rfNoiseFloorDbm,
+            },
+          };
+          await fetch('/api/hardware/config', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(mergedConfig),
+          });
+        }
+
+        const savedTotes = await loadTotesFromFirestore(firebaseUser);
+        const existingIds = new Set(snapshot.totes.map((t) => t.toteId));
+        for (const ct of savedTotes) {
+          if (!existingIds.has(ct.toteId)) {
+            await fetch('/api/components', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                componentId: ct.toteId,
+                componentName: ct.componentName,
+                epc: ct.epc,
+                barcodeQr: ct.barcodeQr,
+                bleDeviceId: ct.bleDeviceId,
+                location: ct.currentLocation,
+              }),
+            });
+          }
+        }
+        await fetchSnapshot();
+        await syncAllToCloud(firebaseUser, snapshot, savedSettings?.warehouseName ?? warehouseName);
+      } catch (err) {
+        setErrorBanner(formatCloudError(err));
+      }
+    })();
+  }, [authReady, firebaseUser, snapshot, warehouseName, fetchSnapshot, syncAllToCloud, formatCloudError]);
+
+  useEffect(() => {
+    if (!authReady || !firebaseUser || !snapshot) return;
+    if (hydratedUidRef.current !== firebaseUser.uid) return;
+    if (Date.now() - lastCloudSyncMsRef.current < 15_000) return;
+    void syncAllToCloud(firebaseUser, snapshot, warehouseName);
+  }, [authReady, firebaseUser, snapshot, warehouseName, syncAllToCloud]);
+
   const postJson = async (url: string, body?: unknown, method: 'POST' | 'PUT' = 'POST') => {
     const res = await fetch(url, {
       method,
@@ -185,6 +332,7 @@ export function App() {
     bleDeviceId: string;
     location: ToteRecord['currentLocation'];
   }) => {
+    lastCloudSyncMsRef.current = 0;
     await postJson('/api/components', payload);
   };
 
@@ -200,6 +348,7 @@ export function App() {
   };
 
   const handleSaveConfig = async (config: HardwareConfig) => {
+    lastCloudSyncMsRef.current = 0;
     await postJson('/api/hardware/config', config, 'PUT');
     await fetchSnapshot();
   };
@@ -225,6 +374,28 @@ export function App() {
     setSelectedApiKey(key);
     setSection('devices');
     void handleRefreshLive();
+  };
+
+  const handleSignInCloud = async () => {
+    try {
+      await signInOperatorWithGoogle();
+      setErrorBanner(null);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Google Sign-In failed');
+    }
+  };
+
+  const handleSignOutCloud = async () => {
+    try {
+      await signOutOperator();
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : 'Sign-Out failed');
+    }
+  };
+
+  const handleSyncCloudNow = async () => {
+    if (!firebaseUser || !snapshot) return;
+    await syncAllToCloud(firebaseUser, snapshot, warehouseName);
   };
 
   const activeAlerts = useMemo(() => {
@@ -477,15 +648,53 @@ export function App() {
               </button>
 
               {showProfile && (
-                <div className="absolute right-0 mt-1.5 w-56 bg-white border border-slate-200 rounded-xl shadow-lg z-40 p-3.5 text-xs space-y-2">
+                <div className="absolute right-0 mt-1.5 w-64 bg-white border border-slate-200 rounded-xl shadow-lg z-40 p-3.5 text-xs space-y-2.5">
                   <div>
-                    <div className="font-semibold text-slate-900">Operations Supervisor</div>
-                    <div className="text-slate-500">{warehouseName}</div>
+                    <div className="font-semibold text-slate-900">
+                      {firebaseUser?.displayName || 'Operations Supervisor'}
+                    </div>
+                    <div className="text-slate-500 truncate">
+                      {firebaseUser?.email || warehouseName}
+                    </div>
                   </div>
                   <div className="border-t border-slate-100 pt-2 space-y-1 font-mono text-[11px] text-slate-600">
                     <div>Mode: {snapshot.operatingMode}</div>
                     <div>Stream: {wsConnected ? 'Live WS' : 'Reconnecting'}</div>
-                    <div>Engine: {snapshot.modelVersion}</div>
+                    <div>
+                      Cloud DB:{' '}
+                      {firebaseUser
+                        ? `Firestore (${cloudCounts ? cloudCounts.totes : 0} totes, ${cloudCounts ? cloudCounts.bleReadings : 0} BLE)`
+                        : 'Not signed in'}
+                    </div>
+                  </div>
+                  <div className="border-t border-slate-100 pt-2 flex flex-col gap-1.5">
+                    {firebaseUser ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={cloudSyncing}
+                          onClick={() => void handleSyncCloudNow()}
+                          className="w-full py-1.5 px-2.5 rounded-md bg-[#1D6FE8] text-white font-medium hover:bg-[#175AC0] disabled:opacity-50"
+                        >
+                          {cloudSyncing ? 'Syncing Cloud DB...' : 'Sync to Cloud DB'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleSignOutCloud()}
+                          className="w-full py-1.5 px-2.5 rounded-md border border-slate-300 text-slate-700 hover:bg-slate-50"
+                        >
+                          Sign Out
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => void handleSignInCloud()}
+                        className="w-full py-1.5 px-2.5 rounded-md bg-[#1D6FE8] text-white font-medium hover:bg-[#175AC0]"
+                      >
+                        Sign in with Google (Cloud DB)
+                      </button>
+                    )}
                   </div>
                 </div>
               )}
@@ -503,6 +712,58 @@ export function App() {
               </button>
             </div>
           )}
+
+          {isLive && snapshot.liveGateway.liveUnavailable && (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-3">
+              <div className="space-y-0.5">
+                <div className="font-semibold text-amber-900">
+                  Live telemetry is currently unavailable. The gateway API is not responding or has no available sensor data. Please check the API connection and gateway status.
+                </div>
+                <div className="text-[11px] text-amber-800 font-mono">
+                  UHF RFID: {snapshot.liveGateway.rfidServiceStatus} · BLE: {snapshot.liveGateway.bleServiceStatus}
+                  {snapshot.liveGateway.lastSuccessAt
+                    ? ` · Last successful sync: ${new Date(snapshot.liveGateway.lastSuccessAt).toLocaleTimeString('en-US', { hour12: false })}`
+                    : ' · No successful sync yet'}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSection('devices')}
+                  className="px-3 py-1.5 rounded-lg border border-amber-400 bg-white text-amber-900 font-medium hover:bg-amber-100/60"
+                >
+                  API Diagnostics
+                </button>
+                <button
+                  type="button"
+                  disabled={refreshingLive}
+                  onClick={() => void handleRefreshLive()}
+                  className="px-3 py-1.5 rounded-lg bg-[#1D6FE8] text-white font-medium hover:bg-[#175AC0] disabled:opacity-50"
+                >
+                  {refreshingLive ? 'Checking...' : 'Retry Sync'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {isLive &&
+            !snapshot.liveGateway.liveUnavailable &&
+            (snapshot.liveGateway.rfidServiceStatus !== 'CONNECTED' ||
+              snapshot.liveGateway.bleServiceStatus !== 'CONNECTED') && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-4 py-2 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  Partial gateway connectivity — UHF RFID: <strong>{snapshot.liveGateway.rfidServiceStatus}</strong> · BLE:{' '}
+                  <strong>{snapshot.liveGateway.bleServiceStatus}</strong>. Missing sensor evidence is treated as unavailable.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSection('devices')}
+                  className="font-medium text-[#1D6FE8] hover:underline"
+                >
+                  Inspect Endpoints
+                </button>
+              </div>
+            )}
 
           {section === 'dashboard' && (
             <DashboardPage snapshot={snapshot} onNavigate={setSection} onInspectApi={handleInspectApi} />
@@ -552,6 +813,13 @@ export function App() {
               onAckAnomaly={handleAckAnomaly}
               onDemoAction={handleDemoAction}
               onInspectApi={handleInspectApi}
+              cloudUserEmail={firebaseUser?.email ?? null}
+              cloudUserName={firebaseUser?.displayName ?? null}
+              cloudCounts={cloudCounts}
+              cloudSyncing={cloudSyncing}
+              onSignInCloud={handleSignInCloud}
+              onSignOutCloud={handleSignOutCloud}
+              onSyncCloudNow={handleSyncCloudNow}
             />
           )}
         </main>

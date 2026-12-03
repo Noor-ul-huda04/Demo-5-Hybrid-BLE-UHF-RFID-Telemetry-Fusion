@@ -73,7 +73,11 @@ export const InventoryPage: React.FC<{
   const movingCount = useMemo(() => {
     return snapshot.totes.filter((t) => {
       const b = snapshot.bleBeacons.find((x) => x.toteId === t.toteId);
-      return t.zoneRole === 'MOVING_CART' || t.handlingStatus === 'IN_TRANSIT' || (b && b.motionEnergy > 0.14);
+      return (
+        t.zoneRole === 'MOVING_CART' ||
+        t.handlingStatus === 'IN_TRANSIT' ||
+        (b && b.hasImu !== false && b.connectionStatus === 'CONNECTED' && b.motionEnergy > 0.14)
+      );
     }).length;
   }, [snapshot.totes, snapshot.bleBeacons]);
 
@@ -292,7 +296,7 @@ export const InventoryPage: React.FC<{
                 const isMoving =
                   item.zoneRole === 'MOVING_CART' ||
                   item.handlingStatus === 'IN_TRANSIT' ||
-                  (beacon && beacon.motionEnergy > 0.14);
+                  (beacon && beacon.hasImu !== false && beacon.connectionStatus === 'CONNECTED' && beacon.motionEnergy > 0.14);
 
                 return (
                   <tr key={item.toteId} className="hover:bg-slate-50">

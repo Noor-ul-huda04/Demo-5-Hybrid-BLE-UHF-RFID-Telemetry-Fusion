@@ -165,13 +165,59 @@ async function startServer(): Promise<void> {
   app.put('/api/hardware/config', (req, res) => {
     const incoming = req.body as Partial<HardwareConfig>;
     const current = getHardwareConfig();
+    const numOr = (val: unknown, fallback: number, min: number, max: number) => {
+      const n = Number(val);
+      return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+    };
+    const nextApis = { ...current.gatewayApis, ...(incoming.gatewayApis ?? {}) };
+    nextApis.pollIntervalMs = numOr(nextApis.pollIntervalMs, current.gatewayApis.pollIntervalMs, 2000, 60000);
+    nextApis.historyPollIntervalMs = numOr(
+      nextApis.historyPollIntervalMs,
+      current.gatewayApis.historyPollIntervalMs,
+      5000,
+      300000
+    );
+    const nextSys = { ...current.systemSettings, ...(incoming.systemSettings ?? {}) };
+    nextSys.confidenceAcceptThreshold = numOr(
+      nextSys.confidenceAcceptThreshold,
+      current.systemSettings.confidenceAcceptThreshold,
+      0.5,
+      0.99
+    );
+    nextSys.confidenceRejectThreshold = numOr(
+      nextSys.confidenceRejectThreshold,
+      current.systemSettings.confidenceRejectThreshold,
+      0.5,
+      0.99
+    );
+    nextSys.bleStaleThresholdSec = numOr(
+      nextSys.bleStaleThresholdSec,
+      current.systemSettings.bleStaleThresholdSec,
+      1,
+      120
+    );
+    nextSys.bleMissingThresholdSec = numOr(
+      nextSys.bleMissingThresholdSec,
+      current.systemSettings.bleMissingThresholdSec,
+      2,
+      300
+    );
+    nextSys.shockThresholdG = numOr(nextSys.shockThresholdG, current.systemSettings.shockThresholdG, 1.1, 16);
+    nextSys.tempDeviationThresholdC = numOr(
+      nextSys.tempDeviationThresholdC,
+      current.systemSettings.tempDeviationThresholdC,
+      0.5,
+      50
+    );
+    nextSys.rfNoiseFloorDbm = numOr(nextSys.rfNoiseFloorDbm, current.systemSettings.rfNoiseFloorDbm, -110, -30);
+
     const updated: HardwareConfig = {
       operatingMode: incoming.operatingMode ?? current.operatingMode,
       rfidReader: { ...current.rfidReader, ...(incoming.rfidReader ?? {}) },
       bleGateways: incoming.bleGateways ?? current.bleGateways,
       irSensors: { ...current.irSensors, ...(incoming.irSensors ?? {}) },
-      gatewayApis: { ...current.gatewayApis, ...(incoming.gatewayApis ?? {}) },
-      systemSettings: { ...current.systemSettings, ...(incoming.systemSettings ?? {}) },
+      gatewayApis: nextApis,
+      systemSettings: nextSys,
     };
     saveHardwareConfig(updated);
     logOperatorAction('UPDATE_CONFIG', 'HARDWARE_SETTINGS', 'Saved hardware adapter & threshold configuration');
@@ -372,47 +418,101 @@ async function startServer(): Promise<void> {
     res.json({ ok: true, snapshot });
   });
 
-  // CSV & JSON Exports with timestamps & modelVersion
+  // CSV & JSON Exports with timestamps, date/time filtering, and historical gateway batches
   app.get('/api/export', (req, res) => {
     const format = req.query.format === 'csv' ? 'csv' : 'json';
     const dataset = String(req.query.dataset ?? 'predictions');
+    const fromMs = typeof req.query.from === 'string' && req.query.from ? Date.parse(req.query.from) : NaN;
+    const toMs = typeof req.query.to === 'string' && req.query.to ? Date.parse(req.query.to) : NaN;
     const exportedAt = new Date().toISOString();
 
-    const activeSource = getHardwareConfig().operatingMode === 'SIMULATION' ? 'SIMULATED' : 'LIVE_HARDWARE';
+    const inRange = (ts: string | undefined | null) => {
+      if (!ts) return true;
+      const ms = Date.parse(ts);
+      if (!Number.isFinite(ms)) return true;
+      if (Number.isFinite(fromMs) && ms < fromMs) return false;
+      if (Number.isFinite(toMs) && ms > toMs) return false;
+      return true;
+    };
+
+    const snap = telemetryEngine.getSnapshot();
+    const activeSource = snap.operatingMode === 'SIMULATION' ? 'SIMULATED' : 'LIVE_HARDWARE';
     let rows: Array<Record<string, unknown>> = [];
-    if (dataset === 'rfid') {
-      rows = getRecentRfidObservations(500, activeSource).map((r) => ({ ...r, modelVersion: MODEL_VERSION, exportedAt }));
+    if (dataset === 'rfid_history') {
+      rows = snap.liveGateway.rfidHistory.batches
+        .flatMap((b) =>
+          b.records.map((r) => ({
+            receivedAt: b.receivedAt,
+            timestamp: r.timestamp,
+            rawTimestamp: r.rawTimestamp ?? r.timestamp,
+            epc: r.epc,
+            antennaId: r.antennaId,
+            rssiDbm: r.rssiDbm,
+            count: r.count,
+            serialno: r.serialno,
+            modelVersion: MODEL_VERSION,
+            exportedAt,
+          }))
+        )
+        .filter((r) => inRange(String(r.timestamp)));
+    } else if (dataset === 'ble_history') {
+      rows = snap.liveGateway.bleHistory.batches
+        .map((b) => ({
+          receivedAt: b.receivedAt,
+          gmac: b.gmac,
+          totalObjects: b.totalObjects,
+          uniqueDmacs: b.uniqueDmacs,
+          ksensorCount: b.ksensorCount,
+          type8Count: b.type8Count,
+          ibeaconCount: b.ibeaconCount,
+          eddystoneCount: b.eddystoneCount,
+          modelVersion: MODEL_VERSION,
+          exportedAt,
+        }))
+        .filter((r) => inRange(String(r.receivedAt)));
+    } else if (dataset === 'rfid') {
+      rows = getRecentRfidObservations(500, activeSource)
+        .filter((r) => inRange(r.timestamp))
+        .map((r) => ({ ...r, modelVersion: MODEL_VERSION, exportedAt }));
     } else if (dataset === 'totes') {
       rows = getAllTotes(activeSource).map((t) => ({ ...t, modelVersion: MODEL_VERSION, exportedAt }));
     } else if (dataset === 'ble') {
       rows = getAllBleBeacons(activeSource).map((b) => ({ ...b, modelVersion: MODEL_VERSION, exportedAt }));
     } else if (dataset === 'ir') {
-      rows = getRecentIrEvents(200, activeSource).map((ev) => ({ ...ev, modelVersion: MODEL_VERSION, exportedAt }));
+      rows = getRecentIrEvents(200, activeSource)
+        .filter((ev) => inRange(ev.timestamp))
+        .map((ev) => ({ ...ev, modelVersion: MODEL_VERSION, exportedAt }));
     } else if (dataset === 'anomalies') {
-      rows = getRecentAnomalies(200, activeSource).map((a) => ({ ...a, modelVersion: MODEL_VERSION, exportedAt }));
+      rows = getRecentAnomalies(200, activeSource)
+        .filter((a) => inRange(a.timestamp))
+        .map((a) => ({ ...a, modelVersion: MODEL_VERSION, exportedAt }));
     } else if (dataset === 'exceptions') {
-      rows = getExceptions(200, activeSource).map((e) => ({ ...e, modelVersion: MODEL_VERSION, exportedAt }));
+      rows = getExceptions(200, activeSource)
+        .filter((e) => inRange(e.timestamp))
+        .map((e) => ({ ...e, modelVersion: MODEL_VERSION, exportedAt }));
     } else {
-      rows = getRecentPredictions(500, activeSource).map((p) => ({
-        id: p.id,
-        timestamp: p.timestamp,
-        modelVersion: p.modelVersion,
-        toteId: p.toteId,
-        epc: p.epc,
-        bleDeviceId: p.bleDeviceId,
-        predictedClass: p.predictedClass,
-        calibratedConfidence: p.calibratedConfidence,
-        disposition: p.disposition,
-        direction: p.direction,
-        inferenceLatencyMs: p.inferenceLatencyMs,
-        endToEndLatencyMs: p.endToEndLatencyMs,
-        reliabilityScore: p.reliability.overallScore,
-        groundTruthLabel: p.groundTruthLabel,
-        rawRfidBaselineDecision: p.rawRfidBaselineDecision,
-        deterministicRuleDecision: p.deterministicRuleDecision,
-        sourceMode: p.sourceMode,
-        exportedAt,
-      }));
+      rows = getRecentPredictions(500, activeSource)
+        .filter((p) => inRange(p.timestamp))
+        .map((p) => ({
+          id: p.id,
+          timestamp: p.timestamp,
+          modelVersion: p.modelVersion,
+          toteId: p.toteId,
+          epc: p.epc,
+          bleDeviceId: p.bleDeviceId,
+          predictedClass: p.predictedClass,
+          calibratedConfidence: p.calibratedConfidence,
+          disposition: p.disposition,
+          direction: p.direction,
+          inferenceLatencyMs: p.inferenceLatencyMs,
+          endToEndLatencyMs: p.endToEndLatencyMs,
+          reliabilityScore: p.reliability.overallScore,
+          groundTruthLabel: p.groundTruthLabel,
+          rawRfidBaselineDecision: p.rawRfidBaselineDecision,
+          deterministicRuleDecision: p.deterministicRuleDecision,
+          sourceMode: p.sourceMode,
+          exportedAt,
+        }));
     }
 
     if (format === 'csv') {
@@ -437,6 +537,11 @@ async function startServer(): Promise<void> {
         )
       );
     }
+  });
+
+  // Catch unknown /api routes cleanly in both development and production modes
+  app.use('/api', (req, res) => {
+    res.status(404).json({ error: `Unknown API route: ${req.originalUrl}` });
   });
 
   // Vite middleware in dev, static dist in production

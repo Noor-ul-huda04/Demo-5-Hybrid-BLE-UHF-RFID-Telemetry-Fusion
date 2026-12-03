@@ -2,6 +2,7 @@ import type {
   AntennaId,
   GatewayApisConfig,
   GatewayEndpointStatus,
+  GatewayServiceStatus,
   LiveBleBeaconRecord,
   LiveBleHistoryBatch,
   LiveGatewaySnapshot,
@@ -54,10 +55,57 @@ function mapAntToId(ant: number): AntennaId {
   return 'ANT-1';
 }
 
-function normalizeRfidRssi(raw: number): number {
-  if (!Number.isFinite(raw)) return -85;
+function normalizeRfidRssi(raw: number | null): number | null {
+  if (raw === null || !Number.isFinite(raw)) return null;
   // Reader reports positive attenuation magnitude (e.g., 67 => -67 dBm)
   return raw > 0 ? -Math.abs(raw) : raw;
+}
+
+/**
+ * Normalizes API timestamps to UTC ISO-8601.
+ * When a reader omits timezone offset (e.g., "2026-12-03 08:30:07.311" in EST while received_at is "2026-12-03T13:30:08+00:00"),
+ * aligns integer-hour timezone shift against referenceReceivedAtIso without altering sub-hour precision.
+ */
+export function normalizeApiTimestamp(rawTs: unknown, referenceReceivedAtIso: string): {
+  iso: string;
+  raw: string;
+} {
+  const refMs = Date.parse(referenceReceivedAtIso);
+  const safeRefIso = Number.isFinite(refMs) ? new Date(refMs).toISOString() : new Date().toISOString();
+  if (typeof rawTs !== 'string' || !rawTs.trim()) {
+    return { iso: safeRefIso, raw: safeRefIso };
+  }
+  const raw = rawTs.trim();
+  const hasExplicitTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw);
+  if (hasExplicitTz) {
+    const parsed = Date.parse(raw);
+    return {
+      iso: Number.isFinite(parsed) ? new Date(parsed).toISOString() : safeRefIso,
+      raw,
+    };
+  }
+
+  const normalizedNaive = raw.includes('T') ? raw : raw.replace(' ', 'T');
+  const parsedAsUtc = Date.parse(`${normalizedNaive}Z`);
+  if (!Number.isFinite(parsedAsUtc)) {
+    return { iso: safeRefIso, raw };
+  }
+
+  if (Number.isFinite(refMs)) {
+    const diffHours = (refMs - parsedAsUtc) / 3_600_000;
+    const roundedHours = Math.round(diffHours);
+    if (Math.abs(roundedHours) >= 1 && Math.abs(roundedHours) <= 14 && Math.abs(diffHours - roundedHours) < 0.35) {
+      return {
+        iso: new Date(parsedAsUtc + roundedHours * 3_600_000).toISOString(),
+        raw,
+      };
+    }
+  }
+
+  return {
+    iso: new Date(parsedAsUtc).toISOString(),
+    raw,
+  };
 }
 
 export function decodeKSensorPayload(hexRaw: string): {
@@ -125,8 +173,10 @@ function normalizeRfidBatch(items: RawRfidItem[], receivedAt: string): LiveRfidR
     const epc = typeof item.epc === 'string' ? item.epc.trim().toUpperCase() : '';
     if (!epc) continue;
     const ant = typeof item.ant === 'number' && Number.isFinite(item.ant) ? item.ant : 1;
-    const rssiRaw = typeof item.rssi === 'number' && Number.isFinite(item.rssi) ? item.rssi : 80;
-    const count = typeof item.count === 'number' && Number.isFinite(item.count) ? Math.max(1, Math.round(item.count)) : 1;
+    const rssiRaw = typeof item.rssi === 'number' && Number.isFinite(item.rssi) ? item.rssi : null;
+    const count =
+      typeof item.count === 'number' && Number.isFinite(item.count) ? Math.max(0, Math.round(item.count)) : null;
+    const ts = normalizeApiTimestamp(item.timestamp, receivedAt);
     out.push({
       epc,
       ant,
@@ -135,8 +185,9 @@ function normalizeRfidBatch(items: RawRfidItem[], receivedAt: string): LiveRfidR
       rssiDbm: normalizeRfidRssi(rssiRaw),
       count,
       customcode: typeof item.customcode === 'string' ? item.customcode : '',
-      serialno: typeof item.serialno === 'string' ? item.serialno : 'UNKNOWN',
-      timestamp: typeof item.timestamp === 'string' ? item.timestamp : receivedAt,
+      serialno: typeof item.serialno === 'string' && item.serialno.trim() ? item.serialno.trim() : 'UNKNOWN',
+      timestamp: ts.iso,
+      rawTimestamp: ts.raw,
       receivedAt,
     });
   }
@@ -148,8 +199,8 @@ function normalizeBleObject(o: RawBleObj, gmac: string, receivedAt: string): Liv
   if (!dmac) return null;
 
   const frameType = typeof o.type === 'number' ? o.type : 32;
-  const rssiDbm = typeof o.rssi === 'number' && Number.isFinite(o.rssi) ? o.rssi : -85;
-  const time = typeof o.time === 'string' ? o.time : receivedAt;
+  const rssiDbm = typeof o.rssi === 'number' && Number.isFinite(o.rssi) ? o.rssi : null;
+  const ts = normalizeApiTimestamp(o.time, receivedAt);
   const rawDataHex = typeof o.data1 === 'string' ? o.data1 : null;
 
   const ksensor = frameType === 32 && rawDataHex ? decodeKSensorPayload(rawDataHex) : null;
@@ -162,7 +213,8 @@ function normalizeBleObject(o: RawBleObj, gmac: string, receivedAt: string): Liv
       frameKind: 'KSENSOR_IMU',
       frameLabel: hasImu ? 'KSensor IMU + Env' : 'KSensor Temp/Batt',
       rssiDbm,
-      time,
+      time: ts.iso,
+      rawTime: ts.raw,
       receivedAt,
       gmac,
       vbattMv: ksensor.vbattMv,
@@ -196,7 +248,8 @@ function normalizeBleObject(o: RawBleObj, gmac: string, receivedAt: string): Liv
       frameKind: 'TYPE8_ENV',
       frameLabel: 'Beacon Temp & Battery',
       rssiDbm,
-      time,
+      time: ts.iso,
+      rawTime: ts.raw,
       receivedAt,
       gmac,
       vbattMv,
@@ -228,7 +281,8 @@ function normalizeBleObject(o: RawBleObj, gmac: string, receivedAt: string): Liv
       frameKind: 'IBEACON',
       frameLabel: 'iBeacon',
       rssiDbm,
-      time,
+      time: ts.iso,
+      rawTime: ts.raw,
       receivedAt,
       gmac,
       vbattMv: null,
@@ -260,7 +314,8 @@ function normalizeBleObject(o: RawBleObj, gmac: string, receivedAt: string): Liv
       frameKind: 'EDDYSTONE_UID',
       frameLabel: 'Eddystone UID',
       rssiDbm,
-      time,
+      time: ts.iso,
+      rawTime: ts.raw,
       receivedAt,
       gmac,
       vbattMv: null,
@@ -291,7 +346,8 @@ function normalizeBleObject(o: RawBleObj, gmac: string, receivedAt: string): Liv
     frameKind: 'RAW_ADV',
     frameLabel: 'Raw BLE Adv',
     rssiDbm,
-    time,
+    time: ts.iso,
+    rawTime: ts.raw,
     receivedAt,
     gmac,
     vbattMv: null,
@@ -322,7 +378,18 @@ async function fetchJsonWithTiming(url: string, timeoutMs = 8000): Promise<{
   latencyMs: number;
   json: Record<string, unknown> | null;
   error: string | null;
+  processingError: string | null;
 }> {
+  if (!url || !/^https?:\/\//i.test(url.trim())) {
+    return {
+      ok: false,
+      httpStatus: null,
+      latencyMs: 0,
+      json: null,
+      error: 'Invalid or empty gateway URL configured',
+      processingError: 'URL must begin with http:// or https://',
+    };
+  }
   const start = Date.now();
   try {
     const res = await fetch(url, {
@@ -337,24 +404,55 @@ async function fetchJsonWithTiming(url: string, timeoutMs = 8000): Promise<{
         httpStatus: res.status,
         latencyMs,
         json: null,
-        error: `HTTP ${res.status} ${res.statusText}`,
+        error: `HTTP ${res.status} ${res.statusText || 'Error'}`,
+        processingError: null,
       };
     }
-    const json = (await res.json()) as Record<string, unknown>;
+    let json: Record<string, unknown>;
+    try {
+      json = (await res.json()) as Record<string, unknown>;
+    } catch (parseErr) {
+      return {
+        ok: false,
+        httpStatus: res.status,
+        latencyMs,
+        json: null,
+        error: 'Invalid JSON response from gateway',
+        processingError: parseErr instanceof Error ? parseErr.message : 'JSON parse error',
+      };
+    }
+    if (!json || typeof json !== 'object') {
+      return {
+        ok: false,
+        httpStatus: res.status,
+        latencyMs,
+        json: null,
+        error: 'Unexpected non-object payload from gateway',
+        processingError: 'Expected JSON object root',
+      };
+    }
+    const ok = json.success !== false;
     return {
-      ok: Boolean(json?.success ?? true),
+      ok,
       httpStatus: res.status,
       latencyMs,
       json,
-      error: json?.success === false ? 'API returned success=false' : null,
+      error: ok ? null : typeof json.error === 'string' ? json.error : 'API returned success=false',
+      processingError: null,
     };
   } catch (err) {
+    const isTimeout = err instanceof Error && (err.name === 'TimeoutError' || err.message.includes('timeout'));
     return {
       ok: false,
       httpStatus: null,
       latencyMs: Date.now() - start,
       json: null,
-      error: err instanceof Error ? err.message : 'Network fetch error',
+      error: isTimeout
+        ? `Request timeout after ${timeoutMs}ms`
+        : err instanceof Error
+          ? err.message
+          : 'Network fetch error',
+      processingError: null,
     };
   }
 }
@@ -362,6 +460,10 @@ async function fetchJsonWithTiming(url: string, timeoutMs = 8000): Promise<{
 export class ApertureGatewayClient {
   private state: LiveGatewaySnapshot = {
     lastSyncAt: null,
+    lastSuccessAt: null,
+    rfidServiceStatus: 'DISCONNECTED',
+    bleServiceStatus: 'DISCONNECTED',
+    liveUnavailable: true,
     endpoints: [
       {
         key: 'rfid_latest',
@@ -369,12 +471,16 @@ export class ApertureGatewayClient {
         category: 'UHF_RFID',
         url: DEFAULT_GATEWAY_APIS.rfidLatestUrl,
         ok: false,
+        serviceStatus: 'DISCONNECTED',
         httpStatus: null,
         lastFetchedAt: null,
+        lastSuccessAt: null,
+        freshnessSec: null,
         latencyMs: null,
         receivedAt: null,
         recordCount: 0,
         error: 'Pending initial fetch',
+        processingError: null,
       },
       {
         key: 'rfid_history',
@@ -382,12 +488,16 @@ export class ApertureGatewayClient {
         category: 'UHF_RFID',
         url: DEFAULT_GATEWAY_APIS.rfidHistoryUrl,
         ok: false,
+        serviceStatus: 'DISCONNECTED',
         httpStatus: null,
         lastFetchedAt: null,
+        lastSuccessAt: null,
+        freshnessSec: null,
         latencyMs: null,
         receivedAt: null,
         recordCount: 0,
         error: 'Pending initial fetch',
+        processingError: null,
       },
       {
         key: 'ble_latest',
@@ -395,12 +505,16 @@ export class ApertureGatewayClient {
         category: 'BLE',
         url: DEFAULT_GATEWAY_APIS.bleLatestUrl,
         ok: false,
+        serviceStatus: 'DISCONNECTED',
         httpStatus: null,
         lastFetchedAt: null,
+        lastSuccessAt: null,
+        freshnessSec: null,
         latencyMs: null,
         receivedAt: null,
         recordCount: 0,
         error: 'Pending initial fetch',
+        processingError: null,
       },
       {
         key: 'ble_history',
@@ -408,12 +522,16 @@ export class ApertureGatewayClient {
         category: 'BLE',
         url: DEFAULT_GATEWAY_APIS.bleHistoryUrl,
         ok: false,
+        serviceStatus: 'DISCONNECTED',
         httpStatus: null,
         lastFetchedAt: null,
+        lastSuccessAt: null,
+        freshnessSec: null,
         latencyMs: null,
         receivedAt: null,
         recordCount: 0,
         error: 'Pending initial fetch',
+        processingError: null,
       },
     ],
     rfidLatest: {
@@ -429,6 +547,8 @@ export class ApertureGatewayClient {
       totalFrames: 0,
       uniqueEpcs: [],
       batches: [],
+      staleFromCache: false,
+      lastSuccessAt: null,
     },
     bleLatest: {
       receivedAt: null,
@@ -445,6 +565,8 @@ export class ApertureGatewayClient {
       totalObjects: 0,
       uniqueDmacs: [],
       batches: [],
+      staleFromCache: false,
+      lastSuccessAt: null,
     },
   };
 
@@ -457,7 +579,43 @@ export class ApertureGatewayClient {
     );
   }
 
+  private recomputeServiceHealth(): void {
+    const nowMs = Date.now();
+    this.state.endpoints = this.state.endpoints.map((ep) => {
+      const refIso = ep.receivedAt ?? ep.lastSuccessAt;
+      const parsedRef = refIso ? Date.parse(refIso) : NaN;
+      const freshnessSec =
+        Number.isFinite(parsedRef) ? Math.max(0, Math.round((nowMs - parsedRef) / 1000)) : null;
+      return {
+        ...ep,
+        freshnessSec,
+      };
+    });
+
+    const rfidLatestEp = this.state.endpoints.find((e) => e.key === 'rfid_latest');
+    const bleLatestEp = this.state.endpoints.find((e) => e.key === 'ble_latest');
+
+    const rfidStatus: GatewayServiceStatus = !rfidLatestEp?.ok
+      ? 'DISCONNECTED'
+      : this.state.rfidLatest.records.length === 0
+        ? 'EMPTY'
+        : 'CONNECTED';
+
+    const bleStatus: GatewayServiceStatus = !bleLatestEp?.ok
+      ? 'DISCONNECTED'
+      : this.state.bleLatest.beacons.length === 0
+        ? 'EMPTY'
+        : 'CONNECTED';
+
+    this.state.rfidServiceStatus = rfidStatus;
+    this.state.bleServiceStatus = bleStatus;
+    this.state.liveUnavailable =
+      (rfidStatus === 'DISCONNECTED' && bleStatus === 'DISCONNECTED') ||
+      (rfidStatus !== 'CONNECTED' && bleStatus !== 'CONNECTED');
+  }
+
   getState(): LiveGatewaySnapshot {
+    this.recomputeServiceHealth();
     return this.state;
   }
 
@@ -470,6 +628,8 @@ export class ApertureGatewayClient {
     bleReceivedAt: string | null;
     rfidSerialno: string | null;
     bleGmac: string | null;
+    rfidError: string | null;
+    bleError: string | null;
   }> {
     const nowIso = new Date().toISOString();
     const [rfidRes, bleRes] = await Promise.all([
@@ -483,40 +643,77 @@ export class ApertureGatewayClient {
 
     if (rfidRes.ok && rfidRes.json) {
       const outerData = rfidRes.json.data as Record<string, unknown> | undefined;
-      rfidReceivedAt = typeof outerData?.received_at === 'string' ? outerData.received_at : nowIso;
-      const rawArr = Array.isArray(outerData?.data) ? (outerData.data as RawRfidItem[]) : [];
-      rfidRecords = normalizeRfidBatch(rawArr, rfidReceivedAt);
+      if (!outerData || typeof outerData !== 'object') {
+        this.state.rfidLatest = {
+          receivedAt: null,
+          serialnos: [],
+          totalReads: 0,
+          uniqueEpcCount: 0,
+          records: [],
+        };
+        this.updateEndpoint('rfid_latest', {
+          url: cfg.rfidLatestUrl,
+          ok: false,
+          serviceStatus: 'UNAVAILABLE',
+          httpStatus: rfidRes.httpStatus,
+          lastFetchedAt: nowIso,
+          latencyMs: rfidRes.latencyMs,
+          recordCount: 0,
+          error: 'Malformed RFID response payload (missing data envelope)',
+          processingError: 'Expected data.data array in UHF RFID latest response',
+        });
+      } else {
+        rfidReceivedAt = typeof outerData.received_at === 'string' ? outerData.received_at : nowIso;
+        const rawArr = Array.isArray(outerData.data) ? (outerData.data as RawRfidItem[]) : [];
+        rfidRecords = normalizeRfidBatch(rawArr, rfidReceivedAt);
 
-      const serials = Array.from(new Set(rfidRecords.map((r) => r.serialno).filter((s) => s !== 'UNKNOWN')));
-      rfidSerialno = serials[0] ?? null;
-      const epcs = new Set(rfidRecords.map((r) => r.epc));
-      const totalReads = rfidRecords.reduce((sum, r) => sum + r.count, 0);
+        const serials = Array.from(new Set(rfidRecords.map((r) => r.serialno).filter((s) => s !== 'UNKNOWN')));
+        rfidSerialno = serials[0] ?? null;
+        const epcs = new Set(rfidRecords.map((r) => r.epc));
+        const totalReads = rfidRecords.reduce((sum, r) => sum + (r.count ?? 1), 0);
 
+        this.state.rfidLatest = {
+          receivedAt: rfidReceivedAt,
+          serialnos: serials,
+          totalReads,
+          uniqueEpcCount: epcs.size,
+          records: rfidRecords,
+        };
+        this.state.lastSuccessAt = nowIso;
+        this.updateEndpoint('rfid_latest', {
+          url: cfg.rfidLatestUrl,
+          ok: true,
+          serviceStatus: rfidRecords.length > 0 ? 'CONNECTED' : 'EMPTY',
+          httpStatus: rfidRes.httpStatus,
+          lastFetchedAt: nowIso,
+          lastSuccessAt: nowIso,
+          latencyMs: rfidRes.latencyMs,
+          receivedAt: rfidReceivedAt,
+          recordCount: rfidRecords.length,
+          error: rfidRecords.length === 0 ? 'API reachable, no active UHF RFID tags in latest window' : null,
+          processingError: null,
+        });
+      }
+    } else {
+      // Never present stale cached latest records as active live telemetry on failure
       this.state.rfidLatest = {
-        receivedAt: rfidReceivedAt,
-        serialnos: serials,
-        totalReads,
-        uniqueEpcCount: epcs.size,
-        records: rfidRecords,
+        receivedAt: null,
+        serialnos: [],
+        totalReads: 0,
+        uniqueEpcCount: 0,
+        records: [],
       };
       this.updateEndpoint('rfid_latest', {
         url: cfg.rfidLatestUrl,
-        ok: true,
-        httpStatus: rfidRes.httpStatus,
-        lastFetchedAt: nowIso,
-        latencyMs: rfidRes.latencyMs,
-        receivedAt: rfidReceivedAt,
-        recordCount: rfidRecords.length,
-        error: null,
-      });
-    } else {
-      this.updateEndpoint('rfid_latest', {
-        url: cfg.rfidLatestUrl,
         ok: false,
+        serviceStatus: 'DISCONNECTED',
         httpStatus: rfidRes.httpStatus,
         lastFetchedAt: nowIso,
         latencyMs: rfidRes.latencyMs,
+        receivedAt: null,
+        recordCount: 0,
         error: rfidRes.error ?? 'Failed to fetch RFID latest',
+        processingError: rfidRes.processingError,
       });
     }
 
@@ -526,60 +723,108 @@ export class ApertureGatewayClient {
 
     if (bleRes.ok && bleRes.json) {
       const outerData = bleRes.json.data as Record<string, unknown> | undefined;
-      bleReceivedAt = typeof outerData?.received_at === 'string' ? outerData.received_at : nowIso;
-      const inner = (outerData?.data as Record<string, unknown> | undefined) ?? {};
-      bleGmac = typeof inner.gmac === 'string' ? inner.gmac : 'UNKNOWN';
-      const rawObjs = Array.isArray(inner.obj) ? (inner.obj as RawBleObj[]) : [];
+      const inner = (outerData?.data as Record<string, unknown> | undefined) ?? null;
+      if (!outerData || !inner) {
+        this.state.bleLatest = {
+          receivedAt: null,
+          gmac: null,
+          totalObjects: 0,
+          uniqueDmacCount: 0,
+          ksensorCount: 0,
+          type8Count: 0,
+          beacons: [],
+        };
+        this.updateEndpoint('ble_latest', {
+          url: cfg.bleLatestUrl,
+          ok: false,
+          serviceStatus: 'UNAVAILABLE',
+          httpStatus: bleRes.httpStatus,
+          lastFetchedAt: nowIso,
+          latencyMs: bleRes.latencyMs,
+          recordCount: 0,
+          error: 'Malformed BLE response payload (missing data envelope)',
+          processingError: 'Expected data.data.obj array in BLE latest response',
+        });
+      } else {
+        bleReceivedAt = typeof outerData.received_at === 'string' ? outerData.received_at : nowIso;
+        bleGmac = typeof inner.gmac === 'string' ? inner.gmac : 'UNKNOWN';
+        const rawObjs = Array.isArray(inner.obj) ? (inner.obj as RawBleObj[]) : [];
 
-      for (const o of rawObjs) {
-        const parsed = normalizeBleObject(o, bleGmac, bleReceivedAt);
-        if (parsed) bleBeacons.push(parsed);
+        for (const o of rawObjs) {
+          const parsed = normalizeBleObject(o, bleGmac, bleReceivedAt);
+          if (parsed) bleBeacons.push(parsed);
+        }
+
+        const uniqueDmacs = new Set(bleBeacons.map((b) => b.dmac));
+        const ksensorCount = bleBeacons.filter((b) => b.frameKind === 'KSENSOR_IMU').length;
+        const type8Count = bleBeacons.filter((b) => b.frameKind === 'TYPE8_ENV').length;
+
+        this.state.bleLatest = {
+          receivedAt: bleReceivedAt,
+          gmac: bleGmac,
+          totalObjects: bleBeacons.length,
+          uniqueDmacCount: uniqueDmacs.size,
+          ksensorCount,
+          type8Count,
+          beacons: bleBeacons,
+        };
+        this.state.lastSuccessAt = nowIso;
+        this.updateEndpoint('ble_latest', {
+          url: cfg.bleLatestUrl,
+          ok: true,
+          serviceStatus: bleBeacons.length > 0 ? 'CONNECTED' : 'EMPTY',
+          httpStatus: bleRes.httpStatus,
+          lastFetchedAt: nowIso,
+          lastSuccessAt: nowIso,
+          latencyMs: bleRes.latencyMs,
+          receivedAt: bleReceivedAt,
+          recordCount: bleBeacons.length,
+          error: bleBeacons.length === 0 ? 'API reachable, no BLE advertisements in latest window' : null,
+          processingError: null,
+        });
       }
-
-      const uniqueDmacs = new Set(bleBeacons.map((b) => b.dmac));
-      const ksensorCount = bleBeacons.filter((b) => b.frameKind === 'KSENSOR_IMU').length;
-      const type8Count = bleBeacons.filter((b) => b.frameKind === 'TYPE8_ENV').length;
-
+    } else {
+      // Never present stale cached latest records as active live telemetry on failure
       this.state.bleLatest = {
-        receivedAt: bleReceivedAt,
-        gmac: bleGmac,
-        totalObjects: bleBeacons.length,
-        uniqueDmacCount: uniqueDmacs.size,
-        ksensorCount,
-        type8Count,
-        beacons: bleBeacons,
+        receivedAt: null,
+        gmac: null,
+        totalObjects: 0,
+        uniqueDmacCount: 0,
+        ksensorCount: 0,
+        type8Count: 0,
+        beacons: [],
       };
       this.updateEndpoint('ble_latest', {
         url: cfg.bleLatestUrl,
-        ok: true,
-        httpStatus: bleRes.httpStatus,
-        lastFetchedAt: nowIso,
-        latencyMs: bleRes.latencyMs,
-        receivedAt: bleReceivedAt,
-        recordCount: bleBeacons.length,
-        error: null,
-      });
-    } else {
-      this.updateEndpoint('ble_latest', {
-        url: cfg.bleLatestUrl,
         ok: false,
+        serviceStatus: 'DISCONNECTED',
         httpStatus: bleRes.httpStatus,
         lastFetchedAt: nowIso,
         latencyMs: bleRes.latencyMs,
+        receivedAt: null,
+        recordCount: 0,
         error: bleRes.error ?? 'Failed to fetch BLE latest',
+        processingError: bleRes.processingError,
       });
     }
 
     this.state.lastSyncAt = nowIso;
+    this.recomputeServiceHealth();
+
+    const latestRfidEp = this.state.endpoints.find((e) => e.key === 'rfid_latest');
+    const latestBleEp = this.state.endpoints.find((e) => e.key === 'ble_latest');
+
     return {
       rfidRecords,
       bleBeacons,
-      rfidOk: rfidRes.ok,
-      bleOk: bleRes.ok,
+      rfidOk: Boolean(latestRfidEp?.ok),
+      bleOk: Boolean(latestBleEp?.ok),
       rfidReceivedAt,
       bleReceivedAt,
       rfidSerialno,
       bleGmac,
+      rfidError: latestRfidEp?.error ?? null,
+      bleError: latestBleEp?.error ?? null,
     };
   }
 
@@ -639,25 +884,38 @@ export class ApertureGatewayClient {
         totalFrames,
         uniqueEpcs: Array.from(uniqueEpcSet),
         batches,
+        staleFromCache: false,
+        lastSuccessAt: nowIso,
       };
+      this.state.lastSuccessAt = nowIso;
       this.updateEndpoint('rfid_history', {
         url: cfg.rfidHistoryUrl,
         ok: true,
+        serviceStatus: batches.length > 0 ? 'CONNECTED' : 'EMPTY',
         httpStatus: rfidRes.httpStatus,
         lastFetchedAt: nowIso,
+        lastSuccessAt: nowIso,
         latencyMs: rfidRes.latencyMs,
         receivedAt: batches[0]?.receivedAt ?? nowIso,
         recordCount: batches.length,
-        error: null,
+        error: batches.length === 0 ? 'API reachable, no historical RFID batches returned' : null,
+        processingError: null,
       });
     } else {
+      // Preserve previously retrieved historical records, clearly marked as cached/historical
+      this.state.rfidHistory = {
+        ...this.state.rfidHistory,
+        staleFromCache: this.state.rfidHistory.batches.length > 0,
+      };
       this.updateEndpoint('rfid_history', {
         url: cfg.rfidHistoryUrl,
         ok: false,
+        serviceStatus: 'DISCONNECTED',
         httpStatus: rfidRes.httpStatus,
         lastFetchedAt: nowIso,
         latencyMs: rfidRes.latencyMs,
         error: rfidRes.error ?? 'Failed to fetch RFID history',
+        processingError: rfidRes.processingError,
       });
     }
 
@@ -693,7 +951,6 @@ export class ApertureGatewayClient {
           else if (parsed.frameKind === 'IBEACON') ibeaconCount++;
           else if (parsed.frameKind === 'EDDYSTONE_UID') eddystoneCount++;
 
-          // Keep latest 10 batches' beacons for seed/fallback hydration
           if (bIdx < 10) {
             bleHistoryBeacons.push(parsed);
           }
@@ -722,29 +979,43 @@ export class ApertureGatewayClient {
         totalObjects,
         uniqueDmacs: Array.from(uniqueDmacSet),
         batches,
+        staleFromCache: false,
+        lastSuccessAt: nowIso,
       };
+      this.state.lastSuccessAt = nowIso;
       this.updateEndpoint('ble_history', {
         url: cfg.bleHistoryUrl,
         ok: true,
+        serviceStatus: batches.length > 0 ? 'CONNECTED' : 'EMPTY',
         httpStatus: bleRes.httpStatus,
         lastFetchedAt: nowIso,
+        lastSuccessAt: nowIso,
         latencyMs: bleRes.latencyMs,
         receivedAt: batches[0]?.receivedAt ?? nowIso,
         recordCount: batches.length,
-        error: null,
+        error: batches.length === 0 ? 'API reachable, no historical BLE batches returned' : null,
+        processingError: null,
       });
     } else {
+      // Preserve previously retrieved historical records, clearly marked as cached/historical
+      this.state.bleHistory = {
+        ...this.state.bleHistory,
+        staleFromCache: this.state.bleHistory.batches.length > 0,
+      };
       this.updateEndpoint('ble_history', {
         url: cfg.bleHistoryUrl,
         ok: false,
+        serviceStatus: 'DISCONNECTED',
         httpStatus: bleRes.httpStatus,
         lastFetchedAt: nowIso,
         latencyMs: bleRes.latencyMs,
         error: bleRes.error ?? 'Failed to fetch BLE history',
+        processingError: bleRes.processingError,
       });
     }
 
     this.state.lastSyncAt = nowIso;
+    this.recomputeServiceHealth();
     return {
       rfidOk: rfidRes.ok,
       bleOk: bleRes.ok,

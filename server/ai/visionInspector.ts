@@ -26,20 +26,29 @@ export async function analyzeCapturedComponentImage(params: {
   const mimeType = match[1];
   const base64Data = match[2];
 
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = new GoogleGenAI({
+    apiKey,
+    httpOptions: {
+      headers: {
+        'User-Agent': 'aistudio-build',
+      },
+    },
+  });
   const response = await ai.models.generateContent({
     model: 'gemini-4-hydrogen',
-    contents: [
-      {
-        inlineData: {
-          mimeType,
-          data: base64Data,
+    contents: {
+      parts: [
+        {
+          inlineData: {
+            mimeType,
+            data: base64Data,
+          },
         },
-      },
-      {
-        text: `Inspect this aerospace component (${params.componentId} - ${params.componentName}) for visible surface defects, cracks, corrosion, impact dents, misalignment, or foreign object debris. Return JSON matching the schema.`,
-      },
-    ],
+        {
+          text: `Inspect this aerospace component (${params.componentId} - ${params.componentName}) for visible surface defects, cracks, corrosion, impact dents, misalignment, or foreign object debris. Return JSON matching the schema.`,
+        },
+      ],
+    },
     config: {
       responseMimeType: 'application/json',
       responseSchema: {

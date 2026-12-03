@@ -1,0 +1,410 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdminEmail() {
+      return isSignedIn() && request.auth.token.email == 'hudazahoor09@gmail.com' && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isAdminEmail() || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidSourceMode(mode) {
+      return mode is string && mode.size() <= 24 && mode in ['SIMULATED', 'LIVE_HARDWARE'];
+    }
+
+    // 3. Entity Validation Blueprints (Anti-Update-Gap)
+    function isValidOperatorProfile(data) {
+      return data.keys().hasAll(['uid', 'displayName', 'role', 'warehouseName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'role', 'warehouseName', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.role is string && data.role.size() <= 20 && data.role in ['OPERATOR', 'ADMIN']
+        && data.warehouseName is string && data.warehouseName.size() >= 1 && data.warehouseName.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOperatorPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 254
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidToteItem(data) {
+      return data.keys().hasAll([
+          'ownerId', 'toteId', 'componentName', 'epc', 'bleDeviceId', 'barcodeQr',
+          'currentLocation', 'zoneRole', 'handlingStatus', 'inspectionStatus',
+          'sourceMode', 'crossingCount', 'strayReadCount', 'reliabilityScore',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'toteId', 'componentName', 'epc', 'bleDeviceId', 'barcodeQr',
+          'currentLocation', 'zoneRole', 'handlingStatus', 'inspectionStatus',
+          'sourceMode', 'crossingCount', 'strayReadCount', 'reliabilityScore',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.toteId)
+        && data.componentName is string && data.componentName.size() >= 1 && data.componentName.size() <= 140
+        && data.epc is string && data.epc.size() >= 1 && data.epc.size() <= 96
+        && data.bleDeviceId is string && data.bleDeviceId.size() >= 1 && data.bleDeviceId.size() <= 64
+        && data.barcodeQr is string && data.barcodeQr.size() >= 1 && data.barcodeQr.size() <= 96
+        && data.currentLocation is string && data.currentLocation.size() <= 32
+        && data.currentLocation in ['PORTAL_TRANSIT', 'DOCK_STAGING', 'AISLE_OUTBOUND', 'STEEL_RACK_2_5M']
+        && data.zoneRole is string && data.zoneRole.size() <= 32
+        && data.zoneRole in ['MOVING_CART', 'STATIONARY_RACK']
+        && data.handlingStatus is string && data.handlingStatus.size() <= 32
+        && data.handlingStatus in ['NORMAL', 'IN_TRANSIT', 'IMPACT_ALERT', 'STATIONARY']
+        && data.inspectionStatus is string && data.inspectionStatus.size() <= 32
+        && data.inspectionStatus in ['PENDING', 'PASS', 'FLAGGED', 'REVIEW_REQUIRED']
+        && isValidSourceMode(data.sourceMode)
+        && data.crossingCount is number && data.crossingCount >= 0
+        && data.strayReadCount is number && data.strayReadCount >= 0
+        && data.reliabilityScore is number && data.reliabilityScore >= 0 && data.reliabilityScore <= 1
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBleReading(data) {
+      return data.keys().hasAll([
+          'ownerId', 'bleDeviceId', 'toteId', 'epc', 'gatewayId', 'frameLabel',
+          'rssiDbm', 'motionEnergy', 'shockPeakG', 'externalTempC',
+          'connectionStatus', 'sourceMode', 'packetTime', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'bleDeviceId', 'toteId', 'epc', 'gatewayId', 'frameLabel',
+          'rssiDbm', 'motionEnergy', 'shockPeakG', 'externalTempC',
+          'connectionStatus', 'sourceMode', 'packetTime', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.bleDeviceId is string && data.bleDeviceId.size() >= 1 && data.bleDeviceId.size() <= 64
+        && data.toteId is string && data.toteId.size() >= 1 && data.toteId.size() <= 64
+        && data.epc is string && data.epc.size() >= 1 && data.epc.size() <= 96
+        && data.gatewayId is string && data.gatewayId.size() <= 64
+        && data.frameLabel is string && data.frameLabel.size() >= 1 && data.frameLabel.size() <= 80
+        && (data.rssiDbm == null || (data.rssiDbm is number && data.rssiDbm >= -140 && data.rssiDbm <= 20))
+        && data.motionEnergy is number && data.motionEnergy >= 0 && data.motionEnergy <= 100
+        && data.shockPeakG is number && data.shockPeakG >= 0 && data.shockPeakG <= 100
+        && (data.externalTempC == null || (data.externalTempC is number && data.externalTempC >= -80 && data.externalTempC <= 150))
+        && data.connectionStatus is string && data.connectionStatus.size() <= 24
+        && data.connectionStatus in ['CONNECTED', 'STALE', 'MISSING', 'DISCONNECTED']
+        && isValidSourceMode(data.sourceMode)
+        && data.packetTime is string && data.packetTime.size() >= 1 && data.packetTime.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRfidSnapshot(data) {
+      return data.keys().hasAll([
+          'ownerId', 'epc', 'toteId', 'readerId', 'antennaId', 'rssiDbm',
+          'readCount', 'classification', 'sourceMode', 'observedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'epc', 'toteId', 'readerId', 'antennaId', 'rssiDbm',
+          'readCount', 'classification', 'sourceMode', 'observedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.epc is string && data.epc.size() >= 1 && data.epc.size() <= 96
+        && data.toteId is string && data.toteId.size() >= 1 && data.toteId.size() <= 64
+        && data.readerId is string && data.readerId.size() >= 1 && data.readerId.size() <= 64
+        && data.antennaId is string && data.antennaId.size() <= 16
+        && data.antennaId in ['ANT-1', 'ANT-2', 'ANT-3', 'ANT-4']
+        && data.rssiDbm is number && data.rssiDbm >= -140 && data.rssiDbm <= 20
+        && data.readCount is number && data.readCount >= 0
+        && data.classification is string && data.classification.size() <= 32
+        && data.classification in ['GENUINE_CROSSING', 'STATIONARY_STRAY', 'UNCERTAIN']
+        && isValidSourceMode(data.sourceMode)
+        && data.observedAt is string && data.observedAt.size() >= 1 && data.observedAt.size() <= 64
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTelemetryEvent(data) {
+      return data.keys().hasAll([
+          'ownerId', 'eventId', 'toteId', 'epc', 'bleDeviceId', 'predictedClass',
+          'calibratedConfidence', 'disposition', 'direction', 'readCount',
+          'motionEnergy', 'rssiDbm', 'sourceMode', 'eventTimestamp', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'eventId', 'toteId', 'epc', 'bleDeviceId', 'predictedClass',
+          'calibratedConfidence', 'disposition', 'direction', 'readCount',
+          'motionEnergy', 'rssiDbm', 'sourceMode', 'eventTimestamp', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && isValidId(data.eventId)
+        && data.toteId is string && data.toteId.size() >= 1 && data.toteId.size() <= 64
+        && data.epc is string && data.epc.size() >= 1 && data.epc.size() <= 96
+        && data.bleDeviceId is string && data.bleDeviceId.size() >= 1 && data.bleDeviceId.size() <= 64
+        && data.predictedClass is string && data.predictedClass.size() <= 32
+        && data.predictedClass in ['GENUINE_CROSSING', 'STATIONARY_STRAY', 'UNCERTAIN']
+        && data.calibratedConfidence is number && data.calibratedConfidence >= 0 && data.calibratedConfidence <= 1
+        && data.disposition is string && data.disposition.size() <= 32
+        && data.disposition in ['ACCEPTED', 'REJECTED', 'REVIEW_REQUIRED']
+        && data.direction is string && data.direction.size() <= 16
+        && data.direction in ['INBOUND', 'OUTBOUND', 'NONE', 'INDETERMINATE']
+        && data.readCount is number && data.readCount >= 0
+        && data.motionEnergy is number && data.motionEnergy >= 0 && data.motionEnergy <= 100
+        && data.rssiDbm is number && data.rssiDbm >= -140 && data.rssiDbm <= 20
+        && isValidSourceMode(data.sourceMode)
+        && data.eventTimestamp is string && data.eventTimestamp.size() >= 1 && data.eventTimestamp.size() <= 64
+        && data.status is string && data.status.size() <= 24
+        && data.status in ['RECORDED', 'REVIEWED', 'VERIFIED_ARCHIVED']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWarehouseSettings(data) {
+      return data.keys().hasAll([
+          'ownerId', 'warehouseName', 'operatingMode', 'confidenceAcceptThreshold',
+          'confidenceRejectThreshold', 'shockThresholdG', 'tempDeviationThresholdC',
+          'bleStaleThresholdSec', 'rfNoiseFloorDbm', 'rfidLatestUrl', 'rfidHistoryUrl',
+          'bleLatestUrl', 'bleHistoryUrl', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'warehouseName', 'operatingMode', 'confidenceAcceptThreshold',
+          'confidenceRejectThreshold', 'shockThresholdG', 'tempDeviationThresholdC',
+          'bleStaleThresholdSec', 'rfNoiseFloorDbm', 'rfidLatestUrl', 'rfidHistoryUrl',
+          'bleLatestUrl', 'bleHistoryUrl', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.warehouseName is string && data.warehouseName.size() >= 1 && data.warehouseName.size() <= 80
+        && data.operatingMode is string && data.operatingMode.size() <= 24
+        && data.operatingMode in ['SIMULATION', 'LIVE_HARDWARE']
+        && data.confidenceAcceptThreshold is number && data.confidenceAcceptThreshold >= 0.45 && data.confidenceAcceptThreshold <= 0.99
+        && data.confidenceRejectThreshold is number && data.confidenceRejectThreshold >= 0.05 && data.confidenceRejectThreshold <= 0.65
+        && data.shockThresholdG is number && data.shockThresholdG >= 1.1 && data.shockThresholdG <= 20
+        && data.tempDeviationThresholdC is number && data.tempDeviationThresholdC >= 1 && data.tempDeviationThresholdC <= 40
+        && data.bleStaleThresholdSec is number && data.bleStaleThresholdSec >= 2 && data.bleStaleThresholdSec <= 120
+        && data.rfNoiseFloorDbm is number && data.rfNoiseFloorDbm >= -110 && data.rfNoiseFloorDbm <= -30
+        && data.rfidLatestUrl is string && data.rfidLatestUrl.size() >= 1 && data.rfidLatestUrl.size() <= 256
+        && data.rfidHistoryUrl is string && data.rfidHistoryUrl.size() >= 1 && data.rfidHistoryUrl.size() <= 256
+        && data.bleLatestUrl is string && data.bleLatestUrl.size() >= 1 && data.bleLatestUrl.size() <= 256
+        && data.bleHistoryUrl is string && data.bleHistoryUrl.size() >= 1 && data.bleHistoryUrl.size() <= 256
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Rules
+    match /admins/{adminId} {
+      allow get: if isOwner(adminId) || isAdmin();
+      allow list, create, update, delete: if false;
+    }
+
+    match /test/{docId} {
+      allow get: if isSignedIn() && docId == 'connection';
+      allow list, create, update, delete: if false;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.uid == request.auth.uid || isAdminEmail());
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidOperatorProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().role == 'OPERATOR'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isValidOperatorProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'warehouseName', 'updatedAt'])) ||
+          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'warehouseName', 'updatedAt']))
+        );
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && docId == 'info' && (isOwner(userId) || isAdmin());
+        allow list: if false;
+        allow create: if isValidId(userId)
+          && docId == 'info'
+          && isOwner(userId)
+          && isValidOperatorPrivateInfo(incoming())
+          && incoming().uid == request.auth.uid
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId)
+          && docId == 'info'
+          && isOwner(userId)
+          && isValidOperatorPrivateInfo(incoming())
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
+        allow delete: if false;
+      }
+    }
+
+    match /totes/{toteDocId} {
+      allow get: if isValidId(toteDocId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdminEmail());
+      allow create: if isValidId(toteDocId)
+        && isSignedIn()
+        && isValidToteItem(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(toteDocId)
+        && isSignedIn()
+        && isValidToteItem(incoming())
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().toteId == existing().toteId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (incoming().diff(existing()).affectedKeys().hasOnly([
+            'componentName', 'bleDeviceId', 'barcodeQr', 'currentLocation', 'zoneRole',
+            'handlingStatus', 'sourceMode', 'crossingCount', 'strayReadCount', 'reliabilityScore', 'updatedAt'
+          ])) ||
+          (existing().inspectionStatus != 'PASS' && incoming().diff(existing()).affectedKeys().hasOnly([
+            'inspectionStatus', 'handlingStatus', 'updatedAt'
+          ]))
+        );
+      allow delete: if isValidId(toteDocId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /bleReadings/{readingDocId} {
+      allow get: if isValidId(readingDocId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdminEmail());
+      allow create: if isValidId(readingDocId)
+        && isSignedIn()
+        && isValidBleReading(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(readingDocId)
+        && isSignedIn()
+        && isValidBleReading(incoming())
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().bleDeviceId == existing().bleDeviceId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'toteId', 'epc', 'gatewayId', 'frameLabel', 'rssiDbm', 'motionEnergy',
+            'shockPeakG', 'externalTempC', 'connectionStatus', 'sourceMode', 'packetTime', 'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(readingDocId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /rfidSnapshots/{snapDocId} {
+      allow get: if isValidId(snapDocId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdminEmail());
+      allow create: if isValidId(snapDocId)
+        && isSignedIn()
+        && isValidRfidSnapshot(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(snapDocId)
+        && isSignedIn()
+        && isValidRfidSnapshot(incoming())
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().epc == existing().epc
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'toteId', 'readerId', 'antennaId', 'rssiDbm', 'readCount',
+            'classification', 'sourceMode', 'observedAt', 'updatedAt'
+          ])
+        );
+      allow delete: if isValidId(snapDocId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /telemetryEvents/{eventDocId} {
+      allow get: if isValidId(eventDocId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdminEmail());
+      allow create: if isValidId(eventDocId)
+        && isSignedIn()
+        && isValidTelemetryEvent(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(eventDocId)
+        && isSignedIn()
+        && isValidTelemetryEvent(incoming())
+        && (existing().ownerId == request.auth.uid || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().eventId == existing().eventId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().status != 'VERIFIED_ARCHIVED' && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'updatedAt'
+          ]))
+        );
+      allow delete: if isValidId(eventDocId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /warehouseSettings/{settingId} {
+      allow get: if isValidId(settingId) && (isOwner(settingId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdminEmail());
+      allow create: if isValidId(settingId)
+        && isOwner(settingId)
+        && isValidWarehouseSettings(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(settingId)
+        && isValidWarehouseSettings(incoming())
+        && (isOwner(settingId) || isAdmin())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'warehouseName', 'operatingMode', 'confidenceAcceptThreshold', 'confidenceRejectThreshold',
+            'shockThresholdG', 'tempDeviationThresholdC', 'bleStaleThresholdSec', 'rfNoiseFloorDbm',
+            'rfidLatestUrl', 'rfidHistoryUrl', 'bleLatestUrl', 'bleHistoryUrl', 'updatedAt'
+          ])
+        );
+      allow delete: if false;
+    }
+  }
+}

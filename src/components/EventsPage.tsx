@@ -31,7 +31,8 @@ function fmtDir(dir: string): string {
 
 function fmtEvidenceSource(p: FusionPrediction): string {
   const parts = ['RFID'];
-  if (p.features.blePacketFreshnessSec < 999 && p.features.bleMotionEnergy > 0.08) {
+  const bleOk = p.reliability.bleMotionAvailable !== false && p.features.blePacketFreshnessSec < 999;
+  if (bleOk && p.features.bleMotionEnergy > 0.08) {
     parts.push('BLE');
   }
   if (p.features.irGateConfirmed > 0) {
@@ -45,8 +46,10 @@ export const EventsPage: React.FC<{
   initialSearch?: string;
   onResolveException: (id: string, action: 'VERIFIED_CROSSING' | 'CONFIRMED_STRAY' | 'RESCAN_DISPATCHED') => Promise<void>;
 }> = ({ snapshot, initialSearch = '', onResolveException }) => {
-  const [tab, setTab] = useState<'ALL' | 'VERIFIED' | 'REJECTED' | 'UNCERTAIN'>('ALL');
-  const [timeScope, setTimeScope] = useState<'TODAY' | 'ALL'>('TODAY');
+  const [tab, setTab] = useState<'ALL' | 'VERIFIED' | 'REJECTED' | 'UNCERTAIN' | 'HISTORY_RFID'>('ALL');
+  const [timeScope, setTimeScope] = useState<'LAST_15M' | 'LAST_1H' | 'TODAY' | 'ALL' | 'CUSTOM'>('TODAY');
+  const [customFrom, setCustomFrom] = useState('');
+  const [customTo, setCustomTo] = useState('');
   const [directionFilter, setDirectionFilter] = useState<'ALL' | 'INBOUND' | 'OUTBOUND' | 'NONE'>('ALL');
   const [locationFilter, setLocationFilter] = useState<string>('ALL');
   const [search, setSearch] = useState(initialSearch);
@@ -57,21 +60,35 @@ export const EventsPage: React.FC<{
     if (initialSearch) setSearch(initialSearch);
   }, [initialSearch]);
 
+  const matchesTimeScope = (tsIso: string) => {
+    const ms = Date.parse(tsIso);
+    const now = Date.now();
+    if (timeScope === 'LAST_15M') return Number.isFinite(ms) ? now - ms <= 15 * 60 * 1000 : true;
+    if (timeScope === 'LAST_1H') return Number.isFinite(ms) ? now - ms <= 60 * 60 * 1000 : true;
+    if (timeScope === 'TODAY') {
+      const d = new Date(tsIso);
+      const nowDate = new Date();
+      return !Number.isNaN(d.getTime()) && d.toDateString() === nowDate.toDateString();
+    }
+    if (timeScope === 'CUSTOM') {
+      if (!Number.isFinite(ms)) return true;
+      const fMs = customFrom ? Date.parse(customFrom) : NaN;
+      const tMs = customTo ? Date.parse(customTo) : NaN;
+      if (Number.isFinite(fMs) && ms < fMs) return false;
+      if (Number.isFinite(tMs) && ms > tMs) return false;
+    }
+    return true;
+  };
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    const todayPrefix = new Date().toISOString().slice(0, 10);
 
     return snapshot.predictions.filter((p) => {
       if (tab === 'VERIFIED' && p.predictedClass !== 'GENUINE_CROSSING') return false;
       if (tab === 'REJECTED' && p.predictedClass !== 'STATIONARY_STRAY') return false;
       if (tab === 'UNCERTAIN' && p.predictedClass !== 'UNCERTAIN') return false;
 
-      if (timeScope === 'TODAY' && !p.timestamp.startsWith(todayPrefix)) {
-        // Keep events generated in the same local day or fallback cleanly
-        const d = new Date(p.timestamp);
-        const now = new Date();
-        if (d.toDateString() !== now.toDateString()) return false;
-      }
+      if (!matchesTimeScope(p.timestamp)) return false;
 
       if (directionFilter !== 'ALL' && p.direction !== directionFilter) return false;
 
@@ -87,7 +104,44 @@ export const EventsPage: React.FC<{
         p.bleDeviceId.toLowerCase().includes(q)
       );
     });
-  }, [snapshot.predictions, snapshot.totes, tab, timeScope, directionFilter, locationFilter, search]);
+  }, [snapshot.predictions, snapshot.totes, tab, timeScope, customFrom, customTo, directionFilter, locationFilter, search]);
+
+  const historicalRfidRows = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return snapshot.liveGateway.rfidHistory.batches
+      .flatMap((b) =>
+        b.records.map((r) => ({
+          ...r,
+          batchReceivedAt: b.receivedAt,
+        }))
+      )
+      .filter((r) => {
+        if (!matchesTimeScope(r.timestamp)) return false;
+        if (!q) return true;
+        return r.epc.toLowerCase().includes(q) || r.serialno.toLowerCase().includes(q) || r.antennaId.toLowerCase().includes(q);
+      })
+      .slice(0, 250);
+  }, [snapshot.liveGateway.rfidHistory.batches, timeScope, customFrom, customTo, search]);
+
+  const exportUrl = useMemo(() => {
+    const params = new URLSearchParams({
+      dataset: tab === 'HISTORY_RFID' ? 'rfid_history' : 'predictions',
+      format: 'csv',
+    });
+    if (timeScope === 'LAST_15M') params.set('from', new Date(Date.now() - 15 * 60 * 1000).toISOString());
+    else if (timeScope === 'LAST_1H') params.set('from', new Date(Date.now() - 60 * 60 * 1000).toISOString());
+    else if (timeScope === 'TODAY') {
+      const startOfDay = new Date();
+      startOfDay.setHours(0, 0, 0, 0);
+      params.set('from', startOfDay.toISOString());
+    } else if (timeScope === 'CUSTOM') {
+      const fMs = customFrom ? Date.parse(customFrom) : NaN;
+      const tMs = customTo ? Date.parse(customTo) : NaN;
+      if (Number.isFinite(fMs)) params.set('from', new Date(fMs).toISOString());
+      if (Number.isFinite(tMs)) params.set('to', new Date(tMs).toISOString());
+    }
+    return `/api/export?${params.toString()}`;
+  }, [tab, timeScope, customFrom, customTo]);
 
   const selectedEvent = useMemo(() => {
     if (selectedEventId) {
@@ -117,28 +171,38 @@ export const EventsPage: React.FC<{
       {/* Main Card */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
         {/* Tabs Strip */}
-        <div className="flex items-center gap-6 border-b border-slate-200 text-xs font-medium">
-          {(
-            [
-              { id: 'ALL', label: 'All Events' },
-              { id: 'VERIFIED', label: 'Verified' },
-              { id: 'REJECTED', label: 'Rejected' },
-              { id: 'UNCERTAIN', label: 'Uncertain' },
-            ] as const
-          ).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setTab(item.id)}
-              className={`pb-2.5 border-b-2 transition-colors whitespace-nowrap ${
-                tab === item.id
-                  ? 'border-[#1D6FE8] text-[#1D6FE8] font-semibold'
-                  : 'border-transparent text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 text-xs font-medium">
+          <div className="flex flex-wrap items-center gap-6">
+            {(
+              [
+                { id: 'ALL', label: 'All Events' },
+                { id: 'VERIFIED', label: 'Verified' },
+                { id: 'REJECTED', label: 'Rejected' },
+                { id: 'UNCERTAIN', label: 'Uncertain' },
+                ...(snapshot.operatingMode === 'LIVE_HARDWARE'
+                  ? [{ id: 'HISTORY_RFID', label: 'Historical UHF Reads' } as const]
+                  : []),
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setTab(item.id)}
+                className={`pb-2.5 border-b-2 transition-colors whitespace-nowrap ${
+                  tab === item.id
+                    ? 'border-[#1D6FE8] text-[#1D6FE8] font-semibold'
+                    : 'border-transparent text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          {tab === 'HISTORY_RFID' && snapshot.liveGateway.rfidHistory.staleFromCache && (
+            <span className="mb-1.5 px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-mono text-[10px] font-semibold">
+              Cached Historical Records
+            </span>
+          )}
         </div>
 
         {/* Filters Toolbar */}
@@ -149,38 +213,65 @@ export const EventsPage: React.FC<{
               <select
                 aria-label="Timeframe"
                 value={timeScope}
-                onChange={(e) => setTimeScope(e.target.value as 'TODAY' | 'ALL')}
+                onChange={(e) => setTimeScope(e.target.value as 'LAST_15M' | 'LAST_1H' | 'TODAY' | 'ALL' | 'CUSTOM')}
                 className="bg-transparent text-slate-800 focus:outline-none"
               >
+                <option value="LAST_15M">Last 15 Mins</option>
+                <option value="LAST_1H">Last 1 Hour</option>
                 <option value="TODAY">Today</option>
                 <option value="ALL">All Recorded</option>
+                <option value="CUSTOM">Custom Range</option>
               </select>
             </div>
 
-            <select
-              aria-label="All Directions"
-              value={directionFilter}
-              onChange={(e) => setDirectionFilter(e.target.value as 'ALL' | 'INBOUND' | 'OUTBOUND' | 'NONE')}
-              className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white text-slate-800"
-            >
-              <option value="ALL">All Directions</option>
-              <option value="INBOUND">IN (Inbound)</option>
-              <option value="OUTBOUND">OUT (Outbound)</option>
-              <option value="NONE">Stationary (—)</option>
-            </select>
+            {timeScope === 'CUSTOM' && (
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <input
+                  type="datetime-local"
+                  aria-label="Start date and time"
+                  value={customFrom}
+                  onChange={(e) => setCustomFrom(e.target.value)}
+                  className="border border-slate-300 rounded-lg px-2 py-1 text-xs font-mono bg-white"
+                />
+                <span className="text-slate-400">to</span>
+                <input
+                  type="datetime-local"
+                  aria-label="End date and time"
+                  value={customTo}
+                  onChange={(e) => setCustomTo(e.target.value)}
+                  className="border border-slate-300 rounded-lg px-2 py-1 text-xs font-mono bg-white"
+                />
+              </div>
+            )}
 
-            <select
-              aria-label="All Locations"
-              value={locationFilter}
-              onChange={(e) => setLocationFilter(e.target.value)}
-              className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white text-slate-800"
-            >
-              <option value="ALL">All Locations</option>
-              <option value="PORTAL_TRANSIT">Portal Transit</option>
-              <option value="DOCK_STAGING">Dock Portal</option>
-              <option value="AISLE_OUTBOUND">Outbound Aisle</option>
-              <option value="STEEL_RACK_2_5M">Rack A</option>
-            </select>
+            {tab !== 'HISTORY_RFID' && (
+              <>
+                <select
+                  aria-label="All Directions"
+                  value={directionFilter}
+                  onChange={(e) => setDirectionFilter(e.target.value as 'ALL' | 'INBOUND' | 'OUTBOUND' | 'NONE')}
+                  className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white text-slate-800"
+                >
+                  <option value="ALL">All Directions</option>
+                  <option value="INBOUND">IN (Inbound)</option>
+                  <option value="OUTBOUND">OUT (Outbound)</option>
+                  <option value="NONE">Stationary (—)</option>
+                </select>
+
+                <select
+                  aria-label="All Locations"
+                  value={locationFilter}
+                  onChange={(e) => setLocationFilter(e.target.value)}
+                  className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white text-slate-800"
+                >
+                  <option value="ALL">All Locations</option>
+                  <option value="PORTAL_TRANSIT">Portal Transit</option>
+                  <option value="DOCK_STAGING">Dock Portal</option>
+                  <option value="AISLE_OUTBOUND">Outbound Aisle</option>
+                  <option value="STEEL_RACK_2_5M">Rack A</option>
+                </select>
+              </>
+            )}
 
             <div className="relative flex-1 min-w-[200px] max-w-xs">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
@@ -195,7 +286,7 @@ export const EventsPage: React.FC<{
           </div>
 
           <a
-            href="/api/export?dataset=predictions&format=csv"
+            href={exportUrl}
             className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium rounded-lg bg-[#1D6FE8] text-white hover:bg-[#175AC0] whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
@@ -203,102 +294,140 @@ export const EventsPage: React.FC<{
           </a>
         </div>
 
-        {/* Events Table */}
-        <div className="overflow-x-auto max-h-[380px] overflow-y-auto border border-slate-200 rounded-lg">
-          <table className="w-full text-xs text-left border-collapse">
-            <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
-              <tr>
-                <th className="py-2.5 px-4">Time</th>
-                <th className="py-2.5 px-3">Tote ID</th>
-                <th className="py-2.5 px-3">EPC (UHF)</th>
-                <th className="py-2.5 px-3">Direction</th>
-                <th className="py-2.5 px-3">AI Result</th>
-                <th className="py-2.5 px-3 text-right">Confidence</th>
-                <th className="py-2.5 px-3">Evidence</th>
-                <th className="py-2.5 px-4 text-right">Inspect</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filtered.map((ev) => {
-                const isSelected = selectedEvent?.id === ev.id;
-                const isVerified = ev.predictedClass === 'GENUINE_CROSSING';
-                const isRejected = ev.predictedClass === 'STATIONARY_STRAY';
-                return (
-                  <tr
-                    key={ev.id}
-                    onClick={() => setSelectedEventId(ev.id)}
-                    className={`cursor-pointer transition-colors ${
-                      isSelected ? 'bg-blue-50/70' : 'hover:bg-slate-50'
-                    }`}
-                  >
-                    <td className="py-2.5 px-4 font-mono text-slate-700 tabular-nums whitespace-nowrap">
-                      {fmtTime(ev.timestamp)}
+        {/* Table Content */}
+        {tab === 'HISTORY_RFID' ? (
+          <div className="overflow-x-auto max-h-[420px] overflow-y-auto border border-slate-200 rounded-lg">
+            <table className="w-full text-xs text-left border-collapse">
+              <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                <tr>
+                  <th className="py-2.5 px-4">Timestamp</th>
+                  <th className="py-2.5 px-3">EPC (UHF)</th>
+                  <th className="py-2.5 px-3">Antenna</th>
+                  <th className="py-2.5 px-3 text-right">RSSI</th>
+                  <th className="py-2.5 px-3 text-right">Read Count</th>
+                  <th className="py-2.5 px-4">Reader Serial</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {historicalRfidRows.map((r, i) => (
+                  <tr key={`${r.epc}-${r.ant}-${r.timestamp}-${i}`} className="hover:bg-slate-50">
+                    <td className="py-2.5 px-4 font-mono text-slate-700 whitespace-nowrap">{fmtTime(r.timestamp)}</td>
+                    <td className="py-2.5 px-3 font-mono font-medium text-slate-900 whitespace-nowrap">{r.epc}</td>
+                    <td className="py-2.5 px-3 font-mono text-[#1D6FE8] whitespace-nowrap">{r.antennaId}</td>
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                      {r.rssiDbm !== null ? `${r.rssiDbm} dBm` : '—'}
                     </td>
-                    <td className="py-2.5 px-3 font-medium text-slate-900 whitespace-nowrap">
-                      {ev.toteId}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-slate-600 whitespace-nowrap" title={ev.epc}>
-                      {fmtShortEpc(ev.epc)}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
-                      {fmtDir(ev.direction)}
-                    </td>
-                    <td className="py-2.5 px-3 whitespace-nowrap">
-                      <span
-                        className={`inline-flex items-center gap-1.5 font-medium ${
-                          isVerified
-                            ? 'text-emerald-700'
-                            : isRejected
-                              ? 'text-red-700'
-                              : 'text-amber-700'
-                        }`}
-                      >
-                        {isVerified ? (
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                        ) : (
-                          <XCircle className="w-3.5 h-3.5 text-red-600" />
-                        )}
-                        {isVerified ? 'Verified' : isRejected ? 'Rejected' : 'Uncertain'}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-900 whitespace-nowrap">
-                      {(ev.calibratedConfidence * 100).toFixed(1)}%
-                    </td>
-                    <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">
-                      {fmtEvidenceSource(ev)}
-                    </td>
-                    <td className="py-2.5 px-4 text-right whitespace-nowrap">
-                      <button
-                        type="button"
-                        aria-label={`Inspect ${ev.toteId}`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedEventId(ev.id);
-                        }}
-                        className="p-1 rounded text-[#1D6FE8] hover:bg-blue-100/70"
-                      >
-                        <Eye className="w-4 h-4" />
-                      </button>
+                    <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">{r.count ?? '—'}</td>
+                    <td className="py-2.5 px-4 font-mono text-slate-600 whitespace-nowrap">{r.serialno}</td>
+                  </tr>
+                ))}
+                {historicalRfidRows.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="py-10 text-center text-slate-500">
+                      No historical UHF RFID telemetry matches the selected date/time filter.
                     </td>
                   </tr>
-                );
-              })}
-
-              {filtered.length === 0 && (
+                )}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="overflow-x-auto max-h-[380px] overflow-y-auto border border-slate-200 rounded-lg">
+            <table className="w-full text-xs text-left border-collapse">
+              <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
                 <tr>
-                  <td colSpan={8} className="py-10 text-center text-slate-500">
-                    {snapshot.operatingMode === 'LIVE_HARDWARE'
-                      ? 'No live telemetry events match the active filter. Check live gateway connectivity in Devices.'
-                      : 'No events match the active filter criteria.'}
-                  </td>
+                  <th className="py-2.5 px-4">Time</th>
+                  <th className="py-2.5 px-3">Tote ID</th>
+                  <th className="py-2.5 px-3">EPC (UHF)</th>
+                  <th className="py-2.5 px-3">Direction</th>
+                  <th className="py-2.5 px-3">AI Result</th>
+                  <th className="py-2.5 px-3 text-right">Confidence</th>
+                  <th className="py-2.5 px-3">Evidence</th>
+                  <th className="py-2.5 px-4 text-right">Inspect</th>
                 </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filtered.map((ev) => {
+                  const isSelected = selectedEvent?.id === ev.id;
+                  const isVerified = ev.predictedClass === 'GENUINE_CROSSING';
+                  const isRejected = ev.predictedClass === 'STATIONARY_STRAY';
+                  return (
+                    <tr
+                      key={ev.id}
+                      onClick={() => setSelectedEventId(ev.id)}
+                      className={`cursor-pointer transition-colors ${
+                        isSelected ? 'bg-blue-50/70' : 'hover:bg-slate-50'
+                      }`}
+                    >
+                      <td className="py-2.5 px-4 font-mono text-slate-700 tabular-nums whitespace-nowrap">
+                        {fmtTime(ev.timestamp)}
+                      </td>
+                      <td className="py-2.5 px-3 font-medium text-slate-900 whitespace-nowrap">
+                        {ev.toteId}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-slate-600 whitespace-nowrap" title={ev.epc}>
+                        {fmtShortEpc(ev.epc)}
+                      </td>
+                      <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
+                        {fmtDir(ev.direction)}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1.5 font-medium ${
+                            isVerified
+                              ? 'text-emerald-700'
+                              : isRejected
+                                ? 'text-red-700'
+                                : 'text-amber-700'
+                          }`}
+                        >
+                          {isVerified ? (
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
+                          ) : (
+                            <XCircle className="w-3.5 h-3.5 text-red-600" />
+                          )}
+                          {isVerified ? 'Verified' : isRejected ? 'Rejected' : 'Uncertain'}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-900 whitespace-nowrap">
+                        {(ev.calibratedConfidence * 100).toFixed(1)}%
+                      </td>
+                      <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">
+                        {fmtEvidenceSource(ev)}
+                      </td>
+                      <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          aria-label={`Inspect ${ev.toteId}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedEventId(ev.id);
+                          }}
+                          className="p-1 rounded text-[#1D6FE8] hover:bg-blue-100/70"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+
+                {filtered.length === 0 && (
+                  <tr>
+                    <td colSpan={8} className="py-10 text-center text-slate-500">
+                      {snapshot.operatingMode === 'LIVE_HARDWARE'
+                        ? 'No live telemetry events match the active filter. Check live gateway connectivity in Devices.'
+                        : 'No events match the active filter criteria.'}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
 
         {/* Bottom Event Evidence Strip */}
-        {selectedEvent && (
+        {tab !== 'HISTORY_RFID' && selectedEvent && (
           <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs font-semibold text-slate-900">
@@ -343,7 +472,10 @@ export const EventsPage: React.FC<{
                 <div>
                   <div className="font-semibold text-slate-900">BLE Motion</div>
                   <div className="text-slate-500 font-mono">
-                    {selectedEvent.features.bleMotionEnergy > 0.12 ? 'Moving' : 'Stationary'} ({selectedEvent.features.bleMotionEnergy.toFixed(2)} g)
+                    {selectedEvent.reliability.bleMotionAvailable === false ||
+                    selectedEvent.features.blePacketFreshnessSec >= 999
+                      ? 'Unavailable (No IMU)'
+                      : `${selectedEvent.features.bleMotionEnergy > 0.12 ? 'Moving' : 'Stationary'} (${selectedEvent.features.bleMotionEnergy.toFixed(2)} g)`}
                   </div>
                 </div>
               </div>

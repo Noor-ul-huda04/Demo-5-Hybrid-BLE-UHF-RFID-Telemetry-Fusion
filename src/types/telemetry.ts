@@ -92,6 +92,7 @@ export interface BleBeaconState {
   accelY: number;
   accelZ: number;
   motionEnergy: number;
+  hasImu?: boolean;
   gatewayId: GatewayId | null;
   rssiDbm: number | null;
   lastPacketAt: string | null;
@@ -146,6 +147,8 @@ export interface SensorReliabilityReport {
   epcBleMappingScore: number;
   irAvailabilityScore: number;
   rfNoiseFloorDbm: number;
+  bleMotionAvailable?: boolean;
+  bleMappingSource?: 'REGISTERED' | 'CORRELATED' | 'UNPAIRED';
   warnings: string[];
 }
 
@@ -295,30 +298,37 @@ export interface HardwareConfig {
   };
 }
 
+export type GatewayServiceStatus = 'CONNECTED' | 'EMPTY' | 'DISCONNECTED' | 'UNAVAILABLE';
+
 export interface GatewayEndpointStatus {
   key: 'rfid_latest' | 'rfid_history' | 'ble_latest' | 'ble_history';
   label: string;
   category: 'UHF_RFID' | 'BLE';
   url: string;
   ok: boolean;
+  serviceStatus: GatewayServiceStatus;
   httpStatus: number | null;
   lastFetchedAt: string | null;
+  lastSuccessAt: string | null;
+  freshnessSec: number | null;
   latencyMs: number | null;
   receivedAt: string | null;
   recordCount: number;
   error: string | null;
+  processingError: string | null;
 }
 
 export interface LiveRfidRecord {
   epc: string;
   ant: number;
   antennaId: AntennaId;
-  rssiRaw: number;
-  rssiDbm: number;
-  count: number;
+  rssiRaw: number | null;
+  rssiDbm: number | null;
+  count: number | null;
   customcode: string;
   serialno: string;
   timestamp: string;
+  rawTimestamp?: string;
   receivedAt: string;
 }
 
@@ -338,8 +348,9 @@ export interface LiveBleBeaconRecord {
   frameType: number;
   frameKind: BleFrameKind;
   frameLabel: string;
-  rssiDbm: number;
+  rssiDbm: number | null;
   time: string;
+  rawTime?: string;
   receivedAt: string;
   gmac: string;
   vbattMv: number | null;
@@ -376,6 +387,10 @@ export interface LiveBleHistoryBatch {
 
 export interface LiveGatewaySnapshot {
   lastSyncAt: string | null;
+  lastSuccessAt: string | null;
+  rfidServiceStatus: GatewayServiceStatus;
+  bleServiceStatus: GatewayServiceStatus;
+  liveUnavailable: boolean;
   endpoints: GatewayEndpointStatus[];
   rfidLatest: {
     receivedAt: string | null;
@@ -390,6 +405,8 @@ export interface LiveGatewaySnapshot {
     totalFrames: number;
     uniqueEpcs: string[];
     batches: LiveRfidHistoryBatch[];
+    staleFromCache?: boolean;
+    lastSuccessAt?: string | null;
   };
   bleLatest: {
     receivedAt: string | null;
@@ -406,6 +423,8 @@ export interface LiveGatewaySnapshot {
     totalObjects: number;
     uniqueDmacs: string[];
     batches: LiveBleHistoryBatch[];
+    staleFromCache?: boolean;
+    lastSuccessAt?: string | null;
   };
 }
 
@@ -442,6 +461,16 @@ export interface AnalyticsSummary {
   };
   tempAnomalyPrecision: number;
   shockAnomalyPrecision: number;
+  liveMetrics?: {
+    totalEvents: number;
+    verifiedEvents: number;
+    rejectedEvents: number;
+    uncertainEvents: number;
+    verifiedShare: number;
+    rejectedShare: number;
+    uncertainShare: number;
+    meanConfidence: number;
+  };
   calibrationBins: Array<{
     binLabel: string;
     meanPredictedConf: number;
@@ -512,6 +541,7 @@ export interface DashboardSnapshot {
   analytics: AnalyticsSummary;
   timelineSeries: Array<{
     bucketLabel: string;
+    timestampIso?: string;
     verifiedCrossings: number;
     rejectedStrays: number;
     uncertainEvents: number;
@@ -522,7 +552,7 @@ export interface DashboardSnapshot {
     label: string;
     movingReads: number;
     stationaryStrayReads: number;
-    avgRssiDbm: number;
+    avgRssiDbm: number | null;
   }>;
   operatorActions: OperatorActionLog[];
   systemLogs: SystemLogEntry[];
