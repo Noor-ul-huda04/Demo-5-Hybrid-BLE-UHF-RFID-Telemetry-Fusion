@@ -2,7 +2,7 @@ import http from 'node:http';
 import path from 'node:path';
 import express from 'express';
 import { WebSocket, WebSocketServer } from 'ws';
-import { MODEL_VERSION } from './server/ai/gbdtFusionEngine.ts';
+import { getActiveModelInfo } from './server/ai/gbdtFusionEngine.ts';
 import { analyzeCapturedComponentImage } from './server/ai/visionInspector.ts';
 import {
   createComponentRecord,
@@ -23,11 +23,36 @@ import {
   saveHardwareConfig,
 } from './server/db.ts';
 import { bleAdapter, irAdapter, probeLiveHardwareDevices, rfidAdapter } from './server/hardware/adapters.ts';
+import {
+  assignGroundTruthLabel,
+  authenticateBearerToken,
+  createLocalOperatorSession,
+  exportObservationsToCsv,
+  getLabelAuditHistory,
+  getTrainingOverview,
+  hasLocalOperatorsConfigured,
+  importDatasetCsv,
+  initTrainingSchema,
+  listMlOperators,
+  prepareLeakageFreeDataset,
+  querySensorObservations,
+  recordSensorObservation,
+  revokeLocalSession,
+  updateMlOperatorRole,
+  VALID_GROUND_TRUTH_LABELS,
+} from './server/ml/trainingDb.ts';
+import {
+  approveAndDeployModel,
+  executeModelTrainingPipeline,
+  revertToBaselineEngine,
+} from './server/ml/trainingService.ts';
 import { telemetryEngine } from './server/simulation/engine.ts';
 import type {
   GatewayId,
+  GroundTruthClassLabel,
   HardwareConfig,
   InspectionResultStatus,
+  MlOperatorRole,
   PassageDirection,
   ToteRecord,
 } from './src/types/telemetry.ts';
@@ -49,6 +74,7 @@ function toCsv(rows: Array<Record<string, unknown>>): string {
 
 async function startServer(): Promise<void> {
   initSchema();
+  initTrainingSchema();
   telemetryEngine.initialize();
 
   const app = express();
@@ -77,7 +103,11 @@ async function startServer(): Promise<void> {
 
   // Health & snapshot
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, modelVersion: MODEL_VERSION, timestamp: new Date().toISOString() });
+    res.json({
+      ok: true,
+      modelVersion: getActiveModelInfo().modelVersion,
+      timestamp: new Date().toISOString(),
+    });
   });
 
   app.get('/api/snapshot', (_req, res) => {
@@ -438,6 +468,7 @@ async function startServer(): Promise<void> {
     const snap = telemetryEngine.getSnapshot();
     const activeSource = snap.operatingMode === 'SIMULATION' ? 'SIMULATED' : 'LIVE_HARDWARE';
     let rows: Array<Record<string, unknown>> = [];
+    const activeModelVer = getActiveModelInfo().modelVersion;
     if (dataset === 'rfid_history') {
       rows = snap.liveGateway.rfidHistory.batches
         .flatMap((b) =>
@@ -450,7 +481,7 @@ async function startServer(): Promise<void> {
             rssiDbm: r.rssiDbm,
             count: r.count,
             serialno: r.serialno,
-            modelVersion: MODEL_VERSION,
+            modelVersion: activeModelVer,
             exportedAt,
           }))
         )
@@ -466,30 +497,30 @@ async function startServer(): Promise<void> {
           type8Count: b.type8Count,
           ibeaconCount: b.ibeaconCount,
           eddystoneCount: b.eddystoneCount,
-          modelVersion: MODEL_VERSION,
+          modelVersion: activeModelVer,
           exportedAt,
         }))
         .filter((r) => inRange(String(r.receivedAt)));
     } else if (dataset === 'rfid') {
       rows = getRecentRfidObservations(500, activeSource)
         .filter((r) => inRange(r.timestamp))
-        .map((r) => ({ ...r, modelVersion: MODEL_VERSION, exportedAt }));
+        .map((r) => ({ ...r, modelVersion: activeModelVer, exportedAt }));
     } else if (dataset === 'totes') {
-      rows = getAllTotes(activeSource).map((t) => ({ ...t, modelVersion: MODEL_VERSION, exportedAt }));
+      rows = getAllTotes(activeSource).map((t) => ({ ...t, modelVersion: activeModelVer, exportedAt }));
     } else if (dataset === 'ble') {
-      rows = getAllBleBeacons(activeSource).map((b) => ({ ...b, modelVersion: MODEL_VERSION, exportedAt }));
+      rows = getAllBleBeacons(activeSource).map((b) => ({ ...b, modelVersion: activeModelVer, exportedAt }));
     } else if (dataset === 'ir') {
       rows = getRecentIrEvents(200, activeSource)
         .filter((ev) => inRange(ev.timestamp))
-        .map((ev) => ({ ...ev, modelVersion: MODEL_VERSION, exportedAt }));
+        .map((ev) => ({ ...ev, modelVersion: activeModelVer, exportedAt }));
     } else if (dataset === 'anomalies') {
       rows = getRecentAnomalies(200, activeSource)
         .filter((a) => inRange(a.timestamp))
-        .map((a) => ({ ...a, modelVersion: MODEL_VERSION, exportedAt }));
+        .map((a) => ({ ...a, modelVersion: activeModelVer, exportedAt }));
     } else if (dataset === 'exceptions') {
       rows = getExceptions(200, activeSource)
         .filter((e) => inRange(e.timestamp))
-        .map((e) => ({ ...e, modelVersion: MODEL_VERSION, exportedAt }));
+        .map((e) => ({ ...e, modelVersion: activeModelVer, exportedAt }));
     } else {
       rows = getRecentPredictions(500, activeSource)
         .filter((p) => inRange(p.timestamp))
@@ -526,7 +557,7 @@ async function startServer(): Promise<void> {
         JSON.stringify(
           {
             exportedAt,
-            modelVersion: MODEL_VERSION,
+            modelVersion: getActiveModelInfo().modelVersion,
             dataset,
             operatingMode: getHardwareConfig().operatingMode,
             recordCount: rows.length,
@@ -537,6 +568,481 @@ async function startServer(): Promise<void> {
         )
       );
     }
+  });
+
+  // ============================================================================
+  // D5 Real AI Model Training & Sensor Dataset Management APIs (with RBAC)
+  // ============================================================================
+
+  app.get('/api/training/auth/me', async (req, res) => {
+    const session = await authenticateBearerToken(req.headers.authorization);
+    res.json({
+      session,
+      hasLocalOperators: hasLocalOperatorsConfigured(),
+    });
+  });
+
+  app.post('/api/training/auth/session', (req, res) => {
+    try {
+      const body = req.body ?? {};
+      const result = createLocalOperatorSession({
+        email: String(body.email ?? ''),
+        password: String(body.password ?? ''),
+        operatorName: body.operatorName ? String(body.operatorName) : undefined,
+        role: body.role as MlOperatorRole | undefined,
+      });
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      res.status(401).json({ error: err instanceof Error ? err.message : 'Authentication failed' });
+    }
+  });
+
+  app.post('/api/training/auth/logout', (req, res) => {
+    const authHdr = req.headers.authorization;
+    if (authHdr && authHdr.startsWith('Bearer ')) {
+      revokeLocalSession(authHdr.slice('Bearer '.length).trim());
+    }
+    res.json({ ok: true });
+  });
+
+  app.get('/api/training/auth/operators', async (req, res) => {
+    const session = await authenticateBearerToken(req.headers.authorization);
+    if (!session.authenticated) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    if (session.role !== 'ADMIN') {
+      res.status(403).json({ error: 'Admin role required to list ML operators.' });
+      return;
+    }
+    res.json({ operators: listMlOperators() });
+  });
+
+  app.put('/api/training/auth/operators/:operatorId/role', async (req, res) => {
+    const session = await authenticateBearerToken(req.headers.authorization);
+    if (!session.authenticated) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    if (session.role !== 'ADMIN') {
+      res.status(403).json({ error: 'Admin role required to change operator roles.' });
+      return;
+    }
+    const role = String(req.body?.role ?? '') as MlOperatorRole;
+    if (!['ADMIN', 'ML_ENGINEER', 'OPERATOR', 'VIEWER'].includes(role)) {
+      res.status(400).json({ error: 'Invalid role. Must be ADMIN, ML_ENGINEER, OPERATOR, or VIEWER.' });
+      return;
+    }
+    try {
+      updateMlOperatorRole(req.params.operatorId, role);
+      res.json({ ok: true, operators: listMlOperators() });
+    } catch (err) {
+      res.status(404).json({ error: err instanceof Error ? err.message : 'Operator not found' });
+    }
+  });
+
+  app.get('/api/training/overview', (_req, res) => {
+    res.json(getTrainingOverview());
+  });
+
+  app.get('/api/training/observations', (req, res) => {
+    const sensorAvailRaw = String(req.query.sensorAvailability ?? 'ALL');
+    const sensorAvailability = (
+      ['ALL', 'FULL_MULTIMODAL', 'MISSING_BLE', 'MISSING_IR', 'RFID_ONLY'].includes(sensorAvailRaw)
+        ? sensorAvailRaw
+        : 'ALL'
+    ) as 'ALL' | 'FULL_MULTIMODAL' | 'MISSING_BLE' | 'MISSING_IR' | 'RFID_ONLY';
+
+    const labelStatusRaw = String(req.query.labelStatus ?? 'ALL');
+    const labelStatus = (
+      ['ALL', 'LABELLED', 'UNLABELLED'].includes(labelStatusRaw) ? labelStatusRaw : 'ALL'
+    ) as 'ALL' | 'LABELLED' | 'UNLABELLED';
+
+    const records = querySensorObservations({
+      toteId: typeof req.query.toteId === 'string' ? req.query.toteId : undefined,
+      eventId: typeof req.query.eventId === 'string' ? req.query.eventId : undefined,
+      label: typeof req.query.label === 'string' ? req.query.label : undefined,
+      collectionDate: typeof req.query.collectionDate === 'string' ? req.query.collectionDate : undefined,
+      sensorAvailability,
+      labelStatus,
+      sourceMode: 'LIVE_HARDWARE',
+      limit: req.query.limit ? Number(req.query.limit) : 300,
+    });
+    res.json({ observations: records });
+  });
+
+  app.post('/api/training/observations/capture', async (req, res) => {
+    const session = await authenticateBearerToken(req.headers.authorization);
+    if (!session.authenticated) {
+      res.status(401).json({ error: 'Sign in required to record warehouse sensor test observations.' });
+      return;
+    }
+    if (!session.canLabel) {
+      res.status(403).json({ error: `Role ${session.role} is not authorized to capture observations.` });
+      return;
+    }
+
+    const body = req.body ?? {};
+    if (body.sourceMode === 'SIMULATED') {
+      res.status(400).json({ error: 'Simulated data cannot be captured into real warehouse training datasets.' });
+      return;
+    }
+
+    const optNum = (v: unknown): number | null => {
+      if (v === null || v === undefined || v === '') return null;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : null;
+    };
+    const optStr = (v: unknown): string | null => {
+      if (v === null || v === undefined) return null;
+      const s = String(v).trim();
+      return s ? s : null;
+    };
+    const optBool = (v: unknown): boolean | null => {
+      if (v === null || v === undefined || v === '') return null;
+      if (typeof v === 'boolean') return v;
+      if (v === 'true' || v === '1' || v === 1) return true;
+      if (v === 'false' || v === '0' || v === 0) return false;
+      return null;
+    };
+
+    const eventId = optStr(body.eventId) ?? `TEST-EVT-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    const toteId = optStr(body.toteId);
+    const rfidEpc = optStr(body.rfidEpc)?.toUpperCase() ?? null;
+    if (!toteId || !rfidEpc) {
+      res.status(400).json({ error: 'toteId and rfidEpc are required.' });
+      return;
+    }
+
+    const rssiMax = optNum(body.rfidRssiMaxDbm);
+    const rssiMean = optNum(body.rfidRssiMeanDbm) ?? rssiMax;
+    const readCount = optNum(body.rfidReadCount);
+    const antSeq = optStr(body.rfidAntennaSequence);
+    const antList = antSeq ? antSeq.split(/->|,/).map((s) => s.trim()).filter(Boolean) : [];
+    const antDiv = optNum(body.antennaDiversity) ?? (antList.length > 0 ? new Set(antList).size : 1);
+    const antProg =
+      optNum(body.antennaProgressionScore) ??
+      (antDiv >= 3 ? 0.92 : antDiv === 2 ? 0.56 : 0.12);
+
+    const bleMotion = optNum(body.bleMotionEnergy);
+    const bleFresh = optNum(body.blePacketFreshnessSec);
+    const mapConf = optNum(body.epcBleMappingConfidence);
+    const irConfirmed = optBool(body.irPassageConfirmed);
+    const irDir = optStr(body.irDirection);
+
+    const nowIso = new Date().toISOString();
+    const resCapture = recordSensorObservation({
+      eventId,
+      toteId,
+      sourceMode: 'LIVE_HARDWARE',
+      dataSource: optStr(body.dataSource) ?? 'WAREHOUSE_PHYSICAL_TEST',
+      collectionDate: optStr(body.collectionDate) ?? nowIso.slice(0, 10),
+      testRunId: optStr(body.testRunId) ?? `SESSION-${nowIso.slice(0, 13)}`,
+      rfidEpc,
+      rfidRssiMeanDbm: rssiMean,
+      rfidRssiMaxDbm: rssiMax,
+      rfidReadCount: readCount,
+      rfidAntennaId: optStr(body.rfidAntennaId) ?? antList[0] ?? null,
+      rfidAntennaSequence: antSeq,
+      rfidReaderId: optStr(body.rfidReaderId) ?? 'RDR-PORTAL-01',
+      rfidFirstSeenAt: optStr(body.rfidFirstSeenAt) ?? nowIso,
+      rfidLastSeenAt: optStr(body.rfidLastSeenAt) ?? nowIso,
+      bleDeviceId: optStr(body.bleDeviceId),
+      blePairedToteId: optStr(body.blePairedToteId) ?? (optStr(body.bleDeviceId) ? toteId : null),
+      bleAccelX: optNum(body.bleAccelX),
+      bleAccelY: optNum(body.bleAccelY),
+      bleAccelZ: optNum(body.bleAccelZ),
+      bleMotionEnergy: bleMotion,
+      bleMotionEventAt: bleMotion !== null ? optStr(body.bleMotionEventAt) ?? nowIso : null,
+      blePacketFreshnessSec: bleFresh,
+      bleConnectionStatus: optStr(body.bleConnectionStatus) ?? (bleMotion !== null ? 'CONNECTED' : null),
+      irGate1Triggered: optBool(body.irGate1Triggered),
+      irGate2Triggered: optBool(body.irGate2Triggered),
+      irGateSequence: optStr(body.irGateSequence),
+      irDirection: irDir,
+      irGate1Timestamp: optStr(body.irGate1Timestamp),
+      irGate2Timestamp: optStr(body.irGate2Timestamp),
+      irPassageConfirmed: irConfirmed,
+      epcBleMappingConfidence: mapConf,
+      sensorSyncStatus:
+        bleMotion !== null && irConfirmed !== null
+          ? 'FULL_MULTIMODAL_SYNCED'
+          : bleMotion !== null
+            ? 'RFID_BLE_SYNCED_NO_IR'
+            : 'RFID_ONLY_MISSING_BLE_IR',
+      features: {
+        rssiMeanDbm: rssiMean,
+        rssiMaxDbm: rssiMax,
+        rssiTimeSlopeDbmPerSec: optNum(body.rssiTimeSlopeDbmPerSec),
+        readCount: readCount ?? 1,
+        antennaDiversity: antDiv,
+        antennaProgressionScore: antProg,
+        bleMotionEnergy: bleMotion,
+        blePacketFreshnessSec: bleFresh,
+        epcBleMappingConfidence: mapConf,
+        irGateConfirmed: irConfirmed === null ? null : irConfirmed ? 1 : 0,
+        irDirectionScore:
+          irConfirmed === null ? null : irDir === 'INBOUND' || irDir === 'OUTBOUND' ? 1 : 0,
+        phaseDeltaRad: optNum(body.phaseDeltaRad),
+        dopplerHz: optNum(body.dopplerHz),
+      },
+      aiReferencePrediction: null,
+      aiReferenceConfidence: null,
+      aiReferenceModelVersion: null,
+    });
+
+    if (!resCapture.inserted) {
+      res.status(409).json({ error: `Duplicate event_id "${eventId}" rejected.` });
+      return;
+    }
+
+    logOperatorAction(
+      'CAPTURE_TRAINING_OBS',
+      eventId,
+      `Captured real sensor observation for ${toteId} (${rfidEpc})`,
+      session.operatorName ?? 'Operator'
+    );
+    res.json({ ok: true, ...resCapture, overview: getTrainingOverview() });
+  });
+
+  app.post('/api/training/labels', async (req, res) => {
+    const session = await authenticateBearerToken(req.headers.authorization);
+    if (!session.authenticated) {
+      res.status(401).json({ error: 'Authentication required to assign ground-truth labels.' });
+      return;
+    }
+    if (!session.canLabel) {
+      res.status(403).json({ error: `Role ${session.role} is not authorized to label ground-truth events.` });
+      return;
+    }
+
+    const body = req.body ?? {};
+    const eventId = String(body.eventId ?? '').trim();
+    const assignedLabel = String(body.assignedLabel ?? '').trim() as GroundTruthClassLabel;
+    const verifiedPhysicalCondition = String(body.verifiedPhysicalCondition ?? '').trim();
+    const supportingEvidence = String(body.supportingEvidence ?? '').trim();
+    const reviewNotes = String(body.reviewNotes ?? '').trim();
+    const correctionReason = body.correctionReason ? String(body.correctionReason).trim() : undefined;
+
+    if (!eventId || !VALID_GROUND_TRUTH_LABELS.includes(assignedLabel)) {
+      res.status(400).json({
+        error: 'eventId and valid assignedLabel (GENUINE_CROSSING | STATIONARY_STRAY | UNCERTAIN) are required.',
+      });
+      return;
+    }
+    if (body.autoCopiedFromAi === true) {
+      res.status(400).json({ error: 'AI predictions must never automatically become ground-truth labels.' });
+      return;
+    }
+
+    try {
+      const result = assignGroundTruthLabel({
+        eventId,
+        assignedLabel,
+        verifiedPhysicalCondition,
+        supportingEvidence,
+        reviewNotes,
+        operatorId: session.operatorId!,
+        operatorName: session.operatorName || session.email || session.operatorId!,
+        correctionReason,
+      });
+      logOperatorAction(
+        'ASSIGN_GROUND_TRUTH',
+        eventId,
+        `Ground-truth set to ${assignedLabel} (${verifiedPhysicalCondition})`,
+        session.operatorName || session.operatorId!
+      );
+      res.json({ ok: true, ...result, overview: getTrainingOverview() });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to assign ground-truth label' });
+    }
+  });
+
+  app.get('/api/training/labels/audit', (req, res) => {
+    const eventId = typeof req.query.eventId === 'string' && req.query.eventId.trim() ? req.query.eventId.trim() : undefined;
+    const limit = req.query.limit ? Math.min(300, Math.max(1, Number(req.query.limit))) : 100;
+    res.json({ auditHistory: getLabelAuditHistory(eventId, limit) });
+  });
+
+  app.get('/api/training/datasets/export', (req, res) => {
+    const { csv } = exportObservationsToCsv({
+      toteId: typeof req.query.toteId === 'string' ? req.query.toteId : undefined,
+      eventId: typeof req.query.eventId === 'string' ? req.query.eventId : undefined,
+      label: typeof req.query.label === 'string' ? req.query.label : undefined,
+      collectionDate: typeof req.query.collectionDate === 'string' ? req.query.collectionDate : undefined,
+      labelStatus: req.query.labelStatus === 'ALL' ? 'ALL' : 'LABELLED',
+      sourceMode: 'LIVE_HARDWARE',
+    });
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="d5_training_dataset_${Date.now()}.csv"`);
+    res.send(csv);
+  });
+
+  app.post('/api/training/datasets/import', async (req, res) => {
+    const session = await authenticateBearerToken(req.headers.authorization);
+    if (!session.authenticated) {
+      res.status(401).json({ error: 'Authentication required to import CSV datasets.' });
+      return;
+    }
+    if (!session.canLabel) {
+      res.status(403).json({ error: `Role ${session.role} is not authorized to import datasets.` });
+      return;
+    }
+
+    const csvText = typeof req.body?.csvText === 'string' ? req.body.csvText : '';
+    if (!csvText.trim()) {
+      res.status(400).json({ error: 'Non-empty csvText payload is required.' });
+      return;
+    }
+
+    try {
+      const result = importDatasetCsv({
+        csvText,
+        operatorId: session.operatorId!,
+        operatorName: session.operatorName || session.email || session.operatorId!,
+      });
+      logOperatorAction(
+        'IMPORT_TRAINING_CSV',
+        'DATASET_CSV',
+        `Imported ${result.importedCount} records (${result.skippedDuplicates} duplicates skipped, ${result.errors.length} warnings)`,
+        session.operatorName || session.operatorId!
+      );
+      res.json({ ok: true, ...result, overview: getTrainingOverview() });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'CSV import validation failed' });
+    }
+  });
+
+  app.post('/api/training/datasets/prepare', async (req, res) => {
+    const session = await authenticateBearerToken(req.headers.authorization);
+    if (!session.authenticated) {
+      res.status(401).json({ error: 'Authentication required to prepare training datasets.' });
+      return;
+    }
+    if (!session.canTrain) {
+      res.status(403).json({ error: `ML_ENGINEER or ADMIN role required (current: ${session.role}).` });
+      return;
+    }
+
+    try {
+      const body = req.body ?? {};
+      const prepared = prepareLeakageFreeDataset({
+        createdBy: session.operatorName || session.email || session.operatorId!,
+        trainRatio: body.trainRatio ? Number(body.trainRatio) : undefined,
+        valRatio: body.valRatio ? Number(body.valRatio) : undefined,
+        testRatio: body.testRatio ? Number(body.testRatio) : undefined,
+        notes: body.notes ? String(body.notes) : undefined,
+      });
+      logOperatorAction(
+        'PREPARE_ML_DATASET',
+        prepared.manifest.datasetVersionId,
+        `Prepared ${prepared.manifest.totalEligibleRecords} records (Train ${prepared.manifest.trainCount} / Val ${prepared.manifest.validationCount} / Test ${prepared.manifest.testCount})`,
+        session.operatorName || session.operatorId!
+      );
+      res.json({ ok: true, manifest: prepared.manifest, overview: getTrainingOverview() });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to prepare dataset' });
+    }
+  });
+
+  app.post('/api/training/train', async (req, res) => {
+    const session = await authenticateBearerToken(req.headers.authorization);
+    if (!session.authenticated) {
+      res.status(401).json({ error: 'Authentication required to train AI models.' });
+      return;
+    }
+    if (!session.canTrain) {
+      res.status(403).json({ error: `ML_ENGINEER or ADMIN role required to start training (current: ${session.role}).` });
+      return;
+    }
+
+    try {
+      const body = req.body ?? {};
+      const result = await executeModelTrainingPipeline({
+        modelName: body.modelName ? String(body.modelName) : undefined,
+        triggeredBy: session.operatorName || session.email || session.operatorId!,
+        hyperparameters: body.hyperparameters,
+        notes: body.notes ? String(body.notes) : undefined,
+      });
+      res.json({ ok: true, ...result, overview: getTrainingOverview() });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Model training failed' });
+    }
+  });
+
+  app.post('/api/training/models/:version/deploy', async (req, res) => {
+    const session = await authenticateBearerToken(req.headers.authorization);
+    if (!session.authenticated) {
+      res.status(401).json({ error: 'Authentication required to deploy models.' });
+      return;
+    }
+    if (!session.canDeploy) {
+      res.status(403).json({ error: `ADMIN or ML_ENGINEER role required to deploy models (current: ${session.role}).` });
+      return;
+    }
+
+    try {
+      const reason = String(req.body?.reason ?? 'Operator reviewed validation/test metrics and approved deployment').trim();
+      const deployment = approveAndDeployModel({
+        modelVersion: req.params.version,
+        deployedBy: session.operatorName || session.email || session.operatorId!,
+        reason,
+        action: 'DEPLOY',
+      });
+      const snapshot = telemetryEngine.getSnapshot();
+      broadcastSnapshot(snapshot);
+      res.json({ ok: true, deployment, overview: getTrainingOverview(), snapshot });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Deployment failed' });
+    }
+  });
+
+  app.post('/api/training/models/:version/rollback', async (req, res) => {
+    const session = await authenticateBearerToken(req.headers.authorization);
+    if (!session.authenticated) {
+      res.status(401).json({ error: 'Authentication required to rollback models.' });
+      return;
+    }
+    if (!session.canDeploy) {
+      res.status(403).json({ error: `ADMIN or ML_ENGINEER role required to rollback models (current: ${session.role}).` });
+      return;
+    }
+
+    try {
+      const reason = String(req.body?.reason ?? 'Operator initiated model rollback').trim();
+      const deployment = approveAndDeployModel({
+        modelVersion: req.params.version,
+        deployedBy: session.operatorName || session.email || session.operatorId!,
+        reason,
+        action: 'ROLLBACK',
+      });
+      const snapshot = telemetryEngine.getSnapshot();
+      broadcastSnapshot(snapshot);
+      res.json({ ok: true, deployment, overview: getTrainingOverview(), snapshot });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Rollback failed' });
+    }
+  });
+
+  app.post('/api/training/models/undeploy', async (req, res) => {
+    const session = await authenticateBearerToken(req.headers.authorization);
+    if (!session.authenticated) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    if (!session.canDeploy) {
+      res.status(403).json({ error: `ADMIN or ML_ENGINEER role required (current: ${session.role}).` });
+      return;
+    }
+
+    const reason = String(req.body?.reason ?? 'Reverted to baseline D5 reference engine').trim();
+    const deployment = revertToBaselineEngine({
+      deployedBy: session.operatorName || session.email || session.operatorId!,
+      reason,
+    });
+    const snapshot = telemetryEngine.getSnapshot();
+    broadcastSnapshot(snapshot);
+    res.json({ ok: true, deployment, overview: getTrainingOverview(), snapshot });
   });
 
   // Catch unknown /api routes cleanly in both development and production modes

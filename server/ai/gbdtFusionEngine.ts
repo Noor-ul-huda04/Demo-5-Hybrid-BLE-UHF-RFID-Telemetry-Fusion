@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import { performance } from 'node:perf_hooks';
+import { getActiveDeployedModelRecord } from '../ml/trainingDb.ts';
 import type {
   AnalyticsSummary,
   BleBeaconState,
@@ -18,6 +20,112 @@ import type {
 } from '../../src/types/telemetry.ts';
 
 export const MODEL_VERSION = 'gbdt-fusion-v1.4.0';
+
+interface SerializedTrainedTreeNode {
+  feature?: string;
+  threshold?: number;
+  missing_goes_left?: boolean;
+  left?: SerializedTrainedTreeNode;
+  right?: SerializedTrainedTreeNode;
+  leaf_value?: number;
+}
+
+interface LoadedTrainedArtifact {
+  modelVersion: string;
+  modelName: string;
+  algorithm: string;
+  trainedAt: string;
+  baseScores: [number, number, number];
+  learningRate: number;
+  classLabels: FusionClassification[];
+  treesPerRound: SerializedTrainedTreeNode[][];
+}
+
+let cachedDeployedArtifact: LoadedTrainedArtifact | null | undefined = undefined;
+
+function evalSerializedTree(
+  node: SerializedTrainedTreeNode,
+  featMap: Partial<Record<keyof FusionFeatureVector, number | null>>
+): number {
+  if (node.leaf_value !== undefined) {
+    return node.leaf_value;
+  }
+  const featName = node.feature as keyof FusionFeatureVector;
+  const rawVal = featMap[featName];
+  let goLeft: boolean;
+  if (rawVal === null || rawVal === undefined || !Number.isFinite(rawVal)) {
+    goLeft = node.missing_goes_left !== false;
+  } else {
+    goLeft = rawVal <= (node.threshold ?? 0);
+  }
+  return evalSerializedTree(goLeft ? node.left! : node.right!, featMap);
+}
+
+export function reloadDeployedModel(): LoadedTrainedArtifact | null {
+  try {
+    const active = getActiveDeployedModelRecord();
+    if (!active) {
+      cachedDeployedArtifact = null;
+      return null;
+    }
+    const raw = JSON.parse(fs.readFileSync(active.artifactPath, 'utf8')) as {
+      model_version: string;
+      model_name: string;
+      algorithm: string;
+      trained_at: string;
+      base_scores: number[];
+      learning_rate: number;
+      class_labels: FusionClassification[];
+      trees_per_round: SerializedTrainedTreeNode[][];
+    };
+    cachedDeployedArtifact = {
+      modelVersion: raw.model_version,
+      modelName: raw.model_name,
+      algorithm: raw.algorithm,
+      trainedAt: raw.trained_at,
+      baseScores: [
+        raw.base_scores[0] ?? 0,
+        raw.base_scores[1] ?? 0,
+        raw.base_scores[2] ?? 0,
+      ],
+      learningRate: Number(raw.learning_rate),
+      classLabels: raw.class_labels,
+      treesPerRound: raw.trees_per_round,
+    };
+    return cachedDeployedArtifact;
+  } catch {
+    cachedDeployedArtifact = null;
+    return null;
+  }
+}
+
+export function getActiveModelInfo(): {
+  modelVersion: string;
+  modelName: string;
+  isBaseline: boolean;
+  algorithm: string;
+  trainedAt: string | null;
+} {
+  if (cachedDeployedArtifact === undefined) {
+    reloadDeployedModel();
+  }
+  if (cachedDeployedArtifact) {
+    return {
+      modelVersion: cachedDeployedArtifact.modelVersion,
+      modelName: cachedDeployedArtifact.modelName,
+      isBaseline: false,
+      algorithm: cachedDeployedArtifact.algorithm,
+      trainedAt: cachedDeployedArtifact.trainedAt,
+    };
+  }
+  return {
+    modelVersion: MODEL_VERSION,
+    modelName: 'D5 GBDT Fusion Baseline',
+    isBaseline: true,
+    algorithm: 'Predefined GBDT Cross-Modal Reference Rules (gbdt-fusion-v1.4.0)',
+    trainedAt: null,
+  };
+}
 
 interface TreeNode {
   feature?: keyof FusionFeatureVector;
@@ -389,21 +497,63 @@ export function classifyFusionEvent(params: {
     dopplerHz,
   };
 
-  let logitCross = CROSSING_TREES.reduce((sum, tree) => sum + evalTree(tree, features), 0);
-  let logitStray = STRAY_TREES.reduce((sum, tree) => sum + evalTree(tree, features), 0);
-  let logitUncertain = UNCERTAIN_TREES.reduce((sum, tree) => sum + evalTree(tree, features), 0);
+  if (cachedDeployedArtifact === undefined) {
+    reloadDeployedModel();
+  }
+  const activeArtifact = cachedDeployedArtifact;
 
-  // Optional Phase/Doppler enhancement only when supported & verified
-  if (phaseDeltaRad !== null && dopplerHz !== null) {
-    if (dopplerHz > 4.5 && phaseDeltaRad > 0.6) logitCross += 0.28;
-    else if (dopplerHz < 0.8) logitStray += 0.22;
+  let logitCross: number;
+  let logitStray: number;
+  let logitUncertain: number;
+
+  if (activeArtifact) {
+    // Missing BLE or IR remains explicitly null so the trained GBDT uses learned missing-value branches
+    const rawNullableFeatures: Partial<Record<keyof FusionFeatureVector, number | null>> = {
+      rssiMeanDbm: observations.length > 0 ? features.rssiMeanDbm : null,
+      rssiMaxDbm: observations.length > 0 ? features.rssiMaxDbm : null,
+      rssiTimeSlopeDbmPerSec: observations.length >= 2 ? features.rssiTimeSlopeDbmPerSec : null,
+      readCount: features.readCount,
+      antennaDiversity: features.antennaDiversity,
+      antennaProgressionScore: features.antennaProgressionScore,
+      bleMotionEnergy: bleMotionAvailable ? features.bleMotionEnergy : null,
+      blePacketFreshnessSec: bleUsable ? features.blePacketFreshnessSec : null,
+      epcBleMappingConfidence: bleBeacon ? features.epcBleMappingConfidence : null,
+      irGateConfirmed: irAvailable ? features.irGateConfirmed : null,
+      irDirectionScore: irAvailable ? features.irDirectionScore : null,
+      phaseDeltaRad,
+      dopplerHz,
+    };
+
+    logitCross = activeArtifact.baseScores[0];
+    logitStray = activeArtifact.baseScores[1];
+    logitUncertain = activeArtifact.baseScores[2];
+    const lr = activeArtifact.learningRate;
+
+    for (const roundTrees of activeArtifact.treesPerRound) {
+      if (roundTrees[0]) logitCross += lr * evalSerializedTree(roundTrees[0], rawNullableFeatures);
+      if (roundTrees[1]) logitStray += lr * evalSerializedTree(roundTrees[1], rawNullableFeatures);
+      if (roundTrees[2]) logitUncertain += lr * evalSerializedTree(roundTrees[2], rawNullableFeatures);
+    }
+  } else {
+    logitCross = CROSSING_TREES.reduce((sum, tree) => sum + evalTree(tree, features), 0);
+    logitStray = STRAY_TREES.reduce((sum, tree) => sum + evalTree(tree, features), 0);
+    logitUncertain = UNCERTAIN_TREES.reduce((sum, tree) => sum + evalTree(tree, features), 0);
+
+    // Optional Phase/Doppler enhancement only when supported & verified
+    if (phaseDeltaRad !== null && dopplerHz !== null) {
+      if (dopplerHz > 4.5 && phaseDeltaRad > 0.6) logitCross += 0.28;
+      else if (dopplerHz < 0.8) logitStray += 0.22;
+    }
   }
 
   // Temperature scaling calibration modulated by cross-modal sensor reliability
-  const temperature = 1.15 + (1 - reliability.overallScore) * 0.9;
-  const expCross = Math.exp(logitCross / temperature);
-  const expStray = Math.exp(logitStray / temperature);
-  const expUnc = Math.exp(logitUncertain / temperature);
+  const temperature = activeArtifact
+    ? 1.0 + (1 - reliability.overallScore) * 0.45
+    : 1.15 + (1 - reliability.overallScore) * 0.9;
+  const maxLogit = Math.max(logitCross, logitStray, logitUncertain);
+  const expCross = Math.exp(Math.max(-35, Math.min(35, (logitCross - maxLogit) / temperature)));
+  const expStray = Math.exp(Math.max(-35, Math.min(35, (logitStray - maxLogit) / temperature)));
+  const expUnc = Math.exp(Math.max(-35, Math.min(35, (logitUncertain - maxLogit) / temperature)));
   const denom = expCross + expStray + expUnc;
 
   const pCross = Number((expCross / denom).toFixed(4));
@@ -492,7 +642,7 @@ export function classifyFusionEvent(params: {
   return {
     id: `FUS-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     timestamp: new Date().toISOString(),
-    modelVersion: MODEL_VERSION,
+    modelVersion: activeArtifact ? activeArtifact.modelVersion : MODEL_VERSION,
     toteId: tote.toteId,
     epc: tote.epc,
     bleDeviceId: tote.bleDeviceId,
@@ -822,7 +972,7 @@ export function computeAnalyticsSummary(
   return {
     sampleCount: count,
     sourceMode,
-    modelVersion: MODEL_VERSION,
+    modelVersion: getActiveModelInfo().modelVersion,
     crossingPrecision: aiM.precision,
     crossingRecall: aiM.recall,
     falsePositivePerStationaryTagHour: fpPerTagHour,

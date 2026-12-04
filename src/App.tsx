@@ -3,6 +3,7 @@ import {
   BarChart3,
   Bell,
   Box,
+  BrainCircuit,
   Cpu,
   LayoutGrid,
   ListTodo,
@@ -18,6 +19,7 @@ import { DevicesPage, type GatewayApiKey } from './components/DevicesPage.tsx';
 import { EventsPage } from './components/EventsPage.tsx';
 import { InventoryPage } from './components/InventoryPage.tsx';
 import { SettingsPage } from './components/SettingsPage.tsx';
+import { TrainingPage } from './components/TrainingPage.tsx';
 import {
   auth,
   firebaseProjectId,
@@ -51,6 +53,7 @@ const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: React.FC<{ classNa
   { id: 'inventory', label: 'Inventory', icon: Box },
   { id: 'analytics', label: 'Analytics', icon: BarChart3 },
   { id: 'devices', label: 'Devices', icon: Cpu },
+  { id: 'training', label: 'AI Model Training', icon: BrainCircuit },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
 
@@ -74,6 +77,10 @@ const PAGE_HEADERS: Record<NavSection, { title: string; subtitle: string }> = {
   devices: {
     title: 'Devices',
     subtitle: 'Hardware Management & Health',
+  },
+  training: {
+    title: 'AI Model Training',
+    subtitle: 'Sensor Dataset Management, Ground-Truth Labelling, GBDT Training & Model Deployment',
   },
   settings: {
     title: 'Settings',
@@ -796,6 +803,15 @@ export function App() {
               onRefreshLive={handleRefreshLive}
               onProbeHardware={handleProbeHardware}
               onSaveConfig={handleSaveConfig}
+            />
+          )}
+
+          {section === 'training' && (
+            <TrainingPage
+              snapshot={snapshot}
+              firebaseUser={firebaseUser}
+              onSignInGoogle={handleSignInCloud}
+              onRefreshSnapshot={fetchSnapshot}
             />
           )}
 

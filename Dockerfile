@@ -22,16 +22,19 @@ ENV NODE_ENV=production
 ENV PORT=10000
 ENV DATA_DIR=/app/data
 
-# Copy production dependencies, built frontend, and TypeScript Edge server
+RUN apt-get update && apt-get install -y --no-install-recommends python3 && rm -rf /var/lib/apt/lists/*
+
+# Copy production dependencies, built frontend, Python GBDT pipeline, and TypeScript Edge server
 COPY --from=builder /app/package.json ./package.json
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/server.ts ./server.ts
 COPY --from=builder /app/server ./server
+COPY --from=builder /app/edge_python ./edge_python
 COPY --from=builder /app/src/types ./src/types
 COPY --from=builder /app/metadata.json ./metadata.json
 
-RUN mkdir -p /app/data
+RUN mkdir -p /app/data/models/datasets
 
 EXPOSE 10000
 

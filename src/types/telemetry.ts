@@ -558,3 +558,254 @@ export interface DashboardSnapshot {
   systemLogs: SystemLogEntry[];
   liveGateway: LiveGatewaySnapshot;
 }
+
+export type GroundTruthClassLabel = 'GENUINE_CROSSING' | 'STATIONARY_STRAY' | 'UNCERTAIN';
+export type ModelLifecycleStatus = 'NOT_TRAINED' | 'TRAINING' | 'TRAINED' | 'FAILED';
+export type ValidationStatus = 'VALID' | 'INCOMPLETE_SENSORS' | 'INVALID';
+export type MlOperatorRole = 'ADMIN' | 'ML_ENGINEER' | 'OPERATOR' | 'VIEWER';
+
+export interface SensorObservationFeatures {
+  rssiMeanDbm: number | null;
+  rssiMaxDbm: number | null;
+  rssiTimeSlopeDbmPerSec: number | null;
+  readCount: number;
+  antennaDiversity: number;
+  antennaProgressionScore: number;
+  bleMotionEnergy: number | null;
+  blePacketFreshnessSec: number | null;
+  epcBleMappingConfidence: number | null;
+  irGateConfirmed: number | null;
+  irDirectionScore: number | null;
+  phaseDeltaRad: number | null;
+  dopplerHz: number | null;
+}
+
+export interface GroundTruthLabelRecord {
+  id: string;
+  eventId: string;
+  toteId: string;
+  verifiedPhysicalCondition: string;
+  assignedLabel: GroundTruthClassLabel;
+  operatorId: string;
+  operatorName: string;
+  labelTimestamp: string;
+  supportingEvidence: string;
+  reviewNotes: string;
+  updatedAt: string;
+}
+
+export interface LabelAuditRecord {
+  id: string;
+  eventId: string;
+  previousLabel: GroundTruthClassLabel | null;
+  newLabel: GroundTruthClassLabel;
+  previousCondition: string | null;
+  newCondition: string;
+  operatorId: string;
+  operatorName: string;
+  changedAt: string;
+  reason: string;
+}
+
+export interface SensorObservationRecord {
+  datasetId: string;
+  eventId: string;
+  toteId: string;
+  sourceMode: SourceTag;
+  dataSource: string;
+  collectionDate: string;
+  testRunId: string | null;
+  validationStatus: ValidationStatus;
+  missingFields: string[];
+  // UHF RFID raw fields
+  rfidEpc: string;
+  rfidRssiMeanDbm: number | null;
+  rfidRssiMaxDbm: number | null;
+  rfidReadCount: number | null;
+  rfidAntennaId: string | null;
+  rfidAntennaSequence: string | null;
+  rfidReaderId: string | null;
+  rfidFirstSeenAt: string | null;
+  rfidLastSeenAt: string | null;
+  // BLE raw fields (strictly null when unavailable)
+  bleDeviceId: string | null;
+  blePairedToteId: string | null;
+  bleAccelX: number | null;
+  bleAccelY: number | null;
+  bleAccelZ: number | null;
+  bleMotionEnergy: number | null;
+  bleMotionEventAt: string | null;
+  blePacketFreshnessSec: number | null;
+  bleConnectionStatus: string | null;
+  // IR Gate raw fields (strictly null when unavailable)
+  irGate1Triggered: boolean | null;
+  irGate2Triggered: boolean | null;
+  irGateSequence: string | null;
+  irDirection: string | null;
+  irGate1Timestamp: string | null;
+  irGate2Timestamp: string | null;
+  irPassageConfirmed: boolean | null;
+  // Sensor association fields
+  epcBleMappingConfidence: number | null;
+  sensorSyncStatus: string;
+  // Extracted feature vector (missing values remain null)
+  features: SensorObservationFeatures;
+  // Reference-only AI prediction snapshot (never auto-copied to ground truth)
+  aiReferencePrediction: FusionClassification | null;
+  aiReferenceConfidence: number | null;
+  aiReferenceModelVersion: string | null;
+  // Optional ground truth & split info
+  groundTruth: GroundTruthLabelRecord | null;
+  splitAssignment: 'TRAIN' | 'VALIDATION' | 'TEST' | null;
+  createdAt: string;
+}
+
+export interface TrainingDatasetManifest {
+  datasetVersionId: string;
+  createdAt: string;
+  createdBy: string;
+  sourceFilter: 'LIVE_HARDWARE';
+  totalEligibleRecords: number;
+  trainCount: number;
+  validationCount: number;
+  testCount: number;
+  classDistribution: Record<GroundTruthClassLabel, number>;
+  groupSplitBy: string;
+  leakageVerified: boolean;
+  notes: string;
+}
+
+export interface ClassMetricBreakdown {
+  label: GroundTruthClassLabel;
+  support: number;
+  precision: number;
+  recall: number;
+  f1Score: number;
+}
+
+export interface ModelEvaluationMetrics {
+  id: string;
+  modelVersion: string;
+  runId: string;
+  splitName: 'VALIDATION' | 'TEST';
+  sampleCount: number;
+  accuracy: number;
+  macroPrecision: number;
+  macroRecall: number;
+  macroF1: number;
+  falseAcceptanceRate: number;
+  falseRejectionRate: number;
+  confusionMatrix: {
+    labels: GroundTruthClassLabel[];
+    matrix: number[][];
+  };
+  perClass: ClassMetricBreakdown[];
+  evaluatedAt: string;
+}
+
+export interface TrainingHyperparameters {
+  nEstimators: number;
+  learningRate: number;
+  maxDepth: number;
+  l2Regularization: number;
+  minSamplesLeaf: number;
+  trainRatio: number;
+  valRatio: number;
+  testRatio: number;
+  tuneHyperparameters: boolean;
+}
+
+export interface TrainingRunRecord {
+  runId: string;
+  datasetVersionId: string;
+  modelName: string;
+  modelVersion: string | null;
+  status: 'TRAINING' | 'TRAINED' | 'FAILED';
+  startedAt: string;
+  completedAt: string | null;
+  triggeredBy: string;
+  hyperparameters: TrainingHyperparameters;
+  trainCount: number;
+  valCount: number;
+  testCount: number;
+  errorMessage: string | null;
+  validationAccuracy: number | null;
+  testAccuracy: number | null;
+  testMacroF1: number | null;
+  notes: string;
+}
+
+export interface ModelVersionRecord {
+  modelVersion: string;
+  modelName: string;
+  runId: string;
+  datasetVersionId: string;
+  algorithm: string;
+  artifactPath: string;
+  trainedAt: string;
+  trainedBy: string;
+  status: 'TRAINED' | 'DEPLOYED' | 'ARCHIVED';
+  featureNames: string[];
+  classLabels: GroundTruthClassLabel[];
+  hyperparameters: TrainingHyperparameters;
+  validationMetrics: ModelEvaluationMetrics | null;
+  testMetrics: ModelEvaluationMetrics | null;
+}
+
+export interface ModelDeploymentRecord {
+  id: string;
+  modelVersion: string;
+  action: 'DEPLOY' | 'ROLLBACK' | 'UNDEPLOY';
+  previousModelVersion: string | null;
+  deployedBy: string;
+  deployedAt: string;
+  reason: string;
+}
+
+export interface MlAuthSessionInfo {
+  authenticated: boolean;
+  operatorId: string | null;
+  operatorName: string | null;
+  email: string | null;
+  role: MlOperatorRole;
+  authProvider: 'FIREBASE' | 'LOCAL_OPERATOR' | 'ANONYMOUS';
+  canLabel: boolean;
+  canTrain: boolean;
+  canDeploy: boolean;
+}
+
+export interface TrainingOverviewSnapshot {
+  currentModelName: string;
+  currentModelVersion: string;
+  deployedModelVersion: string | null;
+  isBaselineModel: boolean;
+  modelStatus: ModelLifecycleStatus;
+  evaluationStatus: 'NOT_EVALUATED' | 'EVALUATED' | 'FAILED';
+  lastTrainingDate: string | null;
+  counts: {
+    totalRealRecords: number;
+    labelledRealRecords: number;
+    unlabelledRealRecords: number;
+    simulatedIsolatedCount: number;
+    trainSize: number;
+    validationSize: number;
+    testSize: number;
+    missingBleCount: number;
+    missingIrCount: number;
+  };
+  readiness: {
+    minRequiredLabelled: number;
+    minRequiredClasses: number;
+    distinctClassesPresent: GroundTruthClassLabel[];
+    classCounts: Record<GroundTruthClassLabel, number>;
+    canPrepareDataset: boolean;
+    canTrainModel: boolean;
+    blockers: string[];
+  };
+  latestRun: TrainingRunRecord | null;
+  latestDatasetManifest: TrainingDatasetManifest | null;
+  models: ModelVersionRecord[];
+  runs: TrainingRunRecord[];
+  deployments: ModelDeploymentRecord[];
+}
+
