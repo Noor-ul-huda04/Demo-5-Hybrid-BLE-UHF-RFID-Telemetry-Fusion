@@ -5,8 +5,9 @@ import {
   computeAnalyticsSummary,
   createExceptionFromPrediction,
   evaluateTempAndShockAnomalies,
-  MODEL_VERSION,
+  getActiveModelInfo,
 } from '../ai/gbdtFusionEngine.ts';
+import { recordSensorObservation } from '../ml/trainingDb.ts';
 import {
   db,
   getAllBleBeacons,
@@ -571,6 +572,77 @@ export class TelemetryEngine {
           insertRfidObservation(o);
         }
         insertFusionPrediction(pred);
+
+        // Capture real hardware observation for AI dataset management (missing BLE/IR strictly kept null)
+        const sortedTimestamps = obsList.map((o) => o.timestamp).sort();
+        const firstSeenAt = sortedTimestamps[0] ?? pred.timestamp;
+        const lastSeenAt = sortedTimestamps[sortedTimestamps.length - 1] ?? pred.timestamp;
+        const bleAvailableForEvent =
+          bleOk &&
+          explicitBeacon !== undefined &&
+          explicitBeacon.hasImu !== false &&
+          explicitBeacon.connectionStatus !== 'MISSING' &&
+          explicitBeacon.connectionStatus !== 'DISCONNECTED';
+        const deterministicEventId = `LIVE-EVT-${epc.slice(-8)}-${lastSeenAt.replace(/[^0-9A-Za-z]/g, '')}`;
+
+        recordSensorObservation({
+          eventId: deterministicEventId,
+          toteId: tote.toteId,
+          sourceMode: 'LIVE_HARDWARE',
+          dataSource: params.isHistoryHydration ? 'APERTURE_GATEWAY_HISTORY' : 'APERTURE_GATEWAY_LIVE',
+          collectionDate: lastSeenAt.slice(0, 10),
+          testRunId: `GW-${lastSeenAt.slice(0, 13)}`,
+          rfidEpc: epc,
+          rfidRssiMeanDbm: pred.features.rssiMeanDbm,
+          rfidRssiMaxDbm: pred.features.rssiMaxDbm,
+          rfidReadCount: pred.features.readCount,
+          rfidAntennaId: obsList[obsList.length - 1]?.antennaId ?? null,
+          rfidAntennaSequence: Array.from(new Set(obsList.map((o) => o.antennaId))).join(' -> '),
+          rfidReaderId: obsList[0]?.readerId ?? null,
+          rfidFirstSeenAt: firstSeenAt,
+          rfidLastSeenAt: lastSeenAt,
+          bleDeviceId: explicitBeacon?.bleDeviceId ?? null,
+          blePairedToteId: explicitBeacon?.toteId ?? null,
+          bleAccelX: bleAvailableForEvent ? explicitBeacon!.accelX : null,
+          bleAccelY: bleAvailableForEvent ? explicitBeacon!.accelY : null,
+          bleAccelZ: bleAvailableForEvent ? explicitBeacon!.accelZ : null,
+          bleMotionEnergy: bleAvailableForEvent ? explicitBeacon!.motionEnergy : null,
+          bleMotionEventAt: bleAvailableForEvent ? explicitBeacon!.lastPacketAt : null,
+          blePacketFreshnessSec:
+            bleOk && explicitBeacon ? explicitBeacon.packetFreshnessSec : null,
+          bleConnectionStatus: bleOk
+            ? explicitBeacon?.connectionStatus ?? 'UNPAIRED'
+            : 'DISCONNECTED',
+          irGate1Triggered: null,
+          irGate2Triggered: null,
+          irGateSequence: null,
+          irDirection: null,
+          irGate1Timestamp: null,
+          irGate2Timestamp: null,
+          irPassageConfirmed: null,
+          epcBleMappingConfidence: explicitBeacon ? pred.features.epcBleMappingConfidence : null,
+          sensorSyncStatus: bleAvailableForEvent
+            ? 'RFID_BLE_SYNCED_NO_IR'
+            : 'RFID_ONLY_BLE_UNAVAILABLE',
+          features: {
+            rssiMeanDbm: pred.features.rssiMeanDbm,
+            rssiMaxDbm: pred.features.rssiMaxDbm,
+            rssiTimeSlopeDbmPerSec: obsList.length >= 2 ? pred.features.rssiTimeSlopeDbmPerSec : null,
+            readCount: pred.features.readCount,
+            antennaDiversity: pred.features.antennaDiversity,
+            antennaProgressionScore: pred.features.antennaProgressionScore,
+            bleMotionEnergy: bleAvailableForEvent ? explicitBeacon!.motionEnergy : null,
+            blePacketFreshnessSec: bleOk && explicitBeacon ? explicitBeacon.packetFreshnessSec : null,
+            epcBleMappingConfidence: explicitBeacon ? pred.features.epcBleMappingConfidence : null,
+            irGateConfirmed: null,
+            irDirectionScore: null,
+            phaseDeltaRad: pred.features.phaseDeltaRad,
+            dopplerHz: pred.features.dopplerHz,
+          },
+          aiReferencePrediction: pred.predictedClass,
+          aiReferenceConfidence: pred.calibratedConfidence,
+          aiReferenceModelVersion: pred.modelVersion,
+        });
 
         if (pred.disposition === 'REVIEW_REQUIRED' && !params.isHistoryHydration) {
           insertException(
@@ -1260,6 +1332,78 @@ export class TelemetryEngine {
     insertRfidObservation(record);
     insertFusionPrediction(pred);
 
+    const bleAvailDirect =
+      gwDevice?.status === 'CONNECTED' &&
+      beacon !== undefined &&
+      beacon.hasImu !== false &&
+      beacon.connectionStatus !== 'MISSING' &&
+      beacon.connectionStatus !== 'DISCONNECTED';
+    const irAvailDirect = irDevice?.status === 'CONNECTED' && recentIr !== null;
+
+    recordSensorObservation({
+      eventId: pred.id,
+      toteId: tote.toteId,
+      sourceMode: 'LIVE_HARDWARE',
+      dataSource: 'DIRECT_HARDWARE_INGEST',
+      collectionDate: pred.timestamp.slice(0, 10),
+      testRunId: `HW-${pred.timestamp.slice(0, 13)}`,
+      rfidEpc: tote.epc,
+      rfidRssiMeanDbm: pred.features.rssiMeanDbm,
+      rfidRssiMaxDbm: pred.features.rssiMaxDbm,
+      rfidReadCount: pred.features.readCount,
+      rfidAntennaId: record.antennaId,
+      rfidAntennaSequence: record.antennaProgression,
+      rfidReaderId: record.readerId,
+      rfidFirstSeenAt: windowObs[0]?.timestamp ?? record.timestamp,
+      rfidLastSeenAt: record.timestamp,
+      bleDeviceId: beacon?.bleDeviceId ?? null,
+      blePairedToteId: beacon?.toteId ?? null,
+      bleAccelX: bleAvailDirect ? beacon!.accelX : null,
+      bleAccelY: bleAvailDirect ? beacon!.accelY : null,
+      bleAccelZ: bleAvailDirect ? beacon!.accelZ : null,
+      bleMotionEnergy: bleAvailDirect ? beacon!.motionEnergy : null,
+      bleMotionEventAt: bleAvailDirect ? beacon!.lastPacketAt : null,
+      blePacketFreshnessSec: gwDevice?.status === 'CONNECTED' && beacon ? beacon.packetFreshnessSec : null,
+      bleConnectionStatus: gwDevice?.status === 'CONNECTED' ? beacon?.connectionStatus ?? 'UNPAIRED' : 'DISCONNECTED',
+      irGate1Triggered: irAvailDirect ? Boolean(recentIr!.gate1TriggeredAt) : null,
+      irGate2Triggered: irAvailDirect ? Boolean(recentIr!.gate2TriggeredAt) : null,
+      irGateSequence: irAvailDirect ? recentIr!.gateSequence : null,
+      irDirection: irAvailDirect ? recentIr!.direction : null,
+      irGate1Timestamp: irAvailDirect ? recentIr!.gate1TriggeredAt : null,
+      irGate2Timestamp: irAvailDirect ? recentIr!.gate2TriggeredAt : null,
+      irPassageConfirmed: irAvailDirect ? recentIr!.passageConfirmed : null,
+      epcBleMappingConfidence: beacon ? pred.features.epcBleMappingConfidence : null,
+      sensorSyncStatus:
+        bleAvailDirect && irAvailDirect
+          ? 'FULL_MULTIMODAL_SYNCED'
+          : bleAvailDirect
+            ? 'RFID_BLE_SYNCED_NO_IR'
+            : 'RFID_ONLY_BLE_UNAVAILABLE',
+      features: {
+        rssiMeanDbm: pred.features.rssiMeanDbm,
+        rssiMaxDbm: pred.features.rssiMaxDbm,
+        rssiTimeSlopeDbmPerSec: windowObs.length >= 2 ? pred.features.rssiTimeSlopeDbmPerSec : null,
+        readCount: pred.features.readCount,
+        antennaDiversity: pred.features.antennaDiversity,
+        antennaProgressionScore: pred.features.antennaProgressionScore,
+        bleMotionEnergy: bleAvailDirect ? beacon!.motionEnergy : null,
+        blePacketFreshnessSec: gwDevice?.status === 'CONNECTED' && beacon ? beacon.packetFreshnessSec : null,
+        epcBleMappingConfidence: beacon ? pred.features.epcBleMappingConfidence : null,
+        irGateConfirmed: irAvailDirect ? (recentIr!.passageConfirmed ? 1 : 0) : null,
+        irDirectionScore:
+          irAvailDirect
+            ? recentIr!.direction === 'INBOUND' || recentIr!.direction === 'OUTBOUND'
+              ? 1
+              : 0
+            : null,
+        phaseDeltaRad: pred.features.phaseDeltaRad,
+        dopplerHz: pred.features.dopplerHz,
+      },
+      aiReferencePrediction: pred.predictedClass,
+      aiReferenceConfidence: pred.calibratedConfidence,
+      aiReferenceModelVersion: pred.modelVersion,
+    });
+
     if (pred.disposition === 'REVIEW_REQUIRED') {
       insertException(createExceptionFromPrediction({ pred, tote, existingCount: getExceptions(200, 'LIVE_HARDWARE').length }));
     }
@@ -1500,7 +1644,7 @@ export class TelemetryEngine {
 
     return {
       operatingMode: config.operatingMode,
-      modelVersion: MODEL_VERSION,
+      modelVersion: getActiveModelInfo().modelVersion,
       generatedAt: new Date().toISOString(),
       kpis: {
         totalRegisteredTotes: totes.length,

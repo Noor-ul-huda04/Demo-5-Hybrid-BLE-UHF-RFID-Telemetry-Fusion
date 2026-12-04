@@ -13,7 +13,7 @@ import {
 import type { DashboardSnapshot } from '../types/telemetry.ts';
 import { PortalVisual } from './PortalVisual.tsx';
 
-export type NavSection = 'dashboard' | 'events' | 'inventory' | 'analytics' | 'devices' | 'settings';
+export type NavSection = 'dashboard' | 'events' | 'inventory' | 'analytics' | 'devices' | 'training' | 'settings';
 
 function fmtTime(iso: string | null): string {
   if (!iso) return '—';
