@@ -588,6 +588,7 @@ function AppShell() {
 
       {/* Warehouse navigation */}
       <aside
+        id="warehouse-navigation"
         className={`fixed inset-y-0 left-0 z-40 w-60 border-r border-outline bg-white text-ink flex flex-col transition-transform duration-150 motion-reduce:transition-none lg:visible lg:translate-x-0 ${
           mobileMenuOpen ? 'visible translate-x-0' : 'invisible -translate-x-full'
         }`}
@@ -657,6 +658,7 @@ function AppShell() {
             <button
               type="button"
               disabled={switchingMode}
+              aria-pressed={isLive}
               onClick={() => void handleSwitchMode('LIVE_HARDWARE')}
               className={`py-1 rounded font-medium transition-colors ${
                 isLive ? 'bg-white text-accent shadow-xs' : 'text-slate-600 hover:text-ink'
@@ -667,6 +669,7 @@ function AppShell() {
             <button
               type="button"
               disabled={switchingMode}
+              aria-pressed={!isLive}
               onClick={() => void handleSwitchMode('SIMULATION')}
               className={`py-1 rounded font-medium transition-colors ${
                 !isLive ? 'bg-white text-accent shadow-xs' : 'text-slate-600 hover:text-ink'
@@ -690,6 +693,8 @@ function AppShell() {
             <button
               type="button"
               aria-label="Open navigation"
+              aria-expanded={mobileMenuOpen}
+              aria-controls="warehouse-navigation"
               onClick={() => setMobileMenuOpen(true)}
               className="lg:hidden p-1.5 rounded-lg border border-slate-300 bg-white text-slate-700"
             >
@@ -758,7 +763,7 @@ function AppShell() {
               </button>
 
               {showNotifications && (
-                <div className="absolute right-0 mt-1.5 w-80 warehouse-panel shadow-lg z-40 overflow-hidden">
+                <div className="absolute right-0 mt-1.5 w-[min(20rem,calc(100vw-4.75rem))] warehouse-panel shadow-lg z-40 overflow-hidden">
                   <div className="px-3.5 py-2.5 border-b border-slate-200 flex items-center justify-between text-xs">
                     <span className="font-semibold text-slate-900">Alerts &amp; Exceptions ({totalNotifs})</span>
                     <button
@@ -851,7 +856,7 @@ function AppShell() {
               </button>
 
               {showProfile && (
-                <div className="absolute right-0 mt-1.5 w-72 warehouse-panel shadow-lg z-40 p-3.5 text-xs space-y-3">
+                <div className="absolute right-0 mt-1.5 w-[min(18rem,calc(100vw-2rem))] warehouse-panel shadow-lg z-40 p-3.5 text-xs space-y-3">
                   <div>
                     <div className="font-semibold text-slate-900">
                       {session.operatorName || firebaseUser?.displayName || 'Unauthenticated Viewer'}
