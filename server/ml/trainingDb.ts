@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { db } from '../db.ts';
+import { hashPasswordScrypt, verifyPasswordScrypt } from './password.ts';
 import type {
   AbstentionPoint,
   BaselineComparisonMetric,
@@ -275,111 +276,9 @@ export function initTrainingSchema(): void {
     // Column already exists
   }
 
-  // Bootstrap default project owner email as ADMIN for Firebase sign-in
-  const nowIso = new Date().toISOString();
-  db.prepare(`
-    INSERT OR IGNORE INTO ml_operators (operator_id, email, operator_name, role, password_hash, created_at, updated_at)
-    VALUES (?, ?, ?, 'ADMIN', NULL, ?, ?)
-  `).run('OP-FIREBASE-OWNER', 'hudazahoor09@gmail.com', 'Project Lead Admin', nowIso, nowIso);
 }
 
 // ---------- Password Hashing & Server-Side RBAC Auth ----------
-
-const FIREBASE_PROJECT_ID = 'compelling-superstate-fxctm';
-const FIREBASE_CERTS_URL =
-  'https://www.googleapis.com/robot/v1/metadata/x509/securetoken@system.gserviceaccount.com';
-
-let cachedCerts: Record<string, string> = {};
-let certsExpiresAtMs = 0;
-
-async function getFirebasePublicCerts(): Promise<Record<string, string>> {
-  const now = Date.now();
-  if (now < certsExpiresAtMs && Object.keys(cachedCerts).length > 0) {
-    return cachedCerts;
-  }
-  const resp = await fetch(FIREBASE_CERTS_URL);
-  if (!resp.ok) {
-    throw new Error(`Failed to fetch Firebase x509 certs (${resp.status})`);
-  }
-  const cacheControl = resp.headers.get('cache-control') || '';
-  const maxAgeMatch = cacheControl.match(/max-age=(\d+)/i);
-  const maxAgeSec = maxAgeMatch ? Number(maxAgeMatch[1]) : 3600;
-  cachedCerts = (await resp.json()) as Record<string, string>;
-  certsExpiresAtMs = now + Math.max(60, maxAgeSec) * 1000;
-  return cachedCerts;
-}
-
-function base64UrlDecode(input: string): Buffer {
-  const normalized = input.replace(/-/g, '+').replace(/_/g, '/');
-  const pad = normalized.length % 4 === 0 ? '' : '='.repeat(4 - (normalized.length % 4));
-  return Buffer.from(normalized + pad, 'base64');
-}
-
-async function verifyFirebaseIdToken(
-  token: string
-): Promise<{ uid: string; email: string | null; name: string | null; emailVerified: boolean } | null> {
-  const parts = token.split('.');
-  if (parts.length !== 3) return null;
-  try {
-    const header = JSON.parse(base64UrlDecode(parts[0]).toString('utf8')) as {
-      alg?: string;
-      kid?: string;
-    };
-    if (header.alg !== 'RS256' || !header.kid) return null;
-
-    const certs = await getFirebasePublicCerts();
-    const certPem = certs[header.kid];
-    if (!certPem) return null;
-
-    const verifier = crypto.createVerify('RSA-SHA256');
-    verifier.update(`${parts[0]}.${parts[1]}`);
-    verifier.end();
-    const sigBuf = base64UrlDecode(parts[2]);
-    if (!verifier.verify(certPem, sigBuf)) return null;
-
-    const payload = JSON.parse(base64UrlDecode(parts[1]).toString('utf8')) as {
-      aud?: string;
-      iss?: string;
-      sub?: string;
-      exp?: number;
-      iat?: number;
-      email?: string;
-      name?: string;
-      email_verified?: boolean;
-    };
-
-    const nowSec = Math.floor(Date.now() / 1000);
-    if (payload.aud !== FIREBASE_PROJECT_ID) return null;
-    if (payload.iss !== `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`) return null;
-    if (!payload.sub || typeof payload.sub !== 'string') return null;
-    if (typeof payload.exp !== 'number' || payload.exp <= nowSec) return null;
-    if (typeof payload.iat !== 'number' || payload.iat > nowSec + 300) return null;
-
-    return {
-      uid: payload.sub,
-      email: typeof payload.email === 'string' ? payload.email.toLowerCase() : null,
-      name: typeof payload.name === 'string' ? payload.name : null,
-      emailVerified: Boolean(payload.email_verified),
-    };
-  } catch {
-    return null;
-  }
-}
-
-export function hashPasswordScrypt(password: string): string {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
-  return `${salt}:${derived}`;
-}
-
-export function verifyPasswordScrypt(password: string, stored: string): boolean {
-  const [salt, expectedHex] = stored.split(':');
-  if (!salt || !expectedHex) return false;
-  const derived = crypto.scryptSync(password, salt, 64);
-  const expected = Buffer.from(expectedHex, 'hex');
-  if (derived.length !== expected.length) return false;
-  return crypto.timingSafeEqual(derived, expected);
-}
 
 function hashSessionToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
@@ -415,7 +314,6 @@ export function createLocalOperatorSession(params: {
   email: string;
   password: string;
   operatorName?: string;
-  role?: MlOperatorRole;
 }): { token: string; session: MlAuthSessionInfo } {
   const cleanEmail = params.email.trim().toLowerCase();
   if (!cleanEmail || !params.password || params.password.length < 6) {
@@ -432,34 +330,35 @@ export function createLocalOperatorSession(params: {
   let role: MlOperatorRole;
 
   if (!existing) {
-    // Only allow self-registration as ADMIN if no password-based operator exists yet (first-run bootstrap);
-    // subsequent new local accounts default to OPERATOR unless promoted by ADMIN.
-    const anyExistingLocal = hasLocalOperatorsConfigured();
     operatorId = `OP-LOC-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
     operatorName = params.operatorName?.trim() || cleanEmail.split('@')[0] || 'ML Operator';
-    role = !anyExistingLocal ? 'ADMIN' : params.role && params.role !== 'ADMIN' ? params.role : 'OPERATOR';
-    db.prepare(`
+    // Compute the bootstrap role in the same statement that creates the account.
+    const account = db.prepare(`
       INSERT INTO ml_operators (operator_id, email, operator_name, role, password_hash, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(operatorId, cleanEmail, operatorName, role, hashPasswordScrypt(params.password), nowIso, nowIso);
+      VALUES (?, ?, ?, CASE WHEN EXISTS (SELECT 1 FROM ml_operators WHERE password_hash IS NOT NULL)
+        THEN 'OPERATOR' ELSE 'ADMIN' END, ?, ?, ?)
+      RETURNING role
+    `).get(operatorId, cleanEmail, operatorName, hashPasswordScrypt(params.password), nowIso, nowIso) as { role: MlOperatorRole };
+    role = account.role;
   } else {
-    const storedHash = existing.password_hash ? String(existing.password_hash) : null;
-    if (!storedHash) {
-      // Claim pre-provisioned account on first local password setup only if no other local password is set
-      if (hasLocalOperatorsConfigured()) {
-        throw new Error('This account uses Google Sign-In. Sign in with Google or contact an Admin.');
-      }
-      db.prepare('UPDATE ml_operators SET password_hash = ?, updated_at = ? WHERE operator_id = ?').run(
-        hashPasswordScrypt(params.password),
-        nowIso,
-        String(existing.operator_id)
-      );
-    } else if (!verifyPasswordScrypt(params.password, storedHash)) {
-      throw new Error('Invalid operator credentials.');
-    }
     operatorId = String(existing.operator_id);
     operatorName = String(existing.operator_name);
     role = existing.role as MlOperatorRole;
+    const storedHash = existing.password_hash ? String(existing.password_hash) : null;
+    if (!storedHash) {
+      // First-run setup can keep the operator ID and its historical records.
+      const result = db.prepare(`
+        UPDATE ml_operators SET password_hash = ?, role = 'ADMIN', updated_at = ?
+        WHERE operator_id = ? AND password_hash IS NULL
+          AND NOT EXISTS (SELECT 1 FROM ml_operators WHERE password_hash IS NOT NULL)
+      `).run(hashPasswordScrypt(params.password), nowIso, operatorId);
+      if (result.changes !== 1) {
+        throw new Error('This account has no local password. Contact your local administrator.');
+      }
+      role = 'ADMIN';
+    } else if (!verifyPasswordScrypt(params.password, storedHash)) {
+      throw new Error('Invalid operator credentials.');
+    }
   }
 
   const rawToken = crypto.randomBytes(32).toString('hex');
@@ -508,7 +407,6 @@ export async function authenticateBearerToken(authHeader: string | undefined): P
   const token = authHeader.slice('Bearer '.length).trim();
   if (!token) return anonymous;
 
-  // 1. Check local scrypt-authenticated session token
   const sessionRow = db
     .prepare(
       `
@@ -536,45 +434,6 @@ export async function authenticateBearerToken(authHeader: string | undefined): P
     }
     db.prepare('DELETE FROM ml_sessions WHERE token_hash = ?').run(hashSessionToken(token));
     return anonymous;
-  }
-
-  // 2. Check Firebase ID token (verified RS256 against Google public certs)
-  if (token.includes('.')) {
-    const fb = await verifyFirebaseIdToken(token);
-    if (!fb) return anonymous;
-    const nowIso = new Date().toISOString();
-    let opRow = fb.email
-      ? (db.prepare('SELECT * FROM ml_operators WHERE email = ?').get(fb.email) as Record<string, unknown> | undefined)
-      : undefined;
-
-    if (!opRow) {
-      const countRow = db
-        .prepare("SELECT COUNT(*) as c FROM ml_operators WHERE role = 'ADMIN'")
-        .get() as { c: number };
-      const assignedRole: MlOperatorRole = countRow.c === 0 ? 'ADMIN' : 'OPERATOR';
-      const newOpId = `OP-FB-${fb.uid.slice(0, 12)}`;
-      const opName = fb.name || fb.email || `Firebase User ${fb.uid.slice(0, 6)}`;
-      db.prepare(`
-        INSERT OR IGNORE INTO ml_operators (operator_id, email, operator_name, role, password_hash, created_at, updated_at)
-        VALUES (?, ?, ?, ?, NULL, ?, ?)
-      `).run(newOpId, fb.email, opName, assignedRole, nowIso, nowIso);
-      opRow = db
-        .prepare('SELECT * FROM ml_operators WHERE operator_id = ? OR email = ?')
-        .get(newOpId, fb.email) as Record<string, unknown> | undefined;
-    }
-
-    if (opRow) {
-      const role = opRow.role as MlOperatorRole;
-      return {
-        authenticated: true,
-        operatorId: String(opRow.operator_id),
-        operatorName: fb.name || String(opRow.operator_name),
-        email: fb.email || (opRow.email ? String(opRow.email) : null),
-        role,
-        authProvider: 'FIREBASE',
-        ...rolePermissions(role),
-      };
-    }
   }
 
   return anonymous;

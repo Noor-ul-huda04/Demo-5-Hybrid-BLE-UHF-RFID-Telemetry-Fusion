@@ -5,6 +5,7 @@ import { DEFAULT_GATEWAY_APIS } from './hardware/gatewayClient.ts';
 import type {
   AntennaId,
   BleBeaconState,
+  DecisionActivity,
   ExceptionItem,
   FusionPrediction,
   HandlingStatusType,
@@ -47,6 +48,7 @@ function openDatabase(): DatabaseSync {
     let candidate: DatabaseSync | null = null;
     try {
       candidate = new DatabaseSync(DB_PATH);
+      candidate.exec('PRAGMA busy_timeout = 5000;');
       candidate.exec('PRAGMA journal_mode = WAL;');
       candidate.exec('PRAGMA foreign_keys = ON;');
       const checkRow = candidate.prepare('PRAGMA quick_check(1);').get() as
@@ -191,7 +193,8 @@ export function initSchema(): void {
       ground_truth_label TEXT NOT NULL,
       raw_rfid_decision TEXT NOT NULL,
       deterministic_rule_decision TEXT NOT NULL,
-      source_mode TEXT NOT NULL
+      source_mode TEXT NOT NULL,
+      decision_metadata_json TEXT
     );
 
     CREATE TABLE IF NOT EXISTS anomalies (
@@ -342,6 +345,7 @@ export function initSchema(): void {
 
     CREATE INDEX IF NOT EXISTS idx_rfid_ts ON rfid_observations(timestamp DESC);
     CREATE INDEX IF NOT EXISTS idx_pred_ts ON fusion_predictions(timestamp DESC);
+    CREATE INDEX IF NOT EXISTS idx_pred_source_ts ON fusion_predictions(source_mode, timestamp DESC);
     CREATE INDEX IF NOT EXISTS idx_ble_hist_ts ON ble_telemetry_history(timestamp DESC);
     CREATE INDEX IF NOT EXISTS idx_inspections_ts ON inspections(timestamp DESC);
     CREATE INDEX IF NOT EXISTS idx_notif_ts ON triggered_notifications(created_at DESC);
@@ -352,6 +356,10 @@ export function initSchema(): void {
     db.exec('ALTER TABLE ble_beacons ADD COLUMN has_imu INTEGER NOT NULL DEFAULT 1;');
   } catch {
     // Column already exists
+  }
+
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('fusion_predictions') WHERE name = 'decision_metadata_json'").get()) {
+    db.exec('ALTER TABLE fusion_predictions ADD COLUMN decision_metadata_json TEXT');
   }
 
   seedDefaultNotificationRules();
@@ -426,6 +434,7 @@ export function seedDefaultNotificationRules(): void {
 }
 
 export const DEFAULT_HARDWARE_CONFIG: HardwareConfig = {
+  warehouseName: 'Warehouse A',
   operatingMode: 'LIVE_HARDWARE',
   rfidReader: {
     readerId: 'RDR-PORTAL-01',
@@ -1104,8 +1113,8 @@ export function insertFusionPrediction(pred: FusionPrediction): void {
       calibrated_confidence, probabilities_json, disposition, direction,
       inference_latency_ms, end_to_end_latency_ms, features_json, reliability_json,
       supporting_evidence_json, explanation, ground_truth_label, raw_rfid_decision,
-      deterministic_rule_decision, source_mode
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      deterministic_rule_decision, source_mode, decision_metadata_json
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     pred.id,
     pred.timestamp,
@@ -1127,7 +1136,13 @@ export function insertFusionPrediction(pred: FusionPrediction): void {
     pred.groundTruthLabel,
     pred.rawRfidBaselineDecision,
     pred.deterministicRuleDecision,
-    pred.sourceMode
+    pred.sourceMode,
+    JSON.stringify({
+      predictionBasis: pred.predictionBasis,
+      modelClass: pred.modelClass,
+      confidenceBand: pred.confidenceBand,
+      confidenceReasons: pred.confidenceReasons,
+    })
   );
 }
 
@@ -1143,6 +1158,9 @@ export function getRecentPredictions(limit = 160, sourceMode?: FusionPrediction[
     id: String(r.id),
     timestamp: String(r.timestamp),
     modelVersion: String(r.model_version),
+    ...(r.decision_metadata_json ? JSON.parse(String(r.decision_metadata_json)) as Pick<
+      FusionPrediction, 'predictionBasis' | 'modelClass' | 'confidenceBand' | 'confidenceReasons'
+    > : {}),
     toteId: String(r.tote_id),
     epc: String(r.epc),
     bleDeviceId: String(r.ble_device_id),
@@ -1162,6 +1180,71 @@ export function getRecentPredictions(limit = 160, sourceMode?: FusionPrediction[
     deterministicRuleDecision: r.deterministic_rule_decision as FusionPrediction['deterministicRuleDecision'],
     sourceMode: r.source_mode as FusionPrediction['sourceMode'],
   }));
+}
+
+export function getDecisionActivity(source: SourceTag, from: Date, to: Date): DecisionActivity {
+  const chartBarCount = 6;
+  const start = Math.floor(from.getTime() / 1000);
+  const duration = Math.max(1, Math.ceil((to.getTime() / 1000 - start + 1) / chartBarCount));
+  const fromIso = from.toISOString();
+  const toIso = to.toISOString();
+  const rows = db.prepare(`
+    SELECT
+      CAST((unixepoch(timestamp) - ?) / ? AS INTEGER) AS bucket,
+      COUNT(*) AS total,
+      SUM(disposition = 'ACCEPTED') AS accepted,
+      SUM(disposition = 'REJECTED') AS rejected,
+      COALESCE(SUM(model_confidence), 0) AS confidence,
+      COUNT(model_confidence) AS model_count,
+      COALESCE(SUM(json_extract(reliability_json, '$.overallScore')), 0) AS reliability,
+      COALESCE(SUM(end_to_end_latency_ms), 0) AS latency
+    FROM (
+      SELECT timestamp, disposition, reliability_json, end_to_end_latency_ms,
+        CASE WHEN json_extract(decision_metadata_json, '$.predictionBasis') = 'TRAINED_GBDT'
+          THEN calibrated_confidence END AS model_confidence
+      FROM fusion_predictions
+      WHERE source_mode = ? AND timestamp >= ? AND timestamp <= ? AND unixepoch(timestamp) IS NOT NULL
+    )
+    GROUP BY bucket
+    ORDER BY bucket
+  `).all(start, duration, source, fromIso, toIso) as Array<{
+    bucket: number; total: number; accepted: number; rejected: number;
+    confidence: number; model_count: number; reliability: number; latency: number;
+  }>;
+  const buckets = Array.from({ length: chartBarCount }, (_, index) => ({
+    start: (start + index * duration) * 1000,
+    end: Math.min((start + (index + 1) * duration) * 1000 - 1, to.getTime()),
+    all: 0,
+    ACCEPTED: 0,
+    REJECTED: 0,
+    REVIEW_REQUIRED: 0,
+  })).filter((bucket) => bucket.start <= bucket.end);
+  let total = 0, accepted = 0, rejected = 0, confidence = 0, modelCount = 0, reliability = 0, latency = 0;
+  for (const row of rows) {
+    const bucket = buckets[row.bucket];
+    bucket.all = row.total;
+    bucket.ACCEPTED = row.accepted;
+    bucket.REJECTED = row.rejected;
+    bucket.REVIEW_REQUIRED = row.total - row.accepted - row.rejected;
+    total += row.total;
+    accepted += row.accepted;
+    rejected += row.rejected;
+    confidence += row.confidence;
+    modelCount += row.model_count;
+    reliability += row.reliability;
+    latency += row.latency;
+  }
+  return {
+    from: fromIso,
+    to: toIso,
+    buckets,
+    summary: {
+      total, accepted, rejected, review: total - accepted - rejected,
+      meanModelConfidencePct: modelCount ? 100 * confidence / modelCount : null,
+      meanReliabilityPct: total ? 100 * reliability / total : null,
+      meanLatencyMs: total ? latency / total : null,
+    },
+  };
 }
 
 export function insertAnomaly(anom: TempShockAnomaly): void {
@@ -1314,16 +1397,20 @@ export function logOperatorAction(actionType: string, targetId: string, details:
 }
 
 export function logSystemEvent(level: 'INFO' | 'WARN' | 'ERROR', component: string, message: string): void {
-  db.prepare(`
-    INSERT INTO system_logs (id, timestamp, level, component, message)
-    VALUES (?, ?, ?, ?, ?)
-  `).run(
-    `LOG-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    new Date().toISOString(),
-    level,
-    component,
-    message
-  );
+  try {
+    db.prepare(`
+      INSERT INTO system_logs (id, timestamp, level, component, message)
+      VALUES (?, ?, ?, ?, ?)
+    `).run(
+      `LOG-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      new Date().toISOString(),
+      level,
+      component,
+      message
+    );
+  } catch (err) {
+    console.warn(`[SystemLog fallback] [${level}] ${component}: ${message}`, err);
+  }
 }
 
 export function getOperatorActions(limit = 50): OperatorActionLog[] {

@@ -34,7 +34,6 @@ interface OperatorRow {
 export const SettingsPage: React.FC<{
   snapshot: DashboardSnapshot;
   warehouseName: string;
-  onChangeWarehouseName: (name: string) => void;
   switchingMode: boolean;
   refreshingLive: boolean;
   onSwitchMode: (mode: OperatingMode) => Promise<void>;
@@ -50,17 +49,9 @@ export const SettingsPage: React.FC<{
   onInspectApi?: (key: 'rfid_latest' | 'rfid_history' | 'ble_latest' | 'ble_history') => void;
   onNavigate?: (section: NavSection) => void;
   onRefreshSnapshot?: () => Promise<void>;
-  cloudUserEmail?: string | null;
-  cloudUserName?: string | null;
-  cloudCounts?: { totes: number; bleReadings: number; rfidSnapshots: number; telemetryEvents: number } | null;
-  cloudSyncing?: boolean;
-  onSignInCloud?: () => Promise<void>;
-  onSignOutCloud?: () => Promise<void>;
-  onSyncCloudNow?: () => Promise<void>;
 }> = ({
   snapshot,
   warehouseName,
-  onChangeWarehouseName,
   switchingMode,
   refreshingLive,
   onSwitchMode,
@@ -74,26 +65,15 @@ export const SettingsPage: React.FC<{
   onInspectApi,
   onNavigate,
   onRefreshSnapshot,
-  cloudUserEmail = null,
-  cloudUserName = null,
-  cloudCounts = null,
-  cloudSyncing = false,
-  onSignInCloud,
-  onSignOutCloud,
-  onSyncCloudNow,
 }) => {
   const { session, authFetch, openAuthModal } = useAuth();
   const [tab, setTab] = useState<SettingsTab>('SYSTEM');
   const [config, setConfig] = useState<HardwareConfig>(snapshot.hardwareConfig);
+  const [warehouseDraft, setWarehouseDraft] = useState<string | null>(null);
   const [ruleDrafts, setRuleDrafts] = useState<NotificationRuleConfig[]>(snapshot.notificationRules ?? []);
   const [savingRuleId, setSavingRuleId] = useState<string | null>(null);
   const [operators, setOperators] = useState<OperatorRow[]>([]);
   const [loadingOperators, setLoadingOperators] = useState(false);
-  const [timeZone, setTimeZone] = useState('(UTC+00:00) UTC');
-  const [retention, setRetention] = useState('90 Days');
-  const [autoProcess, setAutoProcess] = useState(true);
-  const [wmsIntegration, setWmsIntegration] = useState(true);
-  const [detectionMode, setDetectionMode] = useState('RFID + BLE + IR (Fusion)');
   const [saving, setSaving] = useState(false);
   const [aiActionBusy, setAiActionBusy] = useState(false);
   const [latestTrainedModel, setLatestTrainedModel] = useState<{
@@ -167,11 +147,11 @@ export const SettingsPage: React.FC<{
         const res = await authFetch('/api/training/models/undeploy', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ reason: 'Operator selected Safe Abstention Only in Settings' }),
+          body: JSON.stringify({ reason: 'Operator selected Manual review in Settings' }),
         });
         const data = (await res.json()) as { error?: string };
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-        setSavedMsg('AI inference policy switched to Safe Abstention Only (events queued for manual review).');
+        setSavedMsg('Manual review is on.');
       } else if (latestTrainedModel?.modelVersion) {
         const res = await authFetch(
           `/api/training/models/${encodeURIComponent(latestTrainedModel.modelVersion)}/deploy`,
@@ -183,24 +163,24 @@ export const SettingsPage: React.FC<{
         );
         const data = (await res.json()) as { error?: string };
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-        setSavedMsg(`Enabled active trained fusion model (${latestTrainedModel.modelVersion}).`);
+        setSavedMsg('Automatic decisions are on.');
       } else {
         const res = await authFetch('/api/settings/ai-retrain', { method: 'POST' });
         const data = (await res.json()) as { modelVersion?: string; error?: string };
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-        setSavedMsg(`Trained and activated backend model (${data.modelVersion ?? 'latest'}).`);
+        setSavedMsg('Automatic decisions are on.');
       }
       await loadAiModelStatus();
       if (onRefreshSnapshot) await onRefreshSnapshot();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Failed to update AI inference policy');
+      setErrorMsg(err instanceof Error ? err.message : 'Could not change decision mode');
     } finally {
       setAiActionBusy(false);
     }
   };
 
-  const handleRetrainActiveModel = async () => {
-    if (!session.authenticated || !session.canDeploy) {
+  const handleTrainModel = async (activate: boolean) => {
+    if (!session.authenticated || !(activate ? session.canDeploy : session.canTrain)) {
       openAuthModal();
       return;
     }
@@ -208,14 +188,16 @@ export const SettingsPage: React.FC<{
     setSavedMsg(null);
     setErrorMsg(null);
     try {
-      const res = await authFetch('/api/settings/ai-retrain', { method: 'POST' });
+      const res = await authFetch(activate ? '/api/settings/ai-retrain' : '/api/training/train', { method: 'POST' });
       const data = (await res.json()) as { modelVersion?: string; error?: string };
       if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-      setSavedMsg(`Backend GBDT model retrained and activated (${data.modelVersion ?? 'updated'}).`);
+      setSavedMsg(activate
+        ? 'Training complete. Changes are active.'
+        : 'Training complete. Select Use latest training to apply it.');
       await loadAiModelStatus();
       if (onRefreshSnapshot) await onRefreshSnapshot();
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Backend model retrain failed');
+      setErrorMsg(err instanceof Error ? err.message : 'Training failed');
     } finally {
       setAiActionBusy(false);
     }
@@ -233,7 +215,10 @@ export const SettingsPage: React.FC<{
     setSavedMsg(null);
     setErrorMsg(null);
     try {
-      await onSaveConfig(config);
+      await onSaveConfig(tab === 'SYSTEM' && warehouseDraft !== null
+        ? { ...config, warehouseName: warehouseDraft }
+        : config);
+      if (tab === 'SYSTEM') setWarehouseDraft(null);
       setSavedMsg('System configuration saved.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to save settings');
@@ -281,28 +266,25 @@ export const SettingsPage: React.FC<{
   };
 
   return (
-    <div className="warehouse-panel p-5 space-y-5">
+    <div className="warehouse-panel warehouse-card warehouse-stack">
       {/* Sub-navigation Tabs */}
-      <div className="flex flex-wrap items-center gap-6 border-b border-slate-200 text-xs font-medium">
+      <div role="group" aria-label="Settings sections" className="flex flex-wrap items-center gap-2 border-b border-outline pb-4 text-xs">
         {(
           [
             { id: 'SYSTEM', label: 'System' },
-            { id: 'AI_MODEL', label: 'AI Model' },
-            { id: 'RULES', label: 'Rules & Triggers' },
-            { id: 'ALERTS', label: 'Alerts & Monitoring' },
-            { id: 'INTEGRATION', label: 'Integration' },
-            { id: 'USERS', label: 'Users & Roles' },
+            { id: 'AI_MODEL', label: 'Decisions' },
+            { id: 'RULES', label: 'Rules' },
+            { id: 'ALERTS', label: 'Alerts' },
+            { id: 'INTEGRATION', label: 'Connections' },
+            { id: 'USERS', label: 'Users' },
           ] as const
         ).map((item) => (
           <button
             key={item.id}
             type="button"
             onClick={() => setTab(item.id)}
-            className={`pb-2.5 border-b-2 transition-colors whitespace-nowrap ${
-              tab === item.id
-                ? 'border-accent text-accent font-semibold'
-                : 'border-transparent text-slate-600 hover:text-slate-900'
-            }`}
+            aria-pressed={tab === item.id}
+            className="warehouse-tab"
           >
             {item.label}
           </button>
@@ -325,201 +307,59 @@ export const SettingsPage: React.FC<{
 
       {/* TAB 1: SYSTEM */}
       {tab === 'SYSTEM' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 text-xs">
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-x-10 gap-y-7 text-xs">
           {/* Left Column */}
-          <div className="lg:col-span-6 space-y-4">
-            <div className="grid grid-cols-3 items-center gap-3">
-              <label className="font-medium text-slate-700">Operating Mode</label>
-              <div className="col-span-2 flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+          <div className="xl:col-span-6 space-y-5">
+            <div className="grid items-center gap-2 sm:grid-cols-3 sm:gap-3">
+              <span className="font-medium text-slate-700">Operating mode</span>
+              <div role="group" aria-label="Operating mode" className="warehouse-toggle-group flex flex-wrap items-center sm:col-span-2">
                 <button
                   type="button"
                   disabled={switchingMode}
                   onClick={() => onSwitchMode('LIVE_HARDWARE')}
-                  className={`flex-1 py-1.5 rounded-md font-medium transition-colors ${
-                    isLive ? 'bg-action text-white shadow-xs' : 'text-slate-700 hover:text-slate-900'
-                  }`}
+                  aria-pressed={isLive}
+                  className="warehouse-toggle-option flex-1"
                 >
-                  Live API Mode
+                  Live readings
                 </button>
                 <button
                   type="button"
                   disabled={switchingMode}
                   onClick={() => onSwitchMode('SIMULATION')}
-                  className={`flex-1 py-1.5 rounded-md font-medium transition-colors ${
-                    !isLive ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-700 hover:text-slate-900'
-                  }`}
+                  aria-pressed={!isLive}
+                  className="warehouse-toggle-option flex-1"
+                  data-tone="accent"
                 >
-                  Demo Mode
+                  Demo readings
                 </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-3 items-center gap-3">
-              <label className="font-medium text-slate-700">Warehouse Name</label>
-              <input
+            <div className="grid items-center gap-2 sm:grid-cols-3 sm:gap-3">
+              <label htmlFor="settings-warehouse-name" className="font-medium text-slate-700">Warehouse name</label>
+              <input id="settings-warehouse-name"
                 type="text"
-                value={warehouseName}
-                onChange={(e) => onChangeWarehouseName(e.target.value)}
-                className="col-span-2 border border-slate-300 rounded-lg px-3 py-2"
+                value={warehouseDraft ?? config.warehouseName ?? ''}
+                onChange={(e) => setWarehouseDraft(e.target.value)}
+                maxLength={100}
+                className="warehouse-field sm:col-span-2"
               />
             </div>
 
-            <div className="grid grid-cols-3 items-center gap-3">
-              <label className="font-medium text-slate-700">Time Zone</label>
-              <select
-                value={timeZone}
-                onChange={(e) => setTimeZone(e.target.value)}
-                className="col-span-2 border border-slate-300 rounded-lg px-3 py-2 bg-white"
-              >
-                <option value="(UTC+00:00) UTC">(UTC+00:00) UTC</option>
-                <option value="(UTC-05:00) Eastern Time">(UTC-05:00) Eastern Time</option>
-                <option value="(UTC+05:30) Chennai">(UTC+05:30) Chennai</option>
-              </select>
-            </div>
-
-            <div className="grid grid-cols-3 items-center gap-3">
-              <label className="font-medium text-slate-700">Data Retention</label>
-              <select
-                value={retention}
-                onChange={(e) => setRetention(e.target.value)}
-                className="col-span-2 border border-slate-300 rounded-lg px-3 py-2 bg-white"
-              >
-                <option value="30 Days">30 Days</option>
-                <option value="90 Days">90 Days</option>
-                <option value="365 Days">365 Days</option>
-              </select>
-            </div>
-
-            <div className="grid grid-cols-3 items-center gap-3 pt-1">
-              <span className="font-medium text-slate-700">Auto Event Processing</span>
-              <div className="col-span-2">
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={autoProcess}
-                  onClick={() => setAutoProcess((p) => !p)}
-                  className={`w-10 h-5 rounded-full transition-colors p-0.5 ${
-                    autoProcess ? 'bg-accent' : 'bg-slate-300'
-                  }`}
-                >
-                  <span
-                    className={`block w-4 h-4 rounded-full bg-white transition-transform ${
-                      autoProcess ? 'translate-x-5' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 items-center gap-3">
-              <span className="font-medium text-slate-700">WMS Integration</span>
-              <div className="col-span-2">
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={wmsIntegration}
-                  onClick={() => setWmsIntegration((p) => !p)}
-                  className={`w-10 h-5 rounded-full transition-colors p-0.5 ${
-                    wmsIntegration ? 'bg-accent' : 'bg-slate-300'
-                  }`}
-                >
-                  <span
-                    className={`block w-4 h-4 rounded-full bg-white transition-transform ${
-                      wmsIntegration ? 'translate-x-5' : 'translate-x-0'
-                    }`}
-                  />
-                </button>
-              </div>
-            </div>
-
-            <div className="pt-2 border-t border-slate-100 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="font-semibold text-slate-800">Cloud Database (Firestore)</span>
-                <span
-                  className={`font-mono text-[11px] ${
-                    cloudUserEmail ? 'text-emerald-700' : 'text-slate-500'
-                  }`}
-                >
-                  {cloudUserEmail ? 'Connected' : 'Local SQLite Only'}
-                </span>
-              </div>
-              {cloudUserEmail ? (
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
-                  <div className="text-slate-700">
-                    Signed in as <strong className="text-slate-900">{cloudUserName || cloudUserEmail}</strong>
-                  </div>
-                  {cloudCounts && (
-                    <div className="font-mono text-[11px] text-slate-600">
-                      Totes: {cloudCounts.totes} · BLE: {cloudCounts.bleReadings} · RFID: {cloudCounts.rfidSnapshots} · Events: {cloudCounts.telemetryEvents}
-                    </div>
-                  )}
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {onSyncCloudNow && (
-                      <button
-                        type="button"
-                        disabled={cloudSyncing}
-                        onClick={() => void onSyncCloudNow()}
-                        className="px-3 py-1.5 rounded-md bg-action text-white font-medium hover:bg-action-hover disabled:opacity-50"
-                      >
-                        {cloudSyncing ? 'Syncing...' : 'Sync Now'}
-                      </button>
-                    )}
-                    {onSignOutCloud && (
-                      <button
-                        type="button"
-                        onClick={() => void onSignOutCloud()}
-                        className="px-3 py-1.5 rounded-md border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
-                      >
-                        Sign Out
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 flex items-center justify-between gap-3">
-                  <span className="text-slate-600">Sign in with Google to persist totes, BLE/RFID telemetry, events, and settings to Firestore.</span>
-                  {onSignInCloud && (
-                    <button
-                      type="button"
-                      onClick={() => void onSignInCloud()}
-                      className="shrink-0 px-3 py-1.5 rounded-md bg-action text-white font-medium hover:bg-action-hover"
-                    >
-                      Sign In
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
           </div>
 
-          {/* Right Column: AI Configuration */}
-          <div className="lg:col-span-6 space-y-4">
-            <div className="text-sm font-semibold text-slate-900">AI Configuration</div>
+          {/* Right Column: Decision settings */}
+          <div className="xl:col-span-6 space-y-5 border-t border-outline pt-6 xl:border-t-0 xl:border-l xl:pl-6 xl:pt-0">
+            <h2 className="warehouse-subsection-title">Decision settings</h2>
 
-            <div className="grid grid-cols-3 items-center gap-3">
-              <label className="font-medium text-slate-700">Active AI Model</label>
-              <div className="col-span-2 flex items-center justify-between gap-2 border border-slate-200 bg-slate-50 rounded-lg px-3 py-2">
-                <span className="font-mono text-slate-800 truncate">{snapshot.modelVersion}</span>
-                <span
-                  className={`shrink-0 px-2 py-0.5 rounded font-mono text-[10px] font-semibold border ${
-                    snapshot.activeModelStatus.isTrainedModel
-                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                      : 'bg-amber-50 text-amber-900 border-amber-200'
-                  }`}
-                >
-                  {snapshot.activeModelStatus.isTrainedModel ? 'TRAINED & ACTIVE' : 'SAFE ABSTENTION'}
-                </span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 items-center gap-3">
-              <label className="font-medium text-slate-700">Confidence Threshold</label>
-              <input
+            <div className="grid items-center gap-2 sm:grid-cols-3 sm:gap-3">
+              <label htmlFor="settings-confidence" className="font-medium text-slate-700">Minimum confidence</label>
+              <input id="settings-confidence"
                 type="number"
                 step="0.02"
                 min="0.5"
                 max="0.99"
-                value={Number.isFinite(config.systemSettings.confidenceAcceptThreshold) ? config.systemSettings.confidenceAcceptThreshold : 0.72}
+                value={Number.isFinite(config.systemSettings.confidenceAcceptThreshold) ? config.systemSettings.confidenceAcceptThreshold : ''}
                 onChange={(e) =>
                   setConfig({
                     ...config,
@@ -529,20 +369,8 @@ export const SettingsPage: React.FC<{
                     },
                   })
                 }
-                className="col-span-2 border border-slate-300 rounded-lg px-3 py-2 font-mono"
+                className="warehouse-field sm:col-span-2"
               />
-            </div>
-
-            <div className="grid grid-cols-3 items-center gap-3">
-              <label className="font-medium text-slate-700">Detection Mode</label>
-              <select
-                value={detectionMode}
-                onChange={(e) => setDetectionMode(e.target.value)}
-                className="col-span-2 border border-slate-300 rounded-lg px-3 py-2 bg-white"
-              >
-                <option value="RFID + BLE + IR (Fusion)">RFID + BLE + IR (Fusion)</option>
-                <option value="RFID + BLE Hybrid">RFID + BLE Hybrid</option>
-              </select>
             </div>
 
             <div className="pt-4 flex justify-end">
@@ -563,94 +391,63 @@ export const SettingsPage: React.FC<{
       {/* TAB 2: AI MODEL & DEMO SCENARIOS */}
       {tab === 'AI_MODEL' && (
         <div className="space-y-5 text-xs">
-          {/* AI Fusion Engine Policy & Active Backend Model Setting */}
+          {/* Decision mode & Active Backend Model Setting */}
           <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <div className="text-sm font-semibold text-slate-900">AI Fusion Engine Policy</div>
-                <div className="text-slate-600">
-                  Control whether dock-door events use the trained backend GBDT classifier or hold in manual review abstention.
-                </div>
+                <h3 className="warehouse-subsection-title">Decision mode</h3>
               </div>
               <span
-                className={`px-2.5 py-1 rounded-md border font-mono text-[11px] font-semibold ${
+                className={`px-2.5 py-1 rounded-md border text-caption font-semibold ${
                   snapshot.activeModelStatus.isTrainedModel
                     ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                     : 'bg-amber-50 text-amber-900 border-amber-200'
                 }`}
               >
-                {snapshot.activeModelStatus.isTrainedModel ? 'ACTIVE TRAINED MODEL' : 'SAFE ABSTENTION ONLY'}
+                {snapshot.activeModelStatus.isTrainedModel ? 'Automatic' : 'Manual review'}
               </span>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 font-mono text-[11px]">
-              <div className="p-2.5 rounded-lg border border-slate-200 bg-white">
-                <div className="text-slate-500 font-sans">Active Model</div>
-                <div className="font-semibold text-slate-900 mt-0.5 truncate">
-                  {snapshot.activeModelStatus.modelName}
-                </div>
-              </div>
-              <div className="p-2.5 rounded-lg border border-slate-200 bg-white">
-                <div className="text-slate-500 font-sans">Deployed Version</div>
-                <div className="font-semibold text-slate-900 mt-0.5 truncate">
-                  {snapshot.activeModelStatus.modelVersion}
-                </div>
-              </div>
-              <div className="p-2.5 rounded-lg border border-slate-200 bg-white">
-                <div className="text-slate-500 font-sans">Last Trained</div>
-                <div className="font-semibold text-slate-900 mt-0.5">
-                  {snapshot.activeModelStatus.trainedAt
-                    ? new Date(snapshot.activeModelStatus.trainedAt).toLocaleString('en-US', { hour12: false })
-                    : latestTrainedModel?.trainedAt
-                      ? new Date(latestTrainedModel.trainedAt).toLocaleString('en-US', { hour12: false })
-                      : 'Not Trained'}
-                </div>
-              </div>
-            </div>
-
             <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <div className="inline-flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg">
+              <div role="group" aria-label="Decision mode" className="warehouse-toggle-group inline-flex flex-wrap items-center">
                 <button
                   type="button"
                   disabled={aiActionBusy}
                   onClick={() => void handleSetAiPolicy('ACTIVE_TRAINED')}
-                  className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
-                    snapshot.activeModelStatus.isTrainedModel
-                      ? 'bg-action text-white shadow-xs'
-                      : 'text-slate-700 hover:text-slate-900'
-                  }`}
+                  aria-pressed={snapshot.activeModelStatus.isTrainedModel}
+                  className="warehouse-toggle-option"
                 >
-                  Trained GBDT Fusion
+                  {latestTrainedModel && latestTrainedModel.modelVersion !== snapshot.activeModelStatus.modelVersion
+                    ? 'Use latest training'
+                    : 'Automatic decisions'}
                 </button>
                 <button
                   type="button"
                   disabled={aiActionBusy}
                   onClick={() => void handleSetAiPolicy('SAFE_ABSTENTION')}
-                  className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
-                    !snapshot.activeModelStatus.isTrainedModel
-                      ? 'bg-amber-600 text-white shadow-xs'
-                      : 'text-slate-700 hover:text-slate-900'
-                  }`}
+                  aria-pressed={!snapshot.activeModelStatus.isTrainedModel}
+                  className="warehouse-toggle-option"
+                  data-tone="warm"
                 >
-                  Safe Abstention Only
+                  Manual review
                 </button>
               </div>
 
-              <button
-                type="button"
-                disabled={aiActionBusy}
-                onClick={() => void handleRetrainActiveModel()}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 font-medium hover:bg-slate-50 disabled:opacity-50"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${aiActionBusy ? 'animate-spin' : ''}`} />
-                {aiActionBusy ? 'Updating Backend Model...' : 'Retrain & Activate Model'}
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" disabled={aiActionBusy} onClick={() => void handleTrainModel(false)} className="warehouse-primary inline-flex items-center gap-1.5 px-3.5 py-2">
+                  <RefreshCw aria-hidden="true" className={`h-3.5 w-3.5 ${aiActionBusy ? 'animate-spin' : ''}`} />
+                  {aiActionBusy ? 'Updating…' : 'Train'}
+                </button>
+                <button type="button" disabled={aiActionBusy} onClick={() => void handleTrainModel(true)} className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50">
+                  Train and apply
+                </button>
+              </div>
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Accept Confidence Gate</label>
+              <label className="block font-medium text-slate-700 mb-1">Accept above</label>
               <input
                 type="number"
                 step="0.02"
@@ -664,11 +461,11 @@ export const SettingsPage: React.FC<{
                     },
                   })
                 }
-                className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
+                className="w-full border border-slate-300 rounded-lg px-3 py-2"
               />
             </div>
             <div>
-              <label className="block font-medium text-slate-700 mb-1">Reject Confidence Gate</label>
+              <label className="block font-medium text-slate-700 mb-1">Reject above</label>
               <input
                 type="number"
                 step="0.02"
@@ -682,7 +479,7 @@ export const SettingsPage: React.FC<{
                     },
                   })
                 }
-                className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
+                className="w-full border border-slate-300 rounded-lg px-3 py-2"
               />
             </div>
           </div>
@@ -693,14 +490,14 @@ export const SettingsPage: React.FC<{
             onClick={handleSave}
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-action text-white font-medium"
           >
-            <Save className="w-3.5 h-3.5" /> Save AI Thresholds
+            <Save className="w-3.5 h-3.5" /> Save decision settings
           </button>
 
           {!isLive && (
             <div className="border-t border-slate-200 pt-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <div className="text-sm font-semibold text-slate-900">Demo Simulation Controls</div>
+                  <h2 className="warehouse-subsection-title">Demo Simulation Controls</h2>
                   <div className="text-slate-500">Last action: {snapshot.simulationState.lastActionLabel}</div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -754,7 +551,7 @@ export const SettingsPage: React.FC<{
       {tab === 'RULES' && (
         <div className="space-y-6 text-xs">
           <div className="space-y-3">
-            <h3 className="text-sm font-semibold text-slate-900">Sensor Safety &amp; Environmental Thresholds</h3>
+            <h3 className="warehouse-subsection-title">Sensor limits</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div>
                 <label className="block font-medium text-slate-700 mb-1">Shock Threshold (G)</label>
@@ -771,7 +568,7 @@ export const SettingsPage: React.FC<{
                       },
                     })
                   }
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
                 />
               </div>
               <div>
@@ -789,7 +586,7 @@ export const SettingsPage: React.FC<{
                       },
                     })
                   }
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
                 />
               </div>
               <div>
@@ -806,7 +603,7 @@ export const SettingsPage: React.FC<{
                       },
                     })
                   }
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
                 />
               </div>
               <div>
@@ -823,7 +620,7 @@ export const SettingsPage: React.FC<{
                       },
                     })
                   }
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
                 />
               </div>
             </div>
@@ -841,12 +638,9 @@ export const SettingsPage: React.FC<{
           <div className="border-t border-slate-200 pt-5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="text-sm font-semibold text-slate-900">Configurable Event &amp; AI Notification Triggers</h3>
-                <p className="text-slate-500">
-                  Server-evaluated rules emitting real-time alerts for uncertain bursts, RSSI drift, gateway downtime, and operator overrides.
-                </p>
+                <h3 className="warehouse-subsection-title">Alert rules</h3>
               </div>
-              <span className="font-mono text-[11px] text-slate-500">
+              <span className="text-caption text-slate-500">
                 {ruleDrafts.filter((r) => r.enabled).length}/{ruleDrafts.length} active rules
               </span>
             </div>
@@ -869,11 +663,10 @@ export const SettingsPage: React.FC<{
                         }
                       />
                       <span className="font-semibold text-slate-900">{rule.label}</span>
-                      <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700">
+                      <span className="text-caption px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-700">
                         {rule.ruleType}
                       </span>
                     </div>
-                    <p className="text-slate-600 pl-5">{rule.description}</p>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0 pl-5 lg:pl-0">
@@ -892,7 +685,7 @@ export const SettingsPage: React.FC<{
                             )
                           )
                         }
-                        className="w-20 border border-slate-300 rounded px-2 py-1 font-mono"
+                        className="w-20 border border-slate-300 rounded px-2 py-1"
                       />
                     </label>
 
@@ -912,7 +705,7 @@ export const SettingsPage: React.FC<{
                             )
                           )
                         }
-                        className="w-16 border border-slate-300 rounded px-2 py-1 font-mono"
+                        className="w-16 border border-slate-300 rounded px-2 py-1"
                       />
                     </label>
 
@@ -928,7 +721,7 @@ export const SettingsPage: React.FC<{
                           )
                         )
                       }
-                      className="border border-slate-300 rounded px-2 py-1 bg-white font-mono text-[11px]"
+                      className="border border-slate-300 rounded px-2 py-1 bg-white text-caption"
                     >
                       <option value="MEDIUM">MEDIUM</option>
                       <option value="HIGH">HIGH</option>
@@ -947,7 +740,7 @@ export const SettingsPage: React.FC<{
                 </div>
               ))}
               {ruleDrafts.length === 0 && (
-                <div className="p-6 text-center text-slate-500">No notification trigger rules loaded.</div>
+                <div className="p-6 text-center text-slate-500">No alert rules yet.</div>
               )}
             </div>
           </div>
@@ -962,7 +755,7 @@ export const SettingsPage: React.FC<{
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="font-semibold text-slate-900 flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-accent" />
-                <span>Sensor Validation &amp; Drift Monitoring Status</span>
+                <span>Sensor status</span>
               </div>
               {onNavigate && (
                 <button
@@ -970,30 +763,27 @@ export const SettingsPage: React.FC<{
                   onClick={() => onNavigate('analytics')}
                   className="text-accent font-medium hover:underline"
                 >
-                  View Operational Analytics →
+                  View analytics
                 </button>
               )}
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono text-[11px]">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-caption">
               <div className="p-2.5 rounded border border-slate-200 bg-white">
-                <div className="text-slate-500 font-sans">Classification Status</div>
+                <div className="text-slate-500 font-sans">Decision mode</div>
                 <div className="font-semibold text-slate-900 mt-0.5">
                   {snapshot.activeModelStatus.isTrainedModel
-                    ? snapshot.activeModelStatus.modelVersion
-                    : 'Manual Review Required'}
+                    ? 'Automatic'
+                    : 'Manual review'}
                 </div>
               </div>
               <div className="p-2.5 rounded border border-slate-200 bg-white">
-                <div className="text-slate-500 font-sans">UHF RSSI Drift Status</div>
+                <div className="text-slate-500 font-sans">RFID signal</div>
                 <div className="font-semibold text-slate-900 mt-0.5">
                   {snapshot.driftSummary.rssiDrift.status}
-                  {snapshot.driftSummary.rssiDrift.psi !== null
-                    ? ` (PSI ${snapshot.driftSummary.rssiDrift.psi.toFixed(3)})`
-                    : ''}
                 </div>
               </div>
               <div className="p-2.5 rounded border border-slate-200 bg-white">
-                <div className="text-slate-500 font-sans">Operator Override Rate</div>
+                <div className="text-slate-500 font-sans">Manual changes</div>
                 <div className="font-semibold text-slate-900 mt-0.5">
                   {snapshot.driftSummary.overrides.overrideRatePct !== null
                     ? `${snapshot.driftSummary.overrides.overrideRatePct.toFixed(1)}% (${snapshot.driftSummary.overrides.disagreementCount}/${snapshot.driftSummary.overrides.totalResolutions})`
@@ -1016,7 +806,7 @@ export const SettingsPage: React.FC<{
                     <div className="space-y-0.5">
                       <div className="flex items-center gap-2">
                         <span
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold border ${
+                          className={`px-1.5 py-0.5 rounded text-caption font-semibold border ${
                             n.severity === 'CRITICAL'
                               ? 'bg-red-50 text-red-800 border-red-200'
                               : n.severity === 'HIGH'
@@ -1027,10 +817,10 @@ export const SettingsPage: React.FC<{
                           {n.severity}
                         </span>
                         <span className="font-semibold text-slate-900">{n.title}</span>
-                        <span className="font-mono text-[10px] text-slate-500">{n.sourceMode}</span>
+                        <span className="text-caption text-slate-500">{n.sourceMode}</span>
                       </div>
                       <div className="text-slate-600">{n.message}</div>
-                      <div className="font-mono text-[10px] text-slate-500">
+                      <div className="text-caption text-slate-500">
                         Measured {n.measuredValue} (Threshold {n.thresholdValue}) · {new Date(n.createdAt).toLocaleString('en-US', { hour12: false })}
                       </div>
                     </div>
@@ -1102,7 +892,7 @@ export const SettingsPage: React.FC<{
                   <button
                     type="button"
                     onClick={() => onInspectApi('rfid_latest')}
-                    className="text-[11px] font-medium text-accent hover:underline"
+                    className="text-caption font-medium text-accent hover:underline"
                   >
                     View Live Data
                   </button>
@@ -1117,7 +907,7 @@ export const SettingsPage: React.FC<{
                     gatewayApis: { ...config.gatewayApis, rfidLatestUrl: e.target.value },
                   })
                 }
-                className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
+                className="w-full border border-slate-300 rounded-lg px-3 py-2"
               />
             </div>
             <div>
@@ -1127,7 +917,7 @@ export const SettingsPage: React.FC<{
                   <button
                     type="button"
                     onClick={() => onInspectApi('rfid_history')}
-                    className="text-[11px] font-medium text-accent hover:underline"
+                    className="text-caption font-medium text-accent hover:underline"
                   >
                     View Live Data
                   </button>
@@ -1142,7 +932,7 @@ export const SettingsPage: React.FC<{
                     gatewayApis: { ...config.gatewayApis, rfidHistoryUrl: e.target.value },
                   })
                 }
-                className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
+                className="w-full border border-slate-300 rounded-lg px-3 py-2"
               />
             </div>
             <div>
@@ -1152,7 +942,7 @@ export const SettingsPage: React.FC<{
                   <button
                     type="button"
                     onClick={() => onInspectApi('ble_latest')}
-                    className="text-[11px] font-medium text-accent hover:underline"
+                    className="text-caption font-medium text-accent hover:underline"
                   >
                     View Live Data
                   </button>
@@ -1167,7 +957,7 @@ export const SettingsPage: React.FC<{
                     gatewayApis: { ...config.gatewayApis, bleLatestUrl: e.target.value },
                   })
                 }
-                className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
+                className="w-full border border-slate-300 rounded-lg px-3 py-2"
               />
             </div>
             <div>
@@ -1177,7 +967,7 @@ export const SettingsPage: React.FC<{
                   <button
                     type="button"
                     onClick={() => onInspectApi('ble_history')}
-                    className="text-[11px] font-medium text-accent hover:underline"
+                    className="text-caption font-medium text-accent hover:underline"
                   >
                     View Live Data
                   </button>
@@ -1192,7 +982,7 @@ export const SettingsPage: React.FC<{
                     gatewayApis: { ...config.gatewayApis, bleHistoryUrl: e.target.value },
                   })
                 }
-                className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
+                className="w-full border border-slate-300 rounded-lg px-3 py-2"
               />
             </div>
           </div>
@@ -1204,7 +994,7 @@ export const SettingsPage: React.FC<{
               onClick={handleSave}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-action text-white font-medium"
             >
-              <Save className="w-3.5 h-3.5" /> Save Gateway URLs
+              <Save className="w-3.5 h-3.5" /> Save connections
             </button>
             <button
               type="button"
@@ -1213,7 +1003,7 @@ export const SettingsPage: React.FC<{
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${refreshingLive ? 'animate-spin' : ''}`} />
-              Sync Live APIs
+              Refresh readings
             </button>
             <button
               type="button"
@@ -1234,8 +1024,8 @@ export const SettingsPage: React.FC<{
               <div className="font-semibold text-slate-900">
                 Active Session: {session.authenticated ? session.operatorName || session.email : 'Not Signed In'}
               </div>
-              <div className="font-mono text-[11px] text-slate-600 mt-0.5">
-                Role: {session.role} · Provider: {session.authProvider} · Zone: {warehouseName}
+              <div className="text-caption text-slate-600 mt-0.5">
+                Role: {session.role} · Warehouse: {warehouseName}
               </div>
             </div>
             <button
@@ -1250,7 +1040,7 @@ export const SettingsPage: React.FC<{
           {session.role === 'ADMIN' ? (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold text-slate-900">Registered Warehouse &amp; ML Operators</h3>
+                <h3 className="warehouse-subsection-title">Warehouse users</h3>
                 <button
                   type="button"
                   disabled={loadingOperators}
@@ -1275,8 +1065,8 @@ export const SettingsPage: React.FC<{
                     {operators.map((op) => (
                       <tr key={op.operatorId}>
                         <td className="py-2.5 px-4 font-medium text-slate-900">{op.operatorName}</td>
-                        <td className="py-2.5 px-3 font-mono text-[11px] text-slate-600">{op.email || op.operatorId}</td>
-                        <td className="py-2.5 px-3 font-mono text-[11px] text-slate-500">
+                        <td className="py-2.5 px-3 text-caption text-slate-600">{op.email || op.operatorId}</td>
+                        <td className="py-2.5 px-3 text-caption text-slate-500">
                           {new Date(op.createdAt).toLocaleDateString('en-US')}
                         </td>
                         <td className="py-2.5 px-4 text-right">
@@ -1284,7 +1074,7 @@ export const SettingsPage: React.FC<{
                             aria-label={`Role for ${op.operatorName}`}
                             value={op.role}
                             onChange={(e) => void handleUpdateRole(op.operatorId, e.target.value as MlOperatorRole)}
-                            className="px-2.5 py-1 rounded border border-slate-300 bg-white font-mono text-[11px]"
+                            className="px-2.5 py-1 rounded border border-slate-300 bg-white text-caption"
                           >
                             <option value="OPERATOR">OPERATOR</option>
                             <option value="MANAGER">MANAGER</option>

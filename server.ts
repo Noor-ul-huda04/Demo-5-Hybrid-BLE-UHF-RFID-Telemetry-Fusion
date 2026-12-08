@@ -157,6 +157,7 @@ async function startServer(): Promise<void> {
   app.get('/api/health', (_req, res) => {
     res.json({
       ok: true,
+      storage: 'sqlite',
       modelVersion: getActiveModelInfo().modelVersion,
       timestamp: new Date().toISOString(),
     });
@@ -256,6 +257,11 @@ async function startServer(): Promise<void> {
     if (!session) return;
     const incoming = req.body as Partial<HardwareConfig>;
     const current = getHardwareConfig();
+    const warehouseName = incoming.warehouseName;
+    if (warehouseName !== undefined && (typeof warehouseName !== 'string' || !warehouseName.trim() || warehouseName.trim().length > 100)) {
+      res.status(400).json({ error: 'Warehouse name must contain between 1 and 100 characters.' });
+      return;
+    }
     const numOr = (val: unknown, fallback: number, min: number, max: number) => {
       const n = Number(val);
       return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
@@ -303,6 +309,7 @@ async function startServer(): Promise<void> {
     nextSys.rfNoiseFloorDbm = numOr(nextSys.rfNoiseFloorDbm, current.systemSettings.rfNoiseFloorDbm, -110, -30);
 
     const updated: HardwareConfig = {
+      warehouseName: warehouseName?.trim() ?? current.warehouseName,
       operatingMode: incoming.operatingMode ?? current.operatingMode,
       rfidReader: { ...current.rfidReader, ...(incoming.rfidReader ?? {}) },
       bleGateways: incoming.bleGateways ?? current.bleGateways,
@@ -672,6 +679,8 @@ async function startServer(): Promise<void> {
           toteId: p.toteId,
           epc: p.epc,
           bleDeviceId: p.bleDeviceId,
+          predictionBasis: p.predictionBasis,
+          modelClass: p.modelClass,
           predictedClass: p.predictedClass,
           calibratedConfidence: p.calibratedConfidence,
           disposition: p.disposition,
@@ -732,7 +741,6 @@ async function startServer(): Promise<void> {
         email: String(body.email ?? ''),
         password: String(body.password ?? ''),
         operatorName: body.operatorName ? String(body.operatorName) : undefined,
-        role: body.role as MlOperatorRole | undefined,
       });
       res.json({ ok: true, ...result });
     } catch (err) {

@@ -483,6 +483,8 @@ export function classifyFusionEvent(params: {
     calibratedConfidence = pUnc;
   }
 
+  const modelClass = activeArtifact ? predictedClass : undefined;
+
   // Reliability downgrade guard: never auto-accept or auto-reject with high certainty when BLE IMU is missing
   if (!bleMotionAvailable && predictedClass === 'STATIONARY_STRAY') {
     predictedClass = 'UNCERTAIN';
@@ -547,10 +549,13 @@ export function classifyFusionEvent(params: {
   if (!activeArtifact) {
     explanation =
       'Safety abstention active: no trained Python GBDT model artifact is deployed. Event queued for manual check until a model is trained and deployed.';
-  } else if (predictedClass === 'GENUINE_CROSSING') {
-    explanation = `Accepted as genuine portal crossing (${direction}) by ${activeArtifact.modelVersion}: cross-modal alignment across antenna progression (${antennaProgressionScore.toFixed(2)}), BLE IMU motion energy (${features.bleMotionEnergy.toFixed(2)} g), and ${irEvent?.passageConfirmed ? 'IR gate sequence confirmation' : 'elevated RF RSSI slope'}.`;
-  } else if (predictedClass === 'STATIONARY_STRAY') {
-    explanation = `Rejected as stationary rack stray read by ${activeArtifact.modelVersion}: BLE accelerometer confirms quiescent state (${features.bleMotionEnergy.toFixed(3)} g), zero IR optical gate transition, and static antenna signature.`;
+  } else if (disposition === 'ACCEPTED') {
+    explanation = `The model predicted a crossing (${direction}) and the event met the acceptance threshold.`;
+  } else if (disposition === 'REJECTED') {
+    explanation = 'The model predicted a stationary read and the event met the rejection threshold.';
+  } else if (modelClass !== 'UNCERTAIN') {
+    const outcome = modelClass === 'GENUINE_CROSSING' ? 'a crossing' : 'a stationary read';
+    explanation = `The model predicted ${outcome}. The event requires review because the sensor evidence or decision confidence did not meet the applicable threshold.`;
   } else {
     explanation = `Flagged as Needs Check: ${confidenceReasons[0] ?? 'incomplete or attenuated RF/BLE modal evidence'} (reliability ${(reliability.overallScore * 100).toFixed(0)}%).`;
   }
@@ -575,6 +580,7 @@ export function classifyFusionEvent(params: {
     timestamp: new Date().toISOString(),
     modelVersion: activeArtifact ? activeArtifact.modelVersion : MODEL_VERSION,
     predictionBasis,
+    modelClass,
     toteId: tote.toteId,
     epc: tote.epc,
     bleDeviceId: tote.bleDeviceId,
@@ -779,7 +785,7 @@ export function computeAnalyticsSummary(
   anomalies: TempShockAnomaly[],
   sourceMode: SourceTag | 'MIXED'
 ): AnalyticsSummary {
-  const labeled = predictions.filter((p) => p.groundTruthLabel !== 'UNKNOWN');
+  const labeled = predictions.filter((p) => p.groundTruthLabel !== 'UNKNOWN' && p.predictionBasis === 'TRAINED_GBDT');
   const count = labeled.length;
 
   let aiTp = 0,
@@ -797,7 +803,7 @@ export function computeAnalyticsSummary(
 
   for (const p of labeled) {
     const isCrossing = p.groundTruthLabel === 'CROSSING';
-    const aiPredCross = p.predictedClass === 'GENUINE_CROSSING';
+    const aiPredCross = p.disposition === 'ACCEPTED';
     if (isCrossing && aiPredCross) aiTp++;
     else if (!isCrossing && aiPredCross) aiFp++;
     else if (!isCrossing && !aiPredCross) aiTn++;

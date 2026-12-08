@@ -26,8 +26,8 @@ export class ErrorBoundary extends React.Component<
       return (
         <div className="min-h-screen bg-canvas flex items-center justify-center p-6">
           <div className="bg-white border border-red-200 rounded-xl max-w-md w-full p-6 space-y-3 text-xs">
-            <h1 className="text-sm font-semibold text-red-800">Application Error</h1>
-            <p className="text-slate-600 break-words font-mono">{this.state.message}</p>
+            <h1 className="warehouse-section-title text-red-800">Application Error</h1>
+            <p className="text-slate-600 break-words">{this.state.message}</p>
             <button
               type="button"
               onClick={() => window.location.reload()}

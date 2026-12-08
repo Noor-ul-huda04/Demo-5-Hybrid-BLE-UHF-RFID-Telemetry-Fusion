@@ -205,7 +205,7 @@ export const TrainingPage: React.FC<{
         <div className="space-y-1">
           <div className="flex items-center gap-2">
             <BrainCircuit className="w-5 h-5 text-accent" />
-            <h2 className="text-base font-bold text-slate-900">AI Model Training &amp; Dataset Workspace</h2>
+            <h2 className="warehouse-section-title">AI Model Training &amp; Dataset Workspace</h2>
           </div>
           <p className="text-slate-600">
             Curate ground-truth labeled telemetry datasets, train Random Forest / GBDT fusion models, evaluate unseen test splits, and manage model version deployments.
@@ -249,33 +249,33 @@ export const TrainingPage: React.FC<{
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="warehouse-panel p-4 space-y-1 shadow-xs">
           <div className="text-slate-500">Active Model Version</div>
-          <div className="font-mono font-bold text-slate-900 text-sm truncate">
+          <div className="font-bold text-slate-900 text-sm truncate">
             {overview?.currentModelVersion ?? snapshot.modelVersion}
           </div>
-          <div className="text-[11px] text-slate-500 truncate">{overview?.currentModelName ?? 'D5 Fusion'}</div>
+          <div className="text-caption text-slate-500 truncate">{overview?.currentModelName ?? 'D5 Fusion'}</div>
         </div>
 
         <div className="warehouse-panel p-4 space-y-1 shadow-xs">
           <div className="text-slate-500">Dataset Records (Live HW)</div>
-          <div className="font-mono font-bold text-slate-900 text-sm">
+          <div className="font-bold text-slate-900 text-sm">
             {counts.totalRealRecords} <span className="text-xs font-normal text-slate-500">({counts.labelledRealRecords} labelled)</span>
           </div>
-          <div className="text-[11px] text-slate-500">{counts.unlabelledRealRecords} records awaiting operator ground-truth</div>
+          <div className="text-caption text-slate-500">{counts.unlabelledRealRecords} records awaiting operator ground-truth</div>
         </div>
 
         <div className="warehouse-panel p-4 space-y-1 shadow-xs">
           <div className="text-slate-500">Grouped Dataset Splits</div>
-          <div className="font-mono font-bold text-slate-900 text-sm">
+          <div className="font-bold text-slate-900 text-sm">
             Tr: {counts.trainSize} · Val: {counts.validationSize} · Test: {counts.testSize}
           </div>
-          <div className="text-[11px] text-slate-500">Leakage-free grouped by test run ID</div>
+          <div className="text-caption text-slate-500">Leakage-free grouped by test run ID</div>
         </div>
 
         <div className="warehouse-panel p-4 space-y-1 shadow-xs">
           <div className="text-slate-500">Model Status</div>
           <div className="flex items-center gap-2 mt-0.5">
             <span
-              className={`px-2 py-0.5 rounded font-mono text-[11px] font-semibold border ${
+              className={`px-2 py-0.5 rounded text-caption font-semibold border ${
                 overview?.modelStatus === 'TRAINED'
                   ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                   : overview?.modelStatus === 'TRAINING'
@@ -285,11 +285,11 @@ export const TrainingPage: React.FC<{
             >
               {overview?.modelStatus ?? 'NOT_TRAINED'}
             </span>
-            <span className="font-mono text-[11px] text-slate-500">
+            <span className="text-caption text-slate-500">
               {overview?.evaluationStatus ?? 'NOT_EVALUATED'}
             </span>
           </div>
-          <div className="text-[11px] text-slate-500 truncate">
+          <div className="text-caption text-slate-500 truncate">
             {overview?.lastTrainingDate ? `Trained ${new Date(overview.lastTrainingDate).toLocaleDateString()}` : 'Awaiting training run'}
           </div>
         </div>
@@ -297,7 +297,7 @@ export const TrainingPage: React.FC<{
 
       {/* Step-by-Step Workflow & Blockers */}
       <div className="warehouse-panel p-5 space-y-4 shadow-xs">
-        <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+        <h3 className="warehouse-subsection-title flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-accent" />
           <span>Step-by-Step GBDT / Random Forest Training Workflow</span>
         </h3>
@@ -308,12 +308,12 @@ export const TrainingPage: React.FC<{
               <AlertTriangle className="w-4 h-4 text-amber-600" />
               <span>Training Blockers Detected:</span>
             </div>
-            <ul className="list-disc pl-5 space-y-1 font-mono text-[11px]">
+            <ul className="list-disc pl-5 space-y-1 font-mono text-caption">
               {readiness.blockers.map((b, idx) => (
                 <li key={idx}>{b}</li>
               ))}
             </ul>
-            <div className="text-[11px] text-amber-800 pt-1">
+            <div className="text-caption text-amber-800 pt-1">
               Note: At least {readiness.minRequiredLabelled} labelled real hardware observations across {readiness.minRequiredClasses} distinct classes are required before training. Use CSV import below or capture test observations from the Devices / Events pages.
             </div>
           </div>
@@ -363,7 +363,7 @@ export const TrainingPage: React.FC<{
             <p className="text-slate-600">
               Review trained version metrics and promote to active production inference engine (with rollback support).
             </p>
-            <div className="text-xs font-mono text-slate-600 pt-1">
+            <div className="text-xs text-slate-600 pt-1">
               {overview?.models.find((m) => m.status === 'TRAINED') ? (
                 <button
                   type="button"
@@ -386,7 +386,7 @@ export const TrainingPage: React.FC<{
 
       {/* CSV Dataset Import */}
       <div className="warehouse-panel p-5 space-y-4 shadow-xs">
-        <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+        <h3 className="warehouse-subsection-title flex items-center gap-2">
           <FileSpreadsheet className="w-4 h-4 text-accent" />
           <span>Import Labelled CSV Dataset (Excel / CSV support)</span>
         </h3>
@@ -399,7 +399,7 @@ export const TrainingPage: React.FC<{
             value={csvText}
             onChange={(e) => setCsvText(e.target.value)}
             placeholder="event_id,tote_id,assigned_label,rssi_mean_dbm,read_count,ble_motion_energy,ir_passage_confirmed&#10;EVT-01,TOTE-01,GENUINE_CROSSING,-55.2,8,0.68,true"
-            className="w-full font-mono text-[11px] border border-slate-300 rounded-lg p-3 bg-slate-50"
+            className="w-full text-caption border border-slate-300 rounded-lg p-3 bg-slate-50"
           />
           <div className="flex justify-end">
             <button
@@ -416,7 +416,7 @@ export const TrainingPage: React.FC<{
 
       {/* Training History Table */}
       <div className="warehouse-panel p-5 space-y-4 shadow-xs">
-        <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+        <h3 className="warehouse-subsection-title flex items-center gap-2">
           <Layers className="w-4 h-4 text-slate-700" />
           <span>Training Run History &amp; Model Versions</span>
         </h3>
@@ -432,16 +432,16 @@ export const TrainingPage: React.FC<{
                 <th className="py-2.5 px-3 text-right">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 font-mono text-[11px]">
+            <tbody className="divide-y divide-slate-100 text-caption">
               {overview?.models.map((m) => (
                 <tr key={m.modelVersion} className="hover:bg-slate-50">
                   <td className="py-2.5 px-3">
                     <div className="font-semibold text-slate-900">{m.modelVersion}</div>
-                    <div className="text-slate-500 text-[10px]">{m.modelName} ({m.algorithm})</div>
+                    <div className="text-slate-500 text-caption">{m.modelName} ({m.algorithm})</div>
                   </td>
                   <td className="py-2.5 px-3">
                     <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-semibold border ${
+                      className={`px-2 py-0.5 rounded text-caption font-semibold border ${
                         m.status === 'DEPLOYED'
                           ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                           : m.status === 'TRAINED'
@@ -464,7 +464,7 @@ export const TrainingPage: React.FC<{
                         type="button"
                         disabled={busyAction}
                         onClick={() => void handleDeployModel(m.modelVersion)}
-                        className="px-2.5 py-1 rounded bg-action text-white font-sans text-[11px] font-medium hover:bg-action-hover"
+                        className="px-2.5 py-1 rounded bg-action text-white font-sans text-caption font-medium hover:bg-action-hover"
                       >
                         Deploy
                       </button>

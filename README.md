@@ -29,6 +29,10 @@ Industrial AIoT engineering prototype combining passive EPC Gen2 UHF RFID observ
    python3 edge_python/edge_acquisition.py
    ```
 
+## Local Storage
+
+The server stores inventory, telemetry, fusion events, operator accounts and sessions, and warehouse settings in SQLite at `data/demo5_telemetry.db`. Set `DATA_DIR` to use another directory. Sign in with a local email and password. The first local account receives the Admin role. If you use the email of an existing operator during first-run setup, the operator's history stays linked to that account.
+
 ## Live Hardware Ingestion Endpoints
 When operating in **Live Hardware Mode**, adapters never fabricate connectivity. Real hardware services or the Python MQTT bridge post validated JSON payloads to:
 - `POST /api/ingest/rfid` (`epc`, `readerId`, `antennaId`, `rssiDbm`, `readCount`)

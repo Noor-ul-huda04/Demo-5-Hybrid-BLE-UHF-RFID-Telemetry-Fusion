@@ -17,6 +17,7 @@ import {
   db,
   getAllBleBeacons,
   getAllTotes,
+  getDecisionActivity,
   getExceptions,
   getHardwareConfig,
   getHardwareDevices,
@@ -1566,6 +1567,10 @@ export class TelemetryEngine {
   getSnapshot(): DashboardSnapshot {
     const config = getHardwareConfig();
     const activeSource: SourceTag = config.operatingMode === 'SIMULATION' ? 'SIMULATED' : 'LIVE_HARDWARE';
+    const generatedAt = new Date();
+    const startOfDay = new Date(generatedAt);
+    startOfDay.setHours(0, 0, 0, 0);
+    const decisionActivity = getDecisionActivity(activeSource, startOfDay, generatedAt);
 
     const totes = getAllTotes(activeSource);
     const bleBeacons = getAllBleBeacons(activeSource);
@@ -1819,7 +1824,7 @@ export class TelemetryEngine {
         trainedAt: activeModelInfo.trainedAt,
         warning: activeModelInfo.warning,
       },
-      generatedAt: new Date().toISOString(),
+      generatedAt: generatedAt.toISOString(),
       kpis: {
         totalRegisteredTotes: totes.length,
         movingTotes: totes.filter((t) => t.zoneRole === 'MOVING_CART').length,
@@ -1840,6 +1845,7 @@ export class TelemetryEngine {
       rfidObservations,
       irEvents,
       predictions,
+      decisionActivity,
       readQualityForecasts,
       anomalies,
       exceptions,

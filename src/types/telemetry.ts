@@ -160,6 +160,7 @@ export interface FusionPrediction {
   timestamp: string;
   modelVersion: string;
   predictionBasis?: 'TRAINED_GBDT' | 'ABSTAIN_NO_MODEL';
+  modelClass?: FusionClassification;
   toteId: string;
   epc: string;
   bleDeviceId: string;
@@ -265,6 +266,7 @@ export interface GatewayApisConfig {
 }
 
 export interface HardwareConfig {
+  warehouseName?: string;
   operatingMode: OperatingMode;
   rfidReader: {
     readerId: string;
@@ -596,6 +598,28 @@ export interface DriftAndOverrideSummary {
   };
 }
 
+export interface DecisionActivity {
+  from: string;
+  to: string;
+  buckets: Array<{
+    start: number;
+    end: number;
+    all: number;
+    ACCEPTED: number;
+    REJECTED: number;
+    REVIEW_REQUIRED: number;
+  }>;
+  summary: {
+    total: number;
+    accepted: number;
+    rejected: number;
+    review: number;
+    meanModelConfidencePct: number | null;
+    meanReliabilityPct: number | null;
+    meanLatencyMs: number | null;
+  };
+}
+
 export interface DashboardSnapshot {
   operatingMode: OperatingMode;
   systemStatus: SystemConnectivityStatus;
@@ -629,6 +653,7 @@ export interface DashboardSnapshot {
   rfidObservations: RfidObservation[];
   irEvents: IrGateEvent[];
   predictions: FusionPrediction[];
+  decisionActivity?: DecisionActivity;
   readQualityForecasts: ReadQualityForecast[];
   anomalies: TempShockAnomaly[];
   exceptions: ExceptionItem[];
@@ -951,7 +976,7 @@ export interface MlAuthSessionInfo {
   email: string | null;
   role: MlOperatorRole;
   effectiveViewRole?: UserRole;
-  authProvider: 'FIREBASE' | 'LOCAL_OPERATOR' | 'ANONYMOUS';
+  authProvider: 'LOCAL_OPERATOR' | 'ANONYMOUS';
   canLabel: boolean;
   canManage: boolean;
   canTrain: boolean;

@@ -14,7 +14,6 @@ import {
   User,
   X,
 } from 'lucide-react';
-import type { User as FirebaseUser } from 'firebase/auth';
 import { AnalyticsPage } from './components/AnalyticsPage.tsx';
 import { DashboardPage, type NavSection } from './components/DashboardPage.tsx';
 import { DevicesPage, type GatewayApiKey } from './components/DevicesPage.tsx';
@@ -22,20 +21,6 @@ import { EventsPage } from './components/EventsPage.tsx';
 import { InventoryPage } from './components/InventoryPage.tsx';
 import { SettingsPage } from './components/SettingsPage.tsx';
 import { AuthProvider, useAuth } from './lib/authContext.tsx';
-import { firebaseProjectId, firestoreDatabaseId } from './lib/firebase.ts';
-import {
-  clearSyncCache,
-  ensureOperatorProfile,
-  loadTotesFromFirestore,
-  loadWarehouseSettingsFromFirestore,
-  subscribeCloudSummary,
-  syncBleReadingsToFirestore,
-  syncEventsToFirestore,
-  syncRfidSnapshotsToFirestore,
-  syncTotesToFirestore,
-  syncWarehouseSettingsToFirestore,
-  type CloudSyncCounts,
-} from './lib/firestoreSync.ts';
 import type {
   DashboardSnapshot,
   HardwareConfig,
@@ -64,27 +49,27 @@ const ROLE_NAV_ALLOWLIST: Record<UserRole, NavSection[]> = {
 const PAGE_HEADERS: Record<NavSection, { title: string; subtitle: string }> = {
   dashboard: {
     title: 'Dashboard',
-    subtitle: 'Hybrid BLE + UHF RFID Telemetry Fusion',
+    subtitle: 'Warehouse activity',
   },
   events: {
     title: 'Events',
-    subtitle: 'View, filter and verify all movement events with AI confidence & reasons',
+    subtitle: 'Review warehouse movements',
   },
   inventory: {
     title: 'Inventory',
-    subtitle: 'Tote / Product Management',
+    subtitle: 'Find and manage totes',
   },
   analytics: {
     title: 'Analytics',
-    subtitle: 'Movement, Operational Throughput and Sensor Comparison',
+    subtitle: 'Track warehouse activity',
   },
   devices: {
     title: 'Devices',
-    subtitle: 'Hardware Management, 3D Portal Twin & Gateway Diagnostics',
+    subtitle: 'Check readers and sensors',
   },
   settings: {
     title: 'Settings',
-    subtitle: 'System Configuration, AI Fusion Policy, Notification Rules & Operator Access',
+    subtitle: 'Manage warehouse preferences',
   },
 };
 
@@ -99,7 +84,7 @@ function systemStatusBadge(status: SystemConnectivityStatus): {
       label: 'LIVE',
       pillCls: 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100',
       dotCls: 'bg-emerald-500',
-      title: 'Connected to live UHF RFID and BLE gateways. Click to switch mode.',
+      title: 'Receiving live readings. Select to switch mode.',
     };
   }
   if (status === 'DEGRADED') {
@@ -107,7 +92,7 @@ function systemStatusBadge(status: SystemConnectivityStatus): {
       label: 'DEGRADED',
       pillCls: 'border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100',
       dotCls: 'bg-amber-500',
-      title: 'Partial live gateway connectivity. Missing sensors remain explicit. Click to switch mode.',
+      title: 'Some devices are offline. Select to switch mode.',
     };
   }
   if (status === 'OFFLINE') {
@@ -115,21 +100,19 @@ function systemStatusBadge(status: SystemConnectivityStatus): {
       label: 'OFFLINE',
       pillCls: 'border-red-200 bg-red-50 text-red-800 hover:bg-red-100',
       dotCls: 'bg-red-500',
-      title: 'Live gateways unreachable. Click to switch to Simulation mode.',
+      title: 'Live readings are unavailable. Select to switch mode.',
     };
   }
   return {
     label: 'SIMULATED',
-    pillCls: 'border-accent/25 bg-accent-tint text-accent hover:bg-accent-tint',
+    pillCls: 'border-accent/25 bg-accent-tint text-accent hover:bg-accent/15',
     dotCls: 'bg-accent',
-    title: 'Running isolated D5 physics simulation. Click to switch to Live Hardware mode.',
+    title: 'Showing demo data. Select for live readings.',
   };
 }
 
 function AppShell() {
   const {
-    firebaseUser,
-    authReady,
     session,
     hasLocalOperators,
     effectiveRole,
@@ -138,7 +121,6 @@ function AppShell() {
     authModalOpen,
     openAuthModal,
     closeAuthModal,
-    signInGoogle,
     signInLocal,
     signOutAll,
     authFetch,
@@ -152,38 +134,53 @@ function AppShell() {
   const [switchingMode, setSwitchingMode] = useState(false);
   const [refreshingLive, setRefreshingLive] = useState(false);
 
-  const [warehouseName, setWarehouseName] = useState('Warehouse A');
+  const warehouseName = snapshot?.hardwareConfig.warehouseName?.trim() ?? '';
   const [eventSearchSeed, setEventSearchSeed] = useState('');
   const [selectedApiKey, setSelectedApiKey] = useState<GatewayApiKey>('rfid_latest');
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
 
   // Unified Sign-In Modal state
-  const [authTab, setAuthTab] = useState<'google' | 'local'>('google');
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [authName, setAuthName] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const [cloudCounts, setCloudCounts] = useState<CloudSyncCounts | null>(null);
-  const [cloudSyncing, setCloudSyncing] = useState(false);
-  const hydratedUidRef = useRef<string | null>(null);
-  const lastCloudSyncMsRef = useRef<number>(0);
   const notifRef = useRef<HTMLDivElement | null>(null);
   const profileRef = useRef<HTMLDivElement | null>(null);
+  const navigationTriggerRef = useRef<HTMLButtonElement>(null);
+  const closeNavigationRef = useRef<HTMLButtonElement>(null);
+  const pageTitleRef = useRef<HTMLHeadingElement>(null);
 
-  const allowedSections = useMemo(() => ROLE_NAV_ALLOWLIST[effectiveRole], [effectiveRole]);
-  const visibleNavItems = useMemo(
-    () => NAV_ITEMS.filter((item) => allowedSections.includes(item.id)),
-    [allowedSections]
-  );
+  const allowedSections = ROLE_NAV_ALLOWLIST[effectiveRole];
+  const canViewSection = allowedSections.includes(section);
+
+  const closeNavigation = () => {
+    setMobileMenuOpen(false);
+    window.requestAnimationFrame(() => navigationTriggerRef.current?.focus());
+  };
 
   useEffect(() => {
-    if (!allowedSections.includes(section)) {
-      setSection('dashboard');
+    if (!mobileMenuOpen) return;
+    if (authModalOpen) {
+      setMobileMenuOpen(false);
+      return;
     }
-  }, [allowedSections, section]);
+
+    closeNavigationRef.current?.focus();
+    const desktop = window.matchMedia('(min-width: 64rem)');
+    const handleResize = () => {
+      if (desktop.matches) setMobileMenuOpen(false);
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    desktop.addEventListener('change', handleResize);
+    return () => {
+      desktop.removeEventListener('change', handleResize);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [authModalOpen, mobileMenuOpen]);
 
   const fetchSnapshot = useCallback(async () => {
     try {
@@ -260,125 +257,6 @@ function AppShell() {
     };
   }, [closeAuthModal]);
 
-  useEffect(() => {
-    if (!firebaseUser) {
-      hydratedUidRef.current = null;
-      clearSyncCache();
-      setCloudCounts(null);
-    }
-  }, [firebaseUser]);
-
-  useEffect(() => {
-    if (!authReady || !firebaseUser) return;
-    const unsub = subscribeCloudSummary(firebaseUser, (counts) => {
-      setCloudCounts(counts);
-    });
-    return () => unsub();
-  }, [authReady, firebaseUser]);
-
-  const formatCloudError = useCallback((err: unknown): string => {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (msg.includes('Quota exceeded')) {
-      return `Firestore daily quota exceeded (resets tomorrow). Upgrade console: https://console.firebase.google.com/project/${firebaseProjectId}/firestore/databases/${firestoreDatabaseId}/data?openUpgradeDialog=true`;
-    }
-    return msg;
-  }, []);
-
-  const syncAllToCloud = useCallback(
-    async (user: FirebaseUser, activeSnap: DashboardSnapshot, whName: string) => {
-      setCloudSyncing(true);
-      try {
-        await ensureOperatorProfile(user, whName);
-        await syncWarehouseSettingsToFirestore(user, whName, activeSnap);
-        await syncTotesToFirestore(user, activeSnap.totes);
-        await syncBleReadingsToFirestore(user, activeSnap.bleBeacons);
-        await syncRfidSnapshotsToFirestore(user, activeSnap.rfidObservations);
-        await syncEventsToFirestore(user, activeSnap.predictions);
-        lastCloudSyncMsRef.current = Date.now();
-      } catch (err) {
-        setErrorBanner(formatCloudError(err));
-      } finally {
-        setCloudSyncing(false);
-      }
-    },
-    [formatCloudError]
-  );
-
-  useEffect(() => {
-    if (!authReady || !firebaseUser || !snapshot) return;
-    if (hydratedUidRef.current === firebaseUser.uid) return;
-    hydratedUidRef.current = firebaseUser.uid;
-
-    void (async () => {
-      try {
-        await ensureOperatorProfile(firebaseUser, warehouseName);
-        const savedSettings = await loadWarehouseSettingsFromFirestore(firebaseUser);
-        if (savedSettings && session.canDeploy) {
-          setWarehouseName(savedSettings.warehouseName);
-          const mergedConfig: HardwareConfig = {
-            ...snapshot.hardwareConfig,
-            operatingMode: savedSettings.operatingMode,
-            gatewayApis: {
-              ...snapshot.hardwareConfig.gatewayApis,
-              rfidLatestUrl: savedSettings.rfidLatestUrl || snapshot.hardwareConfig.gatewayApis.rfidLatestUrl,
-              rfidHistoryUrl: savedSettings.rfidHistoryUrl || snapshot.hardwareConfig.gatewayApis.rfidHistoryUrl,
-              bleLatestUrl: savedSettings.bleLatestUrl || snapshot.hardwareConfig.gatewayApis.bleLatestUrl,
-              bleHistoryUrl: savedSettings.bleHistoryUrl || snapshot.hardwareConfig.gatewayApis.bleHistoryUrl,
-            },
-            systemSettings: {
-              ...snapshot.hardwareConfig.systemSettings,
-              confidenceAcceptThreshold: savedSettings.confidenceAcceptThreshold,
-              confidenceRejectThreshold: savedSettings.confidenceRejectThreshold,
-              shockThresholdG: savedSettings.shockThresholdG,
-              tempDeviationThresholdC: savedSettings.tempDeviationThresholdC,
-              bleStaleThresholdSec: savedSettings.bleStaleThresholdSec,
-              rfNoiseFloorDbm: savedSettings.rfNoiseFloorDbm,
-            },
-          };
-          await authFetch('/api/hardware/config', {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(mergedConfig),
-          });
-        } else if (savedSettings) {
-          setWarehouseName(savedSettings.warehouseName);
-        }
-
-        const savedTotes = await loadTotesFromFirestore(firebaseUser);
-        if (session.canLabel) {
-          const existingIds = new Set(snapshot.totes.map((t) => t.toteId));
-          for (const ct of savedTotes) {
-            if (!existingIds.has(ct.toteId)) {
-              await authFetch('/api/components', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  componentId: ct.toteId,
-                  componentName: ct.componentName,
-                  epc: ct.epc,
-                  barcodeQr: ct.barcodeQr,
-                  bleDeviceId: ct.bleDeviceId,
-                  location: ct.currentLocation,
-                }),
-              });
-            }
-          }
-        }
-        await fetchSnapshot();
-        await syncAllToCloud(firebaseUser, snapshot, savedSettings?.warehouseName ?? warehouseName);
-      } catch (err) {
-        setErrorBanner(formatCloudError(err));
-      }
-    })();
-  }, [authReady, firebaseUser, snapshot, warehouseName, session.canDeploy, session.canLabel, authFetch, fetchSnapshot, syncAllToCloud, formatCloudError]);
-
-  useEffect(() => {
-    if (!authReady || !firebaseUser || !snapshot) return;
-    if (hydratedUidRef.current !== firebaseUser.uid) return;
-    if (Date.now() - lastCloudSyncMsRef.current < 15_000) return;
-    void syncAllToCloud(firebaseUser, snapshot, warehouseName);
-  }, [authReady, firebaseUser, snapshot, warehouseName, syncAllToCloud]);
-
   const postJson = async (url: string, body?: unknown, method: 'POST' | 'PUT' = 'POST') => {
     const res = await authFetch(url, {
       method,
@@ -427,7 +305,6 @@ function AppShell() {
     bleDeviceId: string;
     location: ToteRecord['currentLocation'];
   }) => {
-    lastCloudSyncMsRef.current = 0;
     await postJson('/api/components', payload);
   };
 
@@ -465,7 +342,6 @@ function AppShell() {
   };
 
   const handleSaveConfig = async (config: HardwareConfig) => {
-    lastCloudSyncMsRef.current = 0;
     await postJson('/api/hardware/config', config, 'PUT');
     await fetchSnapshot();
   };
@@ -497,19 +373,6 @@ function AppShell() {
     void handleRefreshLive();
   };
 
-  const handleSignInGoogleClick = async () => {
-    setAuthBusy(true);
-    setAuthError(null);
-    try {
-      await signInGoogle();
-      setErrorBanner(null);
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Google Sign-In failed');
-    } finally {
-      setAuthBusy(false);
-    }
-  };
-
   const handleLocalLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthBusy(true);
@@ -527,11 +390,6 @@ function AppShell() {
     } finally {
       setAuthBusy(false);
     }
-  };
-
-  const handleSyncCloudNow = async () => {
-    if (!firebaseUser || !snapshot) return;
-    await syncAllToCloud(firebaseUser, snapshot, warehouseName);
   };
 
   const activeAlerts = useMemo(() => {
@@ -570,33 +428,53 @@ function AppShell() {
 
   return (
     <div className="min-h-screen bg-canvas text-slate-900 flex">
-      {/* Diagonal Simulated Data Watermark when running in SIMULATION mode */}
-      {!isLive && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none fixed inset-0 z-10 simulated-watermark-grid lg:left-60"
-        />
+      {!mobileMenuOpen && (
+        <a href="#workspace-content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:font-semibold focus:text-accent">
+          Skip to content
+        </a>
       )}
-
       {/* Mobile Sidebar Backdrop */}
       {mobileMenuOpen && (
         <div
           className="fixed inset-0 z-30 bg-slate-950/40 lg:hidden"
-          onClick={() => setMobileMenuOpen(false)}
+          aria-hidden="true"
+          onClick={closeNavigation}
         />
       )}
 
       {/* Warehouse navigation */}
       <aside
         id="warehouse-navigation"
-        className={`fixed inset-y-0 left-0 z-40 w-60 border-r border-outline bg-white text-ink flex flex-col transition-transform duration-150 motion-reduce:transition-none lg:visible lg:translate-x-0 ${
+        role={mobileMenuOpen ? 'dialog' : undefined}
+        aria-modal={mobileMenuOpen || undefined}
+        aria-label={mobileMenuOpen ? 'Warehouse navigation' : undefined}
+        onKeyDown={(event) => {
+          if (!mobileMenuOpen) return;
+          if (event.key === 'Escape') {
+            event.stopPropagation();
+            closeNavigation();
+          }
+          if (event.key === 'Tab') {
+            const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');
+            const first = buttons[0];
+            const last = buttons[buttons.length - 1];
+            if (event.shiftKey && event.target === first) {
+              event.preventDefault();
+              last?.focus();
+            } else if (!event.shiftKey && event.target === last) {
+              event.preventDefault();
+              first?.focus();
+            }
+          }
+        }}
+        className={`fixed inset-y-0 left-0 z-40 w-72 max-w-[calc(100%_-_2rem)] border-r border-outline bg-white text-ink flex flex-col transition-transform duration-150 motion-reduce:transition-none lg:visible lg:w-60 lg:translate-x-0 ${
           mobileMenuOpen ? 'visible translate-x-0' : 'invisible -translate-x-full'
         }`}
       >
         {/* Brand Header */}
         <div className="px-4 py-5 flex items-center justify-between">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-action flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-brand flex items-center justify-center shrink-0">
               <svg viewBox="0 0 28 28" className="w-6 h-6" fill="none" aria-hidden="true">
                 <circle cx="14" cy="14" r="10" stroke="white" strokeWidth="2.4" strokeDasharray="46 16" />
                 <path d="M14 14 L22 14" stroke="white" strokeWidth="2.4" strokeLinecap="round" />
@@ -604,25 +482,27 @@ function AppShell() {
               </svg>
             </div>
             <div className="min-w-0">
-              <div className="text-base font-bold tracking-tight text-ink leading-tight truncate">GAO RFID</div>
-              <div className="text-[11px] text-slate-600 leading-tight truncate">D5 Fusion · Warehouse AIoT</div>
+              <div className="font-display text-lg font-bold tracking-tight text-ink leading-tight truncate">GAO RFID</div>
+              <div className="text-caption text-slate-600 leading-tight truncate">Warehouse operations</div>
             </div>
           </div>
           <button
+            ref={closeNavigationRef}
             type="button"
             aria-label="Close navigation"
-            onClick={() => setMobileMenuOpen(false)}
-            className="lg:hidden rounded-lg p-2 text-slate-600 hover:bg-inset hover:text-ink"
+            onClick={closeNavigation}
+            className="lg:hidden grid size-10 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-inset hover:text-ink"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Role-Scoped Navigation Links */}
+        {/* Navigation stays visible so users can see which pages require a different role. */}
         <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-2 space-y-1.5" aria-label="Sidebar Navigation">
-          {visibleNavItems.map((item) => {
+          {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = section === item.id;
+            const restricted = !allowedSections.includes(item.id);
             return (
               <button
                 key={item.id}
@@ -630,16 +510,25 @@ function AppShell() {
                 aria-current={active ? 'page' : undefined}
                 onClick={() => {
                   setSection(item.id);
-                  setMobileMenuOpen(false);
+                  if (mobileMenuOpen) {
+                    setMobileMenuOpen(false);
+                    window.requestAnimationFrame(() => pageTitleRef.current?.focus());
+                  }
                 }}
                 className={`relative min-h-11 w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-selected font-semibold text-ink before:absolute before:inset-y-2.5 before:left-0 before:w-0.5 before:rounded-full before:bg-action'
+                    ? 'bg-selected font-semibold text-ink before:absolute before:inset-y-2.5 before:left-0 before:w-0.5 before:rounded-full before:bg-brand'
                     : 'text-slate-600 hover:bg-inset hover:text-ink'
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" />
+                <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
                 <span>{item.label}</span>
+                {restricted && (
+                  <>
+                    <Lock aria-hidden="true" className="ml-auto h-3.5 w-3.5 shrink-0 text-slate-500" />
+                    <span className="sr-only"> (role required)</span>
+                  </>
+                )}
               </button>
             );
           })}
@@ -648,61 +537,59 @@ function AppShell() {
         {/* Bottom Mode Quick Switcher */}
         <div className="m-3 shrink-0 rounded-2xl border border-outline bg-inset p-3.5 text-xs space-y-2">
           <div className="flex items-center justify-between font-semibold text-ink">
-            <span>Telemetry Mode</span>
+            <span>Data mode</span>
             <span
               title={wsConnected ? 'WebSocket Connected' : 'Reconnecting'}
               className={`w-2 h-2 rounded-full ${wsConnected ? 'bg-emerald-400' : 'bg-amber-400'}`}
             />
           </div>
-          <div className="grid grid-cols-2 gap-1 p-0.5 bg-selected rounded-md text-[11px]">
+          <div role="group" aria-label="Data mode" className="warehouse-toggle-group grid grid-cols-2 text-xs">
             <button
               type="button"
               disabled={switchingMode}
               aria-pressed={isLive}
               onClick={() => void handleSwitchMode('LIVE_HARDWARE')}
-              className={`py-1 rounded font-medium transition-colors ${
-                isLive ? 'bg-white text-accent shadow-xs' : 'text-slate-600 hover:text-ink'
-              }`}
+              className="warehouse-toggle-option"
             >
-              Live API
+              Live
             </button>
             <button
               type="button"
               disabled={switchingMode}
               aria-pressed={!isLive}
               onClick={() => void handleSwitchMode('SIMULATION')}
-              className={`py-1 rounded font-medium transition-colors ${
-                !isLive ? 'bg-white text-accent shadow-xs' : 'text-slate-600 hover:text-ink'
-              }`}
+              className="warehouse-toggle-option"
+              data-tone="accent"
             >
-              Simulated
+              Demo
             </button>
           </div>
-          <div className="text-[10px] font-mono text-slate-600 flex items-center justify-between">
-            <span>View Role:</span>
+          <div className="text-caption text-slate-600 flex items-center justify-between">
+            <span>Role</span>
             <span className="font-semibold text-ink">{effectiveRole}</span>
           </div>
         </div>
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 lg:pl-60 min-w-0 flex flex-col relative z-20">
+      <div inert={mobileMenuOpen} className="flex-1 lg:pl-60 min-w-0 flex flex-col relative z-20">
         {/* Top Workspace Header */}
-        <header className="sticky top-0 z-30 bg-canvas/95 backdrop-blur-xs border-b border-slate-200/80 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <header className="relative sm:sticky top-0 z-30 bg-canvas/95 backdrop-blur-xs border-b border-slate-200/80 px-4 sm:px-6 xl:px-8 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
+              ref={navigationTriggerRef}
               type="button"
               aria-label="Open navigation"
               aria-expanded={mobileMenuOpen}
               aria-controls="warehouse-navigation"
               onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden p-1.5 rounded-lg border border-slate-300 bg-white text-slate-700"
+              className="lg:hidden grid size-10 shrink-0 place-items-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-inset"
             >
               <Menu className="w-4 h-4" />
             </button>
             <div className="min-w-0">
-              <h1 className="text-2xl font-bold tracking-tight text-ink leading-tight sm:text-[28px]">{header.title}</h1>
-              <p className="text-xs text-slate-600">{header.subtitle}</p>
+              <h1 ref={pageTitleRef} tabIndex={-1} className="warehouse-page-title">{header.title}</h1>
+              <p className="mt-1 text-xs text-slate-600 sm:text-sm">{header.subtitle}</p>
             </div>
           </div>
 
@@ -712,24 +599,18 @@ function AppShell() {
               type="button"
               disabled={switchingMode}
               onClick={() => void handleSwitchMode(isLive ? 'SIMULATION' : 'LIVE_HARDWARE')}
-              className={`inline-flex items-center gap-1.5 min-h-9 px-3 rounded-full border text-xs font-semibold whitespace-nowrap ${statusInfo.pillCls}`}
+              className={`inline-flex items-center gap-1.5 min-h-9 px-3 rounded-full border text-xs font-semibold whitespace-nowrap transition-colors motion-reduce:transition-none ${statusInfo.pillCls}`}
               title={statusInfo.title}
             >
               <span className={`w-2 h-2 rounded-full ${statusInfo.dotCls}`} />
               <span>{statusInfo.label}</span>
             </button>
 
-            {/* Warehouse Selector */}
-            <select
-              aria-label="Select Warehouse"
-              value={warehouseName}
-              onChange={(e) => setWarehouseName(e.target.value)}
-              className="min-h-10 max-w-full rounded-xl border border-control bg-white px-2.5 text-xs font-medium text-ink"
-            >
-              <option value="Warehouse A">Warehouse A</option>
-              <option value="Warehouse B">Warehouse B</option>
-              <option value="Dock Portal 01">Dock Portal 01</option>
-            </select>
+            {warehouseName && (
+              <span className="inline-flex min-h-10 max-w-full items-center rounded-xl border border-outline bg-white px-3 text-xs font-medium text-ink">
+                {warehouseName}
+              </span>
+            )}
 
             {!session.authenticated && (
               <button
@@ -756,7 +637,7 @@ function AppShell() {
               >
                 <Bell className="w-4 h-4" />
                 {totalNotifs > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-red-600 text-white text-[10px] font-mono font-semibold flex items-center justify-center">
+                  <span className="absolute -top-1 -right-1 min-w-5 min-h-5 px-1 rounded-full bg-red-600 text-white text-caption font-semibold tabular-nums flex items-center justify-center">
                     {totalNotifs > 9 ? '9+' : totalNotifs}
                   </span>
                 )}
@@ -782,13 +663,13 @@ function AppShell() {
                       <div key={n.id} className="p-3 space-y-1 bg-amber-50/40">
                         <div className="flex items-center justify-between font-semibold text-amber-900">
                           <span>{n.title}</span>
-                          <span className="font-mono text-[10px]">{n.severity}</span>
+                          <span className="text-caption">{n.severity}</span>
                         </div>
                         <p className="text-slate-700">{n.message}</p>
                         <button
                           type="button"
                           onClick={() => void handleAckNotification(n.id)}
-                          className="text-[11px] font-medium text-accent hover:underline"
+                          className="text-caption font-medium text-accent hover:underline"
                         >
                           Acknowledge Rule Alert
                         </button>
@@ -806,7 +687,7 @@ function AppShell() {
                         <button
                           type="button"
                           onClick={() => void handleAckAnomaly(a.id)}
-                          className="text-[11px] font-medium text-accent hover:underline"
+                          className="text-caption font-medium text-accent hover:underline"
                         >
                           Acknowledge
                         </button>
@@ -850,7 +731,7 @@ function AppShell() {
                 className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 hover:text-slate-900"
               >
                 <User className="w-4 h-4" />
-                <span className="hidden sm:inline text-[11px] font-mono font-semibold text-slate-700">
+                <span className="hidden sm:inline text-caption font-semibold text-slate-700">
                   {effectiveRole}
                 </span>
               </button>
@@ -859,12 +740,12 @@ function AppShell() {
                 <div className="absolute right-0 mt-1.5 w-[min(18rem,calc(100vw-2rem))] warehouse-panel shadow-lg z-40 p-3.5 text-xs space-y-3">
                   <div>
                     <div className="font-semibold text-slate-900">
-                      {session.operatorName || firebaseUser?.displayName || 'Unauthenticated Viewer'}
+                      {session.operatorName || 'Unauthenticated Viewer'}
                     </div>
                     <div className="text-slate-600 truncate">
-                      {session.email || firebaseUser?.email || warehouseName}
+                      {session.email || warehouseName}
                     </div>
-                    <div className="mt-1 flex items-center gap-2 font-mono text-[11px]">
+                    <div className="mt-1 flex items-center gap-2 text-caption">
                       <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-800">
                         Role: {session.role}
                       </span>
@@ -878,18 +759,15 @@ function AppShell() {
 
                   {session.authenticated && session.role === 'ADMIN' && (
                     <div className="border-t border-slate-100 pt-2 space-y-1.5">
-                      <div className="text-[11px] font-semibold text-slate-700">Admin View-As Preview</div>
-                      <div className="grid grid-cols-3 gap-1">
+                      <div className="text-caption font-semibold text-slate-700">Admin View-As Preview</div>
+                      <div role="group" aria-label="Preview role" className="warehouse-toggle-group grid grid-cols-3">
                         {(['ADMIN', 'MANAGER', 'OPERATOR'] as const).map((r) => (
                           <button
                             key={r}
                             type="button"
                             onClick={() => setPreviewRole(r === 'ADMIN' ? null : r)}
-                            className={`py-1 rounded font-mono text-[10px] font-semibold border ${
-                              effectiveRole === r
-                                ? 'bg-ink text-white border-ink'
-                                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                            }`}
+                            aria-pressed={effectiveRole === r}
+                            className="warehouse-toggle-option px-1.5 text-caption"
                           >
                             {r}
                           </button>
@@ -898,28 +776,13 @@ function AppShell() {
                     </div>
                   )}
 
-                  <div className="border-t border-slate-100 pt-2 space-y-1 font-mono text-[11px] text-slate-600">
+                  <div className="border-t border-slate-100 pt-2 space-y-1 text-caption text-slate-600">
                     <div>Status: {snapshot.systemStatus}</div>
-                    <div>Stream: {wsConnected ? 'Live WS' : 'Reconnecting'}</div>
-                    <div>
-                      Cloud DB:{' '}
-                      {firebaseUser
-                        ? `Firestore (${cloudCounts ? cloudCounts.totes : 0} totes, ${cloudCounts ? cloudCounts.bleReadings : 0} BLE)`
-                        : 'Local SQLite Only'}
-                    </div>
+                    <div>Updates: {wsConnected ? 'Connected' : 'Reconnecting'}</div>
+                    <div>Storage: On this computer</div>
                   </div>
 
                   <div className="border-t border-slate-100 pt-2 flex flex-col gap-1.5">
-                    {firebaseUser && (
-                      <button
-                        type="button"
-                        disabled={cloudSyncing}
-                        onClick={() => void handleSyncCloudNow()}
-                        className="w-full py-1.5 px-2.5 rounded-md border border-slate-300 text-slate-700 font-medium hover:bg-slate-50 disabled:opacity-50"
-                      >
-                        {cloudSyncing ? 'Syncing Cloud DB...' : 'Sync to Cloud DB'}
-                      </button>
-                    )}
                     {session.authenticated ? (
                       <>
                         <button
@@ -949,7 +812,7 @@ function AppShell() {
                         }}
                         className="w-full py-1.5 px-2.5 rounded-md bg-action text-white font-medium hover:bg-action-hover"
                       >
-                        Sign In (Google / Operator)
+                        Sign In
                       </button>
                     )}
                   </div>
@@ -960,10 +823,10 @@ function AppShell() {
         </header>
 
         {/* Main Viewport */}
-        <main className="flex-1 p-4 sm:p-6 min-w-0 max-w-[1440px] w-full mx-auto space-y-5">
+        <main id="workspace-content" tabIndex={-1} className="warehouse-content warehouse-stack flex-1 min-w-0 max-w-[1440px] w-full mx-auto sm:scroll-mt-32">
           {errorBanner && (
             <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-800 flex items-center justify-between">
-              <span role="status" className="min-w-0 [overflow-wrap:anywhere]">{errorBanner.trimStart().startsWith("{") ? "Telemetry sync failed. Check your access and try again." : errorBanner}</span>
+              <span role="status" className="min-w-0 [overflow-wrap:anywhere]">{errorBanner.trimStart().startsWith("{") ? "Could not update readings. Please try again." : errorBanner}</span>
               <button type="button" onClick={() => setErrorBanner(null)} className="font-medium underline">
                 Dismiss
               </button>
@@ -974,11 +837,8 @@ function AppShell() {
           {!isLive && (
             <div className="rounded-xl border border-accent/25 bg-accent-tint/90 px-4 py-2.5 text-xs text-slate-900 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded bg-action text-white font-mono text-[10px] font-semibold">
-                  SIMULATED DATA
-                </span>
-                <span>
-                  Telemetry and events shown are generated by the D5 simulator and strictly excluded from real ML training datasets.
+                <span className="px-2 py-0.5 rounded bg-accent text-white text-caption font-semibold">
+                  DEMO DATA
                 </span>
               </div>
               {effectiveRole !== 'OPERATOR' && (
@@ -988,7 +848,7 @@ function AppShell() {
                   onClick={() => void handleSwitchMode('LIVE_HARDWARE')}
                   className="text-accent font-semibold hover:underline"
                 >
-                  Switch to Live Hardware →
+                  Switch to live →
                 </button>
               )}
             </div>
@@ -998,13 +858,13 @@ function AppShell() {
             <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-0.5">
                 <div className="font-semibold text-amber-900">
-                  Live telemetry is currently unavailable. The gateway API is not responding or has no available sensor data.
+                  Live readings are unavailable.
                 </div>
-                <div className="text-[11px] text-amber-800 font-mono">
+                <div className="text-caption text-amber-800">
                   UHF RFID: {snapshot.liveGateway.rfidServiceStatus} · BLE: {snapshot.liveGateway.bleServiceStatus}
                   {snapshot.liveGateway.lastSuccessAt
-                    ? ` · Last successful sync: ${new Date(snapshot.liveGateway.lastSuccessAt).toLocaleTimeString('en-US', { hour12: false })}`
-                    : ' · No successful sync yet'}
+                    ? ` · Last update: ${new Date(snapshot.liveGateway.lastSuccessAt).toLocaleTimeString('en-US', { hour12: false })}`
+                    : ' · Waiting for readings'}
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -1013,7 +873,7 @@ function AppShell() {
                   onClick={() => setSection('devices')}
                   className="px-3 py-1.5 rounded-lg border border-amber-400 bg-white text-amber-900 font-medium hover:bg-amber-100/60"
                 >
-                  API Diagnostics
+                  Check devices
                 </button>
                 <button
                   type="button"
@@ -1021,7 +881,7 @@ function AppShell() {
                   onClick={() => void handleRefreshLive()}
                   className="px-3 py-1.5 rounded-lg bg-action text-white font-medium hover:bg-action-hover disabled:opacity-50"
                 >
-                  {refreshingLive ? 'Checking...' : 'Retry Sync'}
+                  {refreshingLive ? 'Checking...' : 'Try again'}
                 </button>
               </div>
             </div>
@@ -1033,8 +893,8 @@ function AppShell() {
               snapshot.liveGateway.bleServiceStatus !== 'CONNECTED') && (
               <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-4 py-2 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
                 <span>
-                  Partial gateway connectivity — UHF RFID: <strong>{snapshot.liveGateway.rfidServiceStatus}</strong> · BLE:{' '}
-                  <strong>{snapshot.liveGateway.bleServiceStatus}</strong>. Missing sensor evidence is treated as unavailable.
+                  Some devices are unavailable. RFID: <strong>{snapshot.liveGateway.rfidServiceStatus}</strong> · BLE:{' '}
+                  <strong>{snapshot.liveGateway.bleServiceStatus}</strong>.
                 </span>
                 <button
                   type="button"
@@ -1066,7 +926,30 @@ function AppShell() {
             />
           )}
 
-          {section === 'analytics' && <AnalyticsPage snapshot={snapshot} onNavigate={setSection} />}
+          {!canViewSection && (
+            <section className="warehouse-panel max-w-xl space-y-3 p-5 sm:p-6" aria-labelledby="page-access-title">
+              <h2 id="page-access-title" className="warehouse-section-title flex items-center gap-2">
+                <Lock aria-hidden="true" className="h-4 w-4 text-accent" />
+                {header.title} access
+              </h2>
+              <p className="text-sm text-slate-600">
+                {section === 'settings'
+                  ? 'Settings is available to administrators.'
+                  : 'Analytics is available to managers and administrators.'}
+              </p>
+              {session.authenticated && session.role === 'ADMIN' && previewRole ? (
+                <button type="button" className="warehouse-primary px-4 py-2 text-sm" onClick={() => setPreviewRole(null)}>
+                  Exit role preview
+                </button>
+              ) : !session.authenticated ? (
+                <button type="button" className="warehouse-primary px-4 py-2 text-sm" onClick={openAuthModal}>
+                  Sign In
+                </button>
+              ) : null}
+            </section>
+          )}
+
+          {canViewSection && section === 'analytics' && <AnalyticsPage snapshot={snapshot} onNavigate={setSection} />}
 
           {section === 'devices' && (
             <DevicesPage
@@ -1080,11 +963,10 @@ function AppShell() {
             />
           )}
 
-          {section === 'settings' && (
+          {canViewSection && section === 'settings' && (
             <SettingsPage
               snapshot={snapshot}
               warehouseName={warehouseName}
-              onChangeWarehouseName={setWarehouseName}
               switchingMode={switchingMode}
               refreshingLive={refreshingLive}
               onSwitchMode={handleSwitchMode}
@@ -1098,13 +980,6 @@ function AppShell() {
               onInspectApi={handleInspectApi}
               onNavigate={setSection}
               onRefreshSnapshot={fetchSnapshot}
-              cloudUserEmail={firebaseUser?.email ?? null}
-              cloudUserName={firebaseUser?.displayName ?? null}
-              cloudCounts={cloudCounts}
-              cloudSyncing={cloudSyncing}
-              onSignInCloud={handleSignInGoogleClick}
-              onSignOutCloud={signOutAll}
-              onSyncCloudNow={handleSyncCloudNow}
             />
           )}
         </main>
@@ -1128,10 +1003,10 @@ function AppShell() {
                   <ShieldCheck className="w-4 h-4" />
                 </div>
                 <div>
-                  <h2 id="unified-auth-title" className="text-sm font-bold text-slate-900">
+                  <h2 id="unified-auth-title" className="warehouse-section-title">
                     GAO RFID · D5 Fusion Sign In
                   </h2>
-                  <p className="text-slate-600">One unified session for warehouse ops, ML training &amp; exports</p>
+                  <p className="text-slate-600">Use your local account</p>
                 </div>
               </div>
               <button
@@ -1144,95 +1019,58 @@ function AppShell() {
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-lg font-medium">
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthTab('google');
-                  setAuthError(null);
-                }}
-                className={`py-1.5 rounded-md ${authTab === 'google' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}
-              >
-                Google (Cloud &amp; Admin)
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAuthTab('local');
-                  setAuthError(null);
-                }}
-                className={`py-1.5 rounded-md ${authTab === 'local' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'}`}
-              >
-                Operator Email
-              </button>
-            </div>
-
             {authError && (
               <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-800">{authError}</div>
             )}
 
-            {authTab === 'google' ? (
-              <div className="space-y-3">
-                <p className="text-slate-600">
-                  Sign in with Firebase Google Authentication to unlock Firestore telemetry persistence, role-based views, and secure API exports.
-                </p>
-                <button
-                  type="button"
-                  disabled={authBusy}
-                  onClick={() => void handleSignInGoogleClick()}
-                  className="w-full py-2.5 px-4 rounded-lg bg-action text-white font-semibold hover:bg-action-hover disabled:opacity-50"
-                >
-                  {authBusy ? 'Signing in...' : 'Continue with Google'}
-                </button>
-              </div>
-            ) : (
-              <form onSubmit={handleLocalLoginSubmit} className="space-y-2.5">
-                {!hasLocalOperators && (
-                  <div className="rounded-lg border border-accent/25 bg-accent-tint px-3 py-2 text-blue-900">
-                    First local operator account created automatically receives <strong>ADMIN</strong> privileges.
-                  </div>
-                )}
-                <label className="block space-y-1">
-                  <span className="font-medium text-slate-700">Email *</span>
-                  <input
-                    type="email"
-                    required
-                    value={authEmail}
-                    onChange={(e) => setAuthEmail(e.target.value)}
-                    placeholder="operator@warehouse.local"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="font-medium text-slate-700">Password * (min 6 chars)</span>
-                  <input
-                    type="password"
-                    required
-                    minLength={6}
-                    value={authPassword}
-                    onChange={(e) => setAuthPassword(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300"
-                  />
-                </label>
-                <label className="block space-y-1">
-                  <span className="font-medium text-slate-700">Operator Name (optional if existing)</span>
-                  <input
-                    type="text"
-                    value={authName}
-                    onChange={(e) => setAuthName(e.target.value)}
-                    placeholder="e.g. Shift Lead"
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300"
-                  />
-                </label>
-                <button
-                  type="submit"
-                  disabled={authBusy}
-                  className="w-full py-2.5 px-4 rounded-lg bg-ink text-white font-semibold hover:bg-slate-800 disabled:opacity-50"
-                >
-                  {authBusy ? 'Authenticating...' : hasLocalOperators ? 'Sign In' : 'Create Admin Account'}
-                </button>
-              </form>
-            )}
+            <form onSubmit={handleLocalLoginSubmit} className="space-y-2.5">
+              {!hasLocalOperators && (
+                <div className="rounded-lg border border-accent/25 bg-accent-tint px-3 py-2 text-accent">
+                  The first account can manage settings and users.
+                </div>
+              )}
+              <label className="block space-y-1">
+                <span className="font-medium text-slate-700">Email *</span>
+                <input
+                  type="email"
+                  autoComplete="username"
+                  required
+                  value={authEmail}
+                  onChange={(e) => setAuthEmail(e.target.value)}
+                  placeholder="operator@warehouse.local"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-medium text-slate-700">Password * (min 6 chars)</span>
+                <input
+                  type="password"
+                  autoComplete={hasLocalOperators ? 'current-password' : 'new-password'}
+                  required
+                  minLength={6}
+                  value={authPassword}
+                  onChange={(e) => setAuthPassword(e.target.value)}
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="font-medium text-slate-700">Operator Name (optional if existing)</span>
+                <input
+                  type="text"
+                  value={authName}
+                  onChange={(e) => setAuthName(e.target.value)}
+                  placeholder="e.g. Shift Lead"
+                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
+                />
+              </label>
+              <button
+                type="submit"
+                disabled={authBusy}
+                className="w-full py-2.5 px-4 rounded-lg bg-ink text-white font-semibold hover:bg-slate-800 disabled:opacity-50"
+              >
+                {authBusy ? 'Authenticating...' : hasLocalOperators ? 'Sign In' : 'Create Admin Account'}
+              </button>
+            </form>
           </div>
         </div>
       )}

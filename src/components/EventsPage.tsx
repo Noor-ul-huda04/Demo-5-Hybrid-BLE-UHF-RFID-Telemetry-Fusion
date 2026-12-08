@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bluetooth,
   Calendar,
@@ -8,23 +8,17 @@ import {
   Download,
   Eye,
   Radio,
-  Search,
   XCircle,
 } from 'lucide-react';
 import type { ConfidenceBand, DashboardSnapshot, FusionPrediction } from '../types/telemetry.ts';
 import { useAuth } from '../lib/authContext.tsx';
+import { decisionLabel } from '../lib/fusionMetrics.ts';
+import { SearchField } from './SearchField.tsx';
 
 function formatConfidenceBand(band?: ConfidenceBand): { label: string; cls: string } {
   if (band === 'HIGH') return { label: 'High', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
   if (band === 'MEDIUM') return { label: 'Medium', cls: 'bg-accent-tint text-accent border-accent/25' };
   return { label: 'Needs Check', cls: 'bg-amber-50 text-amber-900 border-amber-200' };
-}
-
-function getFallbackBand(p: FusionPrediction): ConfidenceBand {
-  if (p.confidenceBand) return p.confidenceBand;
-  if (p.predictedClass === 'UNCERTAIN' || p.calibratedConfidence < 0.72) return 'NEEDS_CHECK';
-  if (p.calibratedConfidence >= 0.88) return 'HIGH';
-  return 'MEDIUM';
 }
 
 function fmtTime(iso: string): string {
@@ -71,10 +65,16 @@ export const EventsPage: React.FC<{
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [resolving, setResolving] = useState(false);
   const [exportErr, setExportErr] = useState<string | null>(null);
+  const allEventsRef = useRef<HTMLButtonElement>(null);
+  const isLive = snapshot.operatingMode === 'LIVE_HARDWARE';
 
   useEffect(() => {
     if (initialSearch) setSearch(initialSearch);
   }, [initialSearch]);
+
+  useEffect(() => {
+    if (!isLive && tab === 'HISTORY_RFID') setTab('ALL');
+  }, [isLive, tab]);
 
   const matchesTimeScope = (tsIso: string) => {
     const ms = Date.parse(tsIso);
@@ -100,9 +100,9 @@ export const EventsPage: React.FC<{
     const q = search.trim().toLowerCase();
 
     return snapshot.predictions.filter((p) => {
-      if (tab === 'VERIFIED' && p.predictedClass !== 'GENUINE_CROSSING') return false;
-      if (tab === 'REJECTED' && p.predictedClass !== 'STATIONARY_STRAY') return false;
-      if (tab === 'UNCERTAIN' && p.predictedClass !== 'UNCERTAIN') return false;
+      if (tab === 'VERIFIED' && p.disposition !== 'ACCEPTED') return false;
+      if (tab === 'REJECTED' && p.disposition !== 'REJECTED') return false;
+      if (tab === 'UNCERTAIN' && p.disposition !== 'REVIEW_REQUIRED') return false;
 
       if (!matchesTimeScope(p.timestamp)) return false;
 
@@ -182,58 +182,61 @@ export const EventsPage: React.FC<{
     }
   };
 
+  const isHistory = tab === 'HISTORY_RFID';
+  const resultCount = isHistory ? historicalRfidRows.length : filtered.length;
+  const filtersChanged = tab !== 'ALL' || timeScope !== 'TODAY' || directionFilter !== 'ALL' || locationFilter !== 'ALL' || search !== '';
+
   return (
-    <div className="space-y-4">
+    <div className="warehouse-stack">
       {/* Main Card */}
-      <div className="warehouse-panel p-5 space-y-4">
+      <div className="warehouse-panel warehouse-card space-y-5">
         {/* Tabs Strip */}
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 text-xs font-medium">
-          <div className="flex flex-wrap items-center gap-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline pb-4 text-xs">
+          <div role="group" aria-label="Filter events" className="warehouse-toggle-group flex flex-wrap items-center">
             {(
               [
-                { id: 'ALL', label: 'All Events' },
-                { id: 'VERIFIED', label: 'Verified' },
-                { id: 'REJECTED', label: 'Rejected' },
-                { id: 'UNCERTAIN', label: 'Uncertain' },
-                ...(snapshot.operatingMode === 'LIVE_HARDWARE'
-                  ? [{ id: 'HISTORY_RFID', label: 'Historical UHF Reads' } as const]
+                { id: 'ALL', label: 'All Events', tone: 'accent' },
+                { id: 'VERIFIED', label: 'Accepted', tone: 'green' },
+                { id: 'REJECTED', label: 'Rejected', tone: 'rejected' },
+                { id: 'UNCERTAIN', label: 'Needs review', tone: 'warm' },
+                ...(isLive
+                  ? [{ id: 'HISTORY_RFID', label: 'RFID history', tone: 'accent' } as const]
                   : []),
               ] as const
             ).map((item) => (
               <button
                 key={item.id}
+                ref={item.id === 'ALL' ? allEventsRef : undefined}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`pb-2.5 border-b-2 transition-colors whitespace-nowrap ${
-                  tab === item.id
-                    ? 'border-accent text-accent font-semibold'
-                    : 'border-transparent text-slate-600 hover:text-slate-900'
-                }`}
+                aria-pressed={tab === item.id}
+                className="warehouse-toggle-option"
+                data-tone={item.tone}
               >
                 {item.label}
               </button>
             ))}
           </div>
           {tab === 'HISTORY_RFID' && snapshot.liveGateway.rfidHistory.staleFromCache && (
-            <span className="mb-1.5 px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-mono text-[10px] font-semibold">
+            <span className="mb-1.5 px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-caption font-semibold">
               Cached Historical Records
             </span>
           )}
         </div>
 
         {/* Filters Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5">
-          <div className="flex flex-wrap items-center gap-2.5 flex-1">
-            <div className="inline-flex items-center gap-1.5 border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white">
-              <Calendar className="w-3.5 h-3.5 text-slate-500" />
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 flex-wrap items-center gap-3 flex-1">
+            <div className="relative">
+              <Calendar aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-500" />
               <select
                 aria-label="Timeframe"
                 value={timeScope}
                 onChange={(e) => setTimeScope(e.target.value as 'LAST_15M' | 'LAST_1H' | 'TODAY' | 'ALL' | 'CUSTOM')}
-                className="bg-transparent text-slate-800 focus:outline-none"
+                className="warehouse-field pl-9"
               >
-                <option value="LAST_15M">Last 15 Mins</option>
-                <option value="LAST_1H">Last 1 Hour</option>
+                <option value="LAST_15M">Last 15 minutes</option>
+                <option value="LAST_1H">Last hour</option>
                 <option value="TODAY">Today</option>
                 <option value="ALL">All Recorded</option>
                 <option value="CUSTOM">Custom Range</option>
@@ -247,15 +250,15 @@ export const EventsPage: React.FC<{
                   aria-label="Start date and time"
                   value={customFrom}
                   onChange={(e) => setCustomFrom(e.target.value)}
-                  className="border border-slate-300 rounded-lg px-2 py-1 text-xs font-mono bg-white"
+                  className="warehouse-field"
                 />
-                <span className="text-slate-400">to</span>
+                <span className="text-slate-600">to</span>
                 <input
                   type="datetime-local"
                   aria-label="End date and time"
                   value={customTo}
                   onChange={(e) => setCustomTo(e.target.value)}
-                  className="border border-slate-300 rounded-lg px-2 py-1 text-xs font-mono bg-white"
+                  className="warehouse-field"
                 />
               </div>
             )}
@@ -263,10 +266,10 @@ export const EventsPage: React.FC<{
             {tab !== 'HISTORY_RFID' && (
               <>
                 <select
-                  aria-label="All Directions"
+                  aria-label="Direction"
                   value={directionFilter}
                   onChange={(e) => setDirectionFilter(e.target.value as 'ALL' | 'INBOUND' | 'OUTBOUND' | 'NONE')}
-                  className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white text-slate-800"
+                  className="warehouse-field"
                 >
                   <option value="ALL">All Directions</option>
                   <option value="INBOUND">IN (Inbound)</option>
@@ -275,10 +278,10 @@ export const EventsPage: React.FC<{
                 </select>
 
                 <select
-                  aria-label="All Locations"
+                  aria-label="Location"
                   value={locationFilter}
                   onChange={(e) => setLocationFilter(e.target.value)}
-                  className="border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs bg-white text-slate-800"
+                  className="warehouse-field"
                 >
                   <option value="ALL">All Locations</option>
                   <option value="PORTAL_TRANSIT">Portal Transit</option>
@@ -289,14 +292,12 @@ export const EventsPage: React.FC<{
               </>
             )}
 
-            <div className="relative flex-1 min-w-[200px] max-w-xs">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-              <input
-                type="text"
+            <div className="min-w-[min(100%,12rem)] flex-1 sm:max-w-xs">
+              <SearchField
+                label={isHistory ? 'Search RFID history' : 'Search events'}
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search Tote / EPC ..."
-                className="w-full pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                onChange={setSearch}
+                placeholder={isHistory ? 'Search by tag or reader' : 'Search by tote or tag'}
               />
             </div>
           </div>
@@ -314,24 +315,43 @@ export const EventsPage: React.FC<{
                 setExportErr(err instanceof Error ? err.message : 'Export failed');
               }
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium rounded-lg bg-action text-white hover:bg-action-hover whitespace-nowrap"
+            className="warehouse-primary inline-flex min-h-10 items-center gap-1.5 px-4 text-xs whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
             Export
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-500">
-          <span>
-            Showing n = {tab === 'HISTORY_RFID' ? historicalRfidRows.length : filtered.length} · Source:{' '}
-            {snapshot.operatingMode} · Updated {fmtTime(snapshot.generatedAt)}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-caption text-slate-600">
+          <span className="font-semibold text-ink tabular-nums">
+            {resultCount.toLocaleString()} {isHistory ? (resultCount === 1 ? 'reading' : 'readings') : (resultCount === 1 ? 'event' : 'events')}
           </span>
-          {exportErr && <span className="text-red-700 font-sans font-medium">{exportErr}</span>}
+          <span>{isLive ? 'Live readings' : 'Demo readings'} · Updated {fmtTime(snapshot.generatedAt)}</span>
+          {filtersChanged && (
+            <button
+              type="button"
+              className="ml-auto font-semibold text-accent hover:underline"
+              onClick={() => {
+                setTab('ALL');
+                setTimeScope('TODAY');
+                setCustomFrom('');
+                setCustomTo('');
+                setDirectionFilter('ALL');
+                setLocationFilter('ALL');
+                setSearch('');
+                setSelectedEventId(null);
+                allEventsRef.current?.focus();
+              }}
+            >
+              Reset filters
+            </button>
+          )}
+          {exportErr && <span role="alert" className="basis-full font-medium text-red-700">{exportErr}</span>}
         </div>
 
         {/* Table Content */}
         {tab === 'HISTORY_RFID' ? (
-          <div className="overflow-x-auto max-h-[420px] overflow-y-auto border border-slate-200 rounded-lg">
+          <div tabIndex={0} role="region" aria-label="RFID history results" className="max-h-[420px] overflow-auto rounded-lg border border-slate-200">
             <table className="w-full text-xs text-left border-collapse">
               <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
                 <tr>
@@ -346,20 +366,20 @@ export const EventsPage: React.FC<{
               <tbody className="divide-y divide-slate-100">
                 {historicalRfidRows.map((r, i) => (
                   <tr key={`${r.epc}-${r.ant}-${r.timestamp}-${i}`} className="hover:bg-slate-50">
-                    <td className="py-2.5 px-4 font-mono text-slate-700 whitespace-nowrap">{fmtTime(r.timestamp)}</td>
+                    <td className="py-2.5 px-4 text-slate-700 whitespace-nowrap">{fmtTime(r.timestamp)}</td>
                     <td className="py-2.5 px-3 font-mono font-medium text-slate-900 whitespace-nowrap">{r.epc}</td>
-                    <td className="py-2.5 px-3 font-mono text-accent whitespace-nowrap">{r.antennaId}</td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-accent whitespace-nowrap">{r.antennaId}</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">
                       {r.rssiDbm !== null ? `${r.rssiDbm} dBm` : '—'}
                     </td>
-                    <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">{r.count ?? '—'}</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{r.count ?? '—'}</td>
                     <td className="py-2.5 px-4 font-mono text-slate-600 whitespace-nowrap">{r.serialno}</td>
                   </tr>
                 ))}
                 {historicalRfidRows.length === 0 && (
                   <tr>
                     <td colSpan={6} className="py-10 text-center text-slate-500">
-                      No historical UHF RFID telemetry matches the selected date/time filter.
+                      No RFID readings match these filters.
                     </td>
                   </tr>
                 )}
@@ -367,7 +387,7 @@ export const EventsPage: React.FC<{
             </table>
           </div>
         ) : (
-          <div className="overflow-x-auto max-h-[380px] overflow-y-auto border border-slate-200 rounded-lg">
+          <div tabIndex={0} role="region" aria-label="Event results" className="max-h-[380px] overflow-auto rounded-lg border border-slate-200">
             <table className="w-full text-xs text-left border-collapse">
               <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
                 <tr>
@@ -375,7 +395,7 @@ export const EventsPage: React.FC<{
                   <th className="py-2.5 px-3">Tote ID</th>
                   <th className="py-2.5 px-3">EPC (UHF)</th>
                   <th className="py-2.5 px-3">Direction</th>
-                  <th className="py-2.5 px-3">AI Result</th>
+                  <th className="py-2.5 px-3">Decision</th>
                   <th className="py-2.5 px-3 text-right">Confidence</th>
                   <th className="py-2.5 px-3">Evidence</th>
                   <th className="py-2.5 px-4 text-right">Inspect</th>
@@ -384,8 +404,8 @@ export const EventsPage: React.FC<{
               <tbody className="divide-y divide-slate-100">
                 {filtered.map((ev) => {
                   const isSelected = selectedEvent?.id === ev.id;
-                  const isVerified = ev.predictedClass === 'GENUINE_CROSSING';
-                  const isRejected = ev.predictedClass === 'STATIONARY_STRAY';
+                  const isVerified = ev.disposition === 'ACCEPTED';
+                  const isRejected = ev.disposition === 'REJECTED';
                   return (
                     <tr
                       key={ev.id}
@@ -394,7 +414,7 @@ export const EventsPage: React.FC<{
                         isSelected ? 'bg-accent-tint/70' : 'hover:bg-slate-50'
                       }`}
                     >
-                      <td className="py-2.5 px-4 font-mono text-slate-700 tabular-nums whitespace-nowrap">
+                      <td className="py-2.5 px-4 text-slate-700 tabular-nums whitespace-nowrap">
                         {fmtTime(ev.timestamp)}
                       </td>
                       <td className="py-2.5 px-3 font-medium text-slate-900 whitespace-nowrap">
@@ -403,7 +423,7 @@ export const EventsPage: React.FC<{
                       <td className="py-2.5 px-3 font-mono text-slate-600 whitespace-nowrap" title={ev.epc}>
                         {fmtShortEpc(ev.epc)}
                       </td>
-                      <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">
+                      <td className="py-2.5 px-3 text-slate-700 whitespace-nowrap">
                         {fmtDir(ev.direction)}
                       </td>
                       <td className="py-2.5 px-3 whitespace-nowrap">
@@ -418,20 +438,22 @@ export const EventsPage: React.FC<{
                         >
                           {isVerified ? (
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                          ) : (
+                          ) : isRejected ? (
                             <XCircle className="w-3.5 h-3.5 text-red-600" />
-                          )}
-                          {isVerified ? 'Verified' : isRejected ? 'Rejected' : 'Uncertain'}
+                          ) : null}
+                          {decisionLabel(ev.disposition)}
                         </span>
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-900 whitespace-nowrap">
-                        {(() => {
-                          const bandMeta = formatConfidenceBand(getFallbackBand(ev));
+                      <td className="py-2.5 px-3 text-right tabular-nums text-slate-900 whitespace-nowrap">
+                        {ev.predictionBasis !== 'TRAINED_GBDT' ? '—' : (() => {
+                          const bandMeta = ev.confidenceBand ? formatConfidenceBand(ev.confidenceBand) : null;
                           return (
                             <div className="inline-flex items-center gap-2 justify-end">
-                              <span className={`px-1.5 py-0.5 rounded border text-[10px] font-sans font-semibold ${bandMeta.cls}`}>
-                                {bandMeta.label}
-                              </span>
+                              {bandMeta && (
+                                <span className={`px-1.5 py-0.5 rounded border text-caption font-sans font-semibold ${bandMeta.cls}`}>
+                                  {bandMeta.label}
+                                </span>
+                              )}
                               <span>{(ev.calibratedConfidence * 100).toFixed(1)}%</span>
                             </div>
                           );
@@ -461,8 +483,8 @@ export const EventsPage: React.FC<{
                   <tr>
                     <td colSpan={8} className="py-10 text-center text-slate-500">
                       {snapshot.operatingMode === 'LIVE_HARDWARE'
-                        ? 'No live telemetry events match the active filter. Check live gateway connectivity in Devices.'
-                        : 'No events match the active filter criteria.'}
+                        ? 'No live events to display. Check device connections.'
+                        : 'No events match these filters.'}
                     </td>
                   </tr>
                 )}
@@ -476,15 +498,11 @@ export const EventsPage: React.FC<{
           <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs font-semibold text-slate-900">
-                Event Evidence – <span className="font-mono">{selectedEvent.toteId}</span>
-                <span className="font-normal text-slate-500 ml-2">({selectedEvent.explanation})</span>
+                Decision details · <span className="tabular-nums">{selectedEvent.toteId}</span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <span className="px-2 py-0.5 rounded border border-slate-200 bg-white font-mono text-[10px] text-slate-700">
-                  {selectedEvent.predictionBasis === 'TRAINED_GBDT' ? 'Automated Fusion' : 'Needs Review'}
-                </span>
-                <span className="text-[11px] font-mono tabular-nums text-slate-500">
-                  Processing {selectedEvent.inferenceLatencyMs.toFixed(2)} ms · E2E{' '}
+                <span className="text-caption tabular-nums text-slate-500">
+                  Decision {selectedEvent.inferenceLatencyMs.toFixed(2)} ms · Total{' '}
                   {selectedEvent.endToEndLatencyMs.toFixed(1)} ms
                 </span>
                 {matchingException && (
@@ -493,7 +511,7 @@ export const EventsPage: React.FC<{
                       type="button"
                       disabled={resolving}
                       onClick={() => handleResolve('VERIFIED_CROSSING')}
-                      className="px-2.5 py-1 text-[11px] font-medium rounded bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
+                      className="px-2.5 py-1 text-caption font-medium rounded bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
                     >
                       Verify Crossing
                     </button>
@@ -501,7 +519,7 @@ export const EventsPage: React.FC<{
                       type="button"
                       disabled={resolving}
                       onClick={() => handleResolve('CONFIRMED_STRAY')}
-                      className="px-2.5 py-1 text-[11px] font-medium rounded border border-red-300 text-red-700 bg-white hover:bg-red-50 disabled:opacity-50"
+                      className="px-2.5 py-1 text-caption font-medium rounded border border-red-300 text-red-700 bg-white hover:bg-red-50 disabled:opacity-50"
                     >
                       Confirm Stray
                     </button>
@@ -510,57 +528,15 @@ export const EventsPage: React.FC<{
               </div>
             </div>
 
-            {selectedEvent.confidenceReasons && selectedEvent.confidenceReasons.length > 0 && (
-              <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] text-slate-700">
-                <span className="font-semibold text-slate-900">Confidence Assessment ({formatConfidenceBand(getFallbackBand(selectedEvent)).label}): </span>
-                {selectedEvent.confidenceReasons.join(' · ')}
-              </div>
-            )}
-
-            {/* Visual Class Probabilities + Sensor Reliability Bars */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
+            <div className="text-xs">
               <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2">
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-slate-800">Class Probability Distribution</span>
-                  <span className="font-mono tabular-nums text-[11px] text-slate-500">
-                    Disposition: {selectedEvent.disposition}
-                  </span>
-                </div>
-                <div className="h-2.5 w-full rounded-sm bg-slate-100 overflow-hidden flex">
-                  <div
-                    className="h-full bg-emerald-600"
-                    style={{ width: `${selectedEvent.classProbabilities.GENUINE_CROSSING * 100}%` }}
-                  />
-                  <div
-                    className="h-full bg-red-500"
-                    style={{ width: `${selectedEvent.classProbabilities.STATIONARY_STRAY * 100}%` }}
-                  />
-                  <div
-                    className="h-full bg-amber-500"
-                    style={{ width: `${selectedEvent.classProbabilities.UNCERTAIN * 100}%` }}
-                  />
-                </div>
-                <div className="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums">
-                  <div className="text-emerald-700">
-                    Verified {(selectedEvent.classProbabilities.GENUINE_CROSSING * 100).toFixed(1)}%
-                  </div>
-                  <div className="text-red-700">
-                    Stationary {(selectedEvent.classProbabilities.STATIONARY_STRAY * 100).toFixed(1)}%
-                  </div>
-                  <div className="text-amber-700">
-                    Uncertain {(selectedEvent.classProbabilities.UNCERTAIN * 100).toFixed(1)}%
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-slate-800">Sensor Evidence Reliability</span>
-                  <span className="font-mono tabular-nums text-[11px] font-semibold text-slate-900">
+                  <span className="font-semibold text-slate-800">Sensor readings</span>
+                  <span className="tabular-nums text-caption font-semibold text-slate-900">
                     Overall {(selectedEvent.reliability.overallScore * 100).toFixed(0)}%
                   </span>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-caption">
                   {[
                     {
                       label: 'RF Signal',
@@ -590,7 +566,7 @@ export const EventsPage: React.FC<{
                     },
                   ].map((item) => (
                     <div key={item.label} className="space-y-1">
-                      <div className="flex items-center justify-between font-mono tabular-nums">
+                      <div className="flex items-center justify-between tabular-nums">
                         <span className="text-slate-600">{item.label}</span>
                         <span className="text-slate-900 font-semibold">
                           {item.available ? `${Math.round(item.score * 100)}%` : 'N/A'}
@@ -613,7 +589,7 @@ export const EventsPage: React.FC<{
                 <Radio className="w-4 h-4 text-accent shrink-0" />
                 <div>
                   <div className="font-semibold text-slate-900">RFID</div>
-                  <div className="text-slate-500 font-mono">
+                  <div className="text-slate-500">
                     {selectedEvent.features.readCount} Reads · {Math.round(selectedEvent.features.rssiMeanDbm)} dBm
                   </div>
                 </div>
@@ -623,10 +599,10 @@ export const EventsPage: React.FC<{
                 <Bluetooth className="w-4 h-4 text-accent shrink-0" />
                 <div>
                   <div className="font-semibold text-slate-900">BLE Motion</div>
-                  <div className="text-slate-500 font-mono">
+                  <div className="text-slate-500">
                     {selectedEvent.reliability.bleMotionAvailable === false ||
                     selectedEvent.features.blePacketFreshnessSec >= 999
-                      ? 'Unavailable (No IMU)'
+                      ? 'Motion data unavailable'
                       : `${selectedEvent.features.bleMotionEnergy > 0.12 ? 'Moving' : 'Stationary'} (${selectedEvent.features.bleMotionEnergy.toFixed(2)} g)`}
                   </div>
                 </div>
@@ -636,12 +612,12 @@ export const EventsPage: React.FC<{
                 <DoorOpen className="w-4 h-4 text-slate-600 shrink-0" />
                 <div>
                   <div className="font-semibold text-slate-900">IR Gate</div>
-                  <div className="text-slate-500 font-mono">
+                  <div className="text-slate-500">
                     {selectedEvent.features.irGateConfirmed > 0
                       ? selectedEvent.direction === 'OUTBOUND'
                         ? '2 → 1 (OUT)'
                         : '1 → 2 (IN)'
-                      : 'No Trigger'}
+                      : 'No passage recorded'}
                   </div>
                 </div>
               </div>
@@ -650,22 +626,17 @@ export const EventsPage: React.FC<{
                 <div className="flex items-center gap-2.5">
                   <CheckCircle2
                     className={`w-4 h-4 shrink-0 ${
-                      selectedEvent.predictedClass === 'GENUINE_CROSSING'
+                      selectedEvent.disposition === 'ACCEPTED'
                         ? 'text-emerald-600'
-                        : selectedEvent.predictedClass === 'STATIONARY_STRAY'
+                        : selectedEvent.disposition === 'REJECTED'
                           ? 'text-red-600'
                           : 'text-amber-600'
                     }`}
                   />
                   <div>
-                    <div className="font-semibold text-slate-900">AI Result</div>
-                    <div className="text-slate-600 font-mono">
-                      {selectedEvent.predictedClass === 'GENUINE_CROSSING'
-                        ? 'Verified'
-                        : selectedEvent.predictedClass === 'STATIONARY_STRAY'
-                          ? 'Rejected'
-                          : 'Uncertain'}{' '}
-                      ({(selectedEvent.calibratedConfidence * 100).toFixed(1)}%)
+                    <div className="font-semibold text-slate-900">Decision</div>
+                    <div className="text-slate-600">
+                      {decisionLabel(selectedEvent.disposition)}
                     </div>
                   </div>
                 </div>

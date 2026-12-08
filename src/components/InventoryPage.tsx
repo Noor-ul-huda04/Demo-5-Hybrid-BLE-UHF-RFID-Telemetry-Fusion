@@ -8,11 +8,11 @@ import {
   Pencil,
   PlayCircle,
   Plus,
-  Search,
   Server,
   Upload,
   X,
 } from 'lucide-react';
+import { SearchField } from './SearchField.tsx';
 import type { DashboardSnapshot, ToteRecord } from '../types/telemetry.ts';
 import { useAuth } from '../lib/authContext.tsx';
 
@@ -186,25 +186,23 @@ export const InventoryPage: React.FC<{
   };
 
   return (
-    <div className="space-y-4">
+    <div className="warehouse-stack">
       {/* Top Action Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="relative">
-          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
-          <input
-            type="text"
+      <div className="warehouse-panel warehouse-card flex flex-wrap items-center justify-between gap-4">
+        <div className="w-full sm:w-64">
+          <SearchField
+            label="Search inventory"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search Tote ID, EPC, BLE ID..."
-            className="pl-8 pr-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white w-64"
+            onChange={setSearch}
+            placeholder="Search by tote or tag"
           />
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setShowAddModal(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg bg-action text-white hover:bg-action-hover whitespace-nowrap"
+            className="warehouse-primary inline-flex min-h-10 items-center gap-1.5 px-3.5 text-xs whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
             Add Tote
@@ -229,14 +227,14 @@ export const InventoryPage: React.FC<{
       </div>
 
       {/* 5 Summary KPI Cards */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-4">
         <div className="warehouse-panel p-4 flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-accent-tint text-accent flex items-center justify-center shrink-0">
             <Box className="w-4 h-4" />
           </div>
           <div>
             <div className="text-xs text-slate-500">Total Totes</div>
-            <div className="text-xl font-bold text-slate-900 font-mono tabular-nums">{snapshot.totes.length}</div>
+            <div className="warehouse-metric">{snapshot.totes.length}</div>
           </div>
         </div>
 
@@ -246,7 +244,7 @@ export const InventoryPage: React.FC<{
           </div>
           <div>
             <div className="text-xs text-slate-500">Moving</div>
-            <div className="text-xl font-bold text-slate-900 font-mono tabular-nums">{movingCount}</div>
+            <div className="warehouse-metric">{movingCount}</div>
           </div>
         </div>
 
@@ -256,7 +254,7 @@ export const InventoryPage: React.FC<{
           </div>
           <div>
             <div className="text-xs text-slate-500">Stationary</div>
-            <div className="text-xl font-bold text-slate-900 font-mono tabular-nums">{stationaryCount}</div>
+            <div className="warehouse-metric">{stationaryCount}</div>
           </div>
         </div>
 
@@ -266,7 +264,7 @@ export const InventoryPage: React.FC<{
           </div>
           <div>
             <div className="text-xs text-slate-500">At Dock Portal</div>
-            <div className="text-xl font-bold text-slate-900 font-mono tabular-nums">{dockCount}</div>
+            <div className="warehouse-metric">{dockCount}</div>
           </div>
         </div>
 
@@ -276,14 +274,14 @@ export const InventoryPage: React.FC<{
           </div>
           <div>
             <div className="text-xs text-slate-500">On Rack</div>
-            <div className="text-xl font-bold text-slate-900 font-mono tabular-nums">{rackCount}</div>
+            <div className="warehouse-metric">{rackCount}</div>
           </div>
         </div>
       </div>
 
       {/* Inventory Table */}
       <div className="warehouse-panel overflow-hidden">
-        <div className="overflow-x-auto max-h-[540px] overflow-y-auto">
+        <div tabIndex={0} role="region" aria-label="Inventory results" className="max-h-[540px] overflow-auto focus-visible:outline-offset-[-2px]">
           <table className="w-full text-xs text-left border-collapse">
             <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
               <tr>
@@ -314,7 +312,7 @@ export const InventoryPage: React.FC<{
                   (beacon && beacon.hasImu !== false && beacon.connectionStatus === 'CONNECTED' && beacon.motionEnergy > 0.14);
 
                 return (
-                  <tr key={item.toteId} className="hover:bg-slate-50">
+                  <tr key={item.toteId} className="transition-colors hover:bg-slate-50 has-checked:bg-emerald-50 motion-reduce:transition-none">
                     <td className="py-2.5 px-4">
                       <input
                         type="checkbox"
@@ -328,16 +326,16 @@ export const InventoryPage: React.FC<{
                     </td>
                     <td className="py-2.5 px-3 font-medium text-slate-900 whitespace-nowrap">
                       <div>{item.toteId}</div>
-                      <div className="text-[11px] text-slate-500 truncate max-w-[180px]">{item.componentName}</div>
+                      <div className="text-caption text-slate-500 truncate max-w-[180px]">{item.componentName}</div>
                     </td>
                     <td className="py-2.5 px-3 font-mono text-slate-600 whitespace-nowrap" title={item.epc}>
                       {fmtShortEpc(item.epc)}
                     </td>
-                    <td className="py-2.5 px-3 font-mono text-slate-700 whitespace-nowrap">{item.bleDeviceId}</td>
+                    <td className="py-2.5 px-3 text-slate-700 whitespace-nowrap">{item.bleDeviceId}</td>
                     <td className="py-2.5 px-3 whitespace-nowrap">
                       <span
                         className={`inline-flex items-center gap-1.5 font-medium ${
-                          isMoving ? 'text-emerald-700' : 'text-orange-600'
+                          isMoving ? 'text-emerald-700' : 'text-amber-700'
                         }`}
                       >
                         <span
@@ -349,7 +347,7 @@ export const InventoryPage: React.FC<{
                     <td className="py-2.5 px-3 text-slate-700 whitespace-nowrap">
                       {LOCATION_LABELS[item.currentLocation] ?? item.currentLocation}
                     </td>
-                    <td className="py-2.5 px-3 font-mono text-slate-500 whitespace-nowrap">
+                    <td className="py-2.5 px-3 text-slate-500 whitespace-nowrap">
                       {fmtTime(item.lastVerifiedCrossingAt ?? item.updatedAt)}
                     </td>
                     <td className="py-2.5 px-4 text-right whitespace-nowrap">
@@ -379,7 +377,7 @@ export const InventoryPage: React.FC<{
               {filtered.length === 0 && (
                 <tr>
                   <td colSpan={8} className="py-10 text-center text-slate-500">
-                    No totes match the active search in current mode.
+                    {search.trim() ? 'No totes match your search.' : 'No totes to display.'}
                   </td>
                 </tr>
               )}
@@ -393,7 +391,7 @@ export const InventoryPage: React.FC<{
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
           <div className="warehouse-panel max-w-md w-full p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h3 className="text-sm font-semibold text-slate-900">Add Tote / Tagged Asset</h3>
+              <h3 className="warehouse-subsection-title">Add a tote</h3>
               <button type="button" onClick={() => setShowAddModal(false)} className="text-slate-500 hover:text-slate-900">
                 <X className="w-4 h-4" />
               </button>
@@ -410,11 +408,11 @@ export const InventoryPage: React.FC<{
                   value={toteId}
                   onChange={(e) => setToteId(e.target.value)}
                   placeholder="e.g. Tote-101"
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
                 />
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Product / SKU Summary *</label>
+                <label className="block font-medium text-slate-700 mb-1">Product name *</label>
                 <input
                   required
                   type="text"
@@ -432,7 +430,7 @@ export const InventoryPage: React.FC<{
                   value={epc}
                   onChange={(e) => setEpc(e.target.value)}
                   placeholder="e.g. 300833B2DDD9014000000101"
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -443,7 +441,7 @@ export const InventoryPage: React.FC<{
                     value={bleDeviceId}
                     onChange={(e) => setBleDeviceId(e.target.value)}
                     placeholder="e.g. BLE101"
-                    className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
+                    className="w-full border border-slate-300 rounded-lg px-3 py-2"
                   />
                 </div>
                 <div>
@@ -485,18 +483,18 @@ export const InventoryPage: React.FC<{
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
           <div className="warehouse-panel max-w-lg w-full p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h3 className="text-sm font-semibold text-slate-900">Import Totes (CSV Lines)</h3>
+              <h3 className="warehouse-subsection-title">Import totes</h3>
               <button type="button" onClick={() => setShowImportModal(false)} className="text-slate-500">
                 <X className="w-4 h-4" />
               </button>
             </div>
             <form onSubmit={handleBulkImport} className="space-y-3 text-xs">
-              <div className="text-slate-600">Format: Tote ID, Product Name, EPC, BLE ID, Location</div>
+              <div className="text-slate-600">Columns: Tote ID, product name, EPC, BLE ID, location</div>
               <textarea
                 rows={4}
                 value={importCsv}
                 onChange={(e) => setImportCsv(e.target.value)}
-                className="w-full border border-slate-300 rounded-lg p-3 font-mono text-xs"
+                className="w-full border border-slate-300 rounded-lg p-3 text-xs"
               />
               {importStatus && <div className="text-emerald-700 font-medium">{importStatus}</div>}
               <div className="flex justify-end gap-2">
@@ -526,7 +524,7 @@ export const InventoryPage: React.FC<{
           <div className="warehouse-panel max-w-md w-full p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div>
-                <h3 className="text-sm font-semibold text-slate-900">{detailTote.toteId}</h3>
+                <h3 className="warehouse-subsection-title">{detailTote.toteId}</h3>
                 <div className="text-xs text-slate-500">{detailTote.componentName}</div>
               </div>
               <button type="button" onClick={() => setDetailTote(null)} className="text-slate-500">
@@ -540,17 +538,17 @@ export const InventoryPage: React.FC<{
               </div>
               <div>
                 <div className="text-slate-500">BLE Sensor</div>
-                <div className="font-mono text-slate-900">{detailTote.bleDeviceId}</div>
+                <div className="text-slate-900">{detailTote.bleDeviceId}</div>
               </div>
               <div>
                 <div className="text-slate-500">Crossings / Strays</div>
-                <div className="font-mono text-slate-900">
+                <div className="text-slate-900">
                   {detailTote.crossingCount} verified · {detailTote.strayReadCount} stray
                 </div>
               </div>
               <div>
                 <div className="text-slate-500">Reliability</div>
-                <div className="font-mono text-slate-900">{(detailTote.reliabilityScore * 100).toFixed(1)}%</div>
+                <div className="text-slate-900">{(detailTote.reliabilityScore * 100).toFixed(1)}%</div>
               </div>
             </div>
             <div className="flex justify-end gap-2">

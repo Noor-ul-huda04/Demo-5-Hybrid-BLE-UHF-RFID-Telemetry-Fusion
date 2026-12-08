@@ -36,10 +36,16 @@ interface PythonTrainSummary {
   testMetrics: Omit<ModelEvaluationMetrics, 'id'>;
 }
 
-function runPythonTrainer(args: string[]): Promise<{ stdout: string; stderr: string; code: number }> {
+interface PythonProcessResult {
+  stdout: string;
+  stderr: string;
+  code: number;
+  launchError?: string;
+}
+
+function runPythonProcess(executable: string, args: string[]): Promise<PythonProcessResult> {
   return new Promise((resolve) => {
-    const scriptPath = path.resolve(process.cwd(), 'edge_python', 'train_gbdt_pipeline.py');
-    const child = spawn('python3', [scriptPath, ...args], {
+    const child = spawn(executable, args, {
       shell: false,
       cwd: process.cwd(),
       env: { ...process.env, PYTHONUNBUFFERED: '1' },
@@ -53,13 +59,42 @@ function runPythonTrainer(args: string[]): Promise<{ stdout: string; stderr: str
     child.stderr.on('data', (chunk) => {
       stderr += String(chunk);
     });
-    child.on('error', (err) => {
-      resolve({ stdout, stderr: err.message, code: 1 });
+    child.on('error', (err: NodeJS.ErrnoException) => {
+      resolve({ stdout, stderr: err.message, code: 1, launchError: err.code });
     });
     child.on('close', (code) => {
       resolve({ stdout, stderr, code: code ?? 1 });
     });
   });
+}
+
+async function runPythonTrainer(args: string[]): Promise<PythonProcessResult> {
+  const scriptPath = path.resolve(process.cwd(), 'edge_python', 'train_gbdt_pipeline.py');
+  const configured = process.env.PYTHON_EXECUTABLE?.trim();
+  if (configured) {
+    const result = await runPythonProcess(configured, [scriptPath, ...args]);
+    if (result.launchError) {
+      return { ...result, stderr: `Could not start PYTHON_EXECUTABLE: ${result.stderr}` };
+    }
+    return result;
+  }
+
+  const windows = process.platform === 'win32';
+  const venv = path.resolve('.venv', windows ? 'Scripts/python.exe' : 'bin/python');
+  const commands = windows ? [['py', '-3'], ['python'], ['python3']] : [['python3'], ['python']];
+  if (fs.existsSync(venv)) commands.unshift([venv]);
+
+  for (const [executable, ...flags] of commands) {
+    const result = await runPythonProcess(executable, [...flags, scriptPath, ...args]);
+    const unavailable = result.launchError === 'ENOENT' || (windows && /^(?:Python was not found|No suitable Python runtime found|No installed Python found)/i.test(result.stderr.trim()));
+    if (!unavailable) return result;
+  }
+
+  return {
+    stdout: '',
+    stderr: 'Python 3 is required to train the AI model. Install Python 3 or set PYTHON_EXECUTABLE to the full interpreter path, then restart the server.',
+    code: 1,
+  };
 }
 
 export function normalizeHyperparameters(raw: Partial<TrainingHyperparameters> | undefined): TrainingHyperparameters {

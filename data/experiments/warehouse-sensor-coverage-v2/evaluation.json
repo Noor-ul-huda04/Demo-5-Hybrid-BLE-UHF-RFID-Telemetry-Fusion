@@ -1,0 +1,2485 @@
+{
+  "sourceDataset": "DSV-20261208164604-FF66",
+  "createdAt": "2026-12-08T19:34:48.109658+00:00",
+  "splits": {
+    "TRAIN": {
+      "events": 753,
+      "sessions": 89,
+      "classCounts": {
+        "GENUINE_CROSSING": 252,
+        "STATIONARY_STRAY": 249,
+        "UNCERTAIN": 252
+      },
+      "sourceCounts": {
+        "BOOTSTRAP_CALIBRATION": 33,
+        "SYNTHETIC_EXPERIMENT": 720
+      }
+    },
+    "VALIDATION": {
+      "events": 288,
+      "sessions": 32,
+      "classCounts": {
+        "GENUINE_CROSSING": 96,
+        "STATIONARY_STRAY": 96,
+        "UNCERTAIN": 96
+      },
+      "sourceCounts": {
+        "SYNTHETIC_EXPERIMENT": 288
+      }
+    },
+    "TEST": {
+      "events": 576,
+      "sessions": 64,
+      "classCounts": {
+        "GENUINE_CROSSING": 192,
+        "STATIONARY_STRAY": 192,
+        "UNCERTAIN": 192
+      },
+      "sourceCounts": {
+        "SYNTHETIC_EXPERIMENT": 576
+      }
+    }
+  },
+  "selectionRule": "Synthetic validation macro F1 minus 0.15 \u00d7 validation false acceptance rate. Prefer earlier configurations within 0.005.",
+  "selectedApproachByValidation": "synthetic_augmented",
+  "models": {
+    "original_only": {
+      "selected": {
+        "hyperparameters": {
+          "nEstimators": 12,
+          "learningRate": 0.12,
+          "maxDepth": 1,
+          "minSamplesLeaf": 10,
+          "l2Regularization": 4
+        },
+        "validationScore": 0.43609,
+        "trainMacroF1": 1.0,
+        "validation": {
+          "sampleCount": 288,
+          "accuracy": 0.5139,
+          "macroF1": 0.5025,
+          "falseAcceptanceRate": 0.4427,
+          "falseRejectionRate": 0.2604,
+          "brierScore": 0.2058,
+          "ece": 0.0415,
+          "perClass": [
+            {
+              "label": "GENUINE_CROSSING",
+              "support": 96,
+              "precision": 0.4551,
+              "recall": 0.7396,
+              "f1Score": 0.5635
+            },
+            {
+              "label": "STATIONARY_STRAY",
+              "support": 96,
+              "precision": 0.7381,
+              "recall": 0.3229,
+              "f1Score": 0.4493
+            },
+            {
+              "label": "UNCERTAIN",
+              "support": 96,
+              "precision": 0.5111,
+              "recall": 0.4792,
+              "f1Score": 0.4946
+            }
+          ],
+          "confidenceIntervals": {
+            "accuracy": {
+              "estimate": 0.5139,
+              "lower": 0.4564,
+              "upper": 0.571,
+              "sampleCount": 288
+            },
+            "far": {
+              "estimate": 0.4427,
+              "lower": 0.3743,
+              "upper": 0.5134,
+              "sampleCount": 192
+            },
+            "frr": {
+              "estimate": 0.2604,
+              "lower": 0.1831,
+              "upper": 0.3562,
+              "sampleCount": 96
+            }
+          },
+          "confusionMatrix": {
+            "labels": [
+              "GENUINE_CROSSING",
+              "STATIONARY_STRAY",
+              "UNCERTAIN"
+            ],
+            "matrix": [
+              [
+                71,
+                3,
+                22
+              ],
+              [
+                43,
+                31,
+                22
+              ],
+              [
+                42,
+                8,
+                46
+              ]
+            ]
+          }
+        }
+      },
+      "trials": [
+        {
+          "hyperparameters": {
+            "nEstimators": 12,
+            "learningRate": 0.12,
+            "maxDepth": 1,
+            "minSamplesLeaf": 10,
+            "l2Regularization": 4
+          },
+          "validationScore": 0.43609,
+          "trainMacroF1": 1.0,
+          "validation": {
+            "sampleCount": 288,
+            "accuracy": 0.5139,
+            "macroF1": 0.5025,
+            "falseAcceptanceRate": 0.4427,
+            "falseRejectionRate": 0.2604,
+            "brierScore": 0.2058,
+            "ece": 0.0415,
+            "perClass": [
+              {
+                "label": "GENUINE_CROSSING",
+                "support": 96,
+                "precision": 0.4551,
+                "recall": 0.7396,
+                "f1Score": 0.5635
+              },
+              {
+                "label": "STATIONARY_STRAY",
+                "support": 96,
+                "precision": 0.7381,
+                "recall": 0.3229,
+                "f1Score": 0.4493
+              },
+              {
+                "label": "UNCERTAIN",
+                "support": 96,
+                "precision": 0.5111,
+                "recall": 0.4792,
+                "f1Score": 0.4946
+              }
+            ],
+            "confidenceIntervals": {
+              "accuracy": {
+                "estimate": 0.5139,
+                "lower": 0.4564,
+                "upper": 0.571,
+                "sampleCount": 288
+              },
+              "far": {
+                "estimate": 0.4427,
+                "lower": 0.3743,
+                "upper": 0.5134,
+                "sampleCount": 192
+              },
+              "frr": {
+                "estimate": 0.2604,
+                "lower": 0.1831,
+                "upper": 0.3562,
+                "sampleCount": 96
+              }
+            },
+            "confusionMatrix": {
+              "labels": [
+                "GENUINE_CROSSING",
+                "STATIONARY_STRAY",
+                "UNCERTAIN"
+              ],
+              "matrix": [
+                [
+                  71,
+                  3,
+                  22
+                ],
+                [
+                  43,
+                  31,
+                  22
+                ],
+                [
+                  42,
+                  8,
+                  46
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "hyperparameters": {
+            "nEstimators": 24,
+            "learningRate": 0.1,
+            "maxDepth": 2,
+            "minSamplesLeaf": 8,
+            "l2Regularization": 3
+          },
+          "validationScore": 0.41349,
+          "trainMacroF1": 1.0,
+          "validation": {
+            "sampleCount": 288,
+            "accuracy": 0.4722,
+            "macroF1": 0.4674,
+            "falseAcceptanceRate": 0.3594,
+            "falseRejectionRate": 0.4062,
+            "brierScore": 0.229,
+            "ece": 0.149,
+            "perClass": [
+              {
+                "label": "GENUINE_CROSSING",
+                "support": 96,
+                "precision": 0.4524,
+                "recall": 0.5938,
+                "f1Score": 0.5135
+              },
+              {
+                "label": "STATIONARY_STRAY",
+                "support": 96,
+                "precision": 0.44,
+                "recall": 0.3438,
+                "f1Score": 0.386
+              },
+              {
+                "label": "UNCERTAIN",
+                "support": 96,
+                "precision": 0.5287,
+                "recall": 0.4792,
+                "f1Score": 0.5027
+              }
+            ],
+            "confidenceIntervals": {
+              "accuracy": {
+                "estimate": 0.4722,
+                "lower": 0.4153,
+                "upper": 0.5299,
+                "sampleCount": 288
+              },
+              "far": {
+                "estimate": 0.3594,
+                "lower": 0.2949,
+                "upper": 0.4294,
+                "sampleCount": 192
+              },
+              "frr": {
+                "estimate": 0.4062,
+                "lower": 0.3135,
+                "upper": 0.5063,
+                "sampleCount": 96
+              }
+            },
+            "confusionMatrix": {
+              "labels": [
+                "GENUINE_CROSSING",
+                "STATIONARY_STRAY",
+                "UNCERTAIN"
+              ],
+              "matrix": [
+                [
+                  57,
+                  18,
+                  21
+                ],
+                [
+                  43,
+                  33,
+                  20
+                ],
+                [
+                  26,
+                  24,
+                  46
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "hyperparameters": {
+            "nEstimators": 36,
+            "learningRate": 0.08,
+            "maxDepth": 2,
+            "minSamplesLeaf": 8,
+            "l2Regularization": 3
+          },
+          "validationScore": 0.4207,
+          "trainMacroF1": 1.0,
+          "validation": {
+            "sampleCount": 288,
+            "accuracy": 0.4757,
+            "macroF1": 0.4707,
+            "falseAcceptanceRate": 0.3333,
+            "falseRejectionRate": 0.4062,
+            "brierScore": 0.2256,
+            "ece": 0.1654,
+            "perClass": [
+              {
+                "label": "GENUINE_CROSSING",
+                "support": 96,
+                "precision": 0.4711,
+                "recall": 0.5938,
+                "f1Score": 0.5253
+              },
+              {
+                "label": "STATIONARY_STRAY",
+                "support": 96,
+                "precision": 0.4595,
+                "recall": 0.3542,
+                "f1Score": 0.4
+              },
+              {
+                "label": "UNCERTAIN",
+                "support": 96,
+                "precision": 0.4946,
+                "recall": 0.4792,
+                "f1Score": 0.4868
+              }
+            ],
+            "confidenceIntervals": {
+              "accuracy": {
+                "estimate": 0.4757,
+                "lower": 0.4187,
+                "upper": 0.5333,
+                "sampleCount": 288
+              },
+              "far": {
+                "estimate": 0.3333,
+                "lower": 0.2705,
+                "upper": 0.4027,
+                "sampleCount": 192
+              },
+              "frr": {
+                "estimate": 0.4062,
+                "lower": 0.3135,
+                "upper": 0.5063,
+                "sampleCount": 96
+              }
+            },
+            "confusionMatrix": {
+              "labels": [
+                "GENUINE_CROSSING",
+                "STATIONARY_STRAY",
+                "UNCERTAIN"
+              ],
+              "matrix": [
+                [
+                  57,
+                  16,
+                  23
+                ],
+                [
+                  38,
+                  34,
+                  24
+                ],
+                [
+                  26,
+                  24,
+                  46
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "hyperparameters": {
+            "nEstimators": 28,
+            "learningRate": 0.09,
+            "maxDepth": 3,
+            "minSamplesLeaf": 8,
+            "l2Regularization": 4
+          },
+          "validationScore": 0.41349,
+          "trainMacroF1": 1.0,
+          "validation": {
+            "sampleCount": 288,
+            "accuracy": 0.4722,
+            "macroF1": 0.4674,
+            "falseAcceptanceRate": 0.3594,
+            "falseRejectionRate": 0.4062,
+            "brierScore": 0.2242,
+            "ece": 0.1379,
+            "perClass": [
+              {
+                "label": "GENUINE_CROSSING",
+                "support": 96,
+                "precision": 0.4524,
+                "recall": 0.5938,
+                "f1Score": 0.5135
+              },
+              {
+                "label": "STATIONARY_STRAY",
+                "support": 96,
+                "precision": 0.44,
+                "recall": 0.3438,
+                "f1Score": 0.386
+              },
+              {
+                "label": "UNCERTAIN",
+                "support": 96,
+                "precision": 0.5287,
+                "recall": 0.4792,
+                "f1Score": 0.5027
+              }
+            ],
+            "confidenceIntervals": {
+              "accuracy": {
+                "estimate": 0.4722,
+                "lower": 0.4153,
+                "upper": 0.5299,
+                "sampleCount": 288
+              },
+              "far": {
+                "estimate": 0.3594,
+                "lower": 0.2949,
+                "upper": 0.4294,
+                "sampleCount": 192
+              },
+              "frr": {
+                "estimate": 0.4062,
+                "lower": 0.3135,
+                "upper": 0.5063,
+                "sampleCount": 96
+              }
+            },
+            "confusionMatrix": {
+              "labels": [
+                "GENUINE_CROSSING",
+                "STATIONARY_STRAY",
+                "UNCERTAIN"
+              ],
+              "matrix": [
+                [
+                  57,
+                  18,
+                  21
+                ],
+                [
+                  43,
+                  33,
+                  20
+                ],
+                [
+                  26,
+                  24,
+                  46
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "hyperparameters": {
+            "nEstimators": 42,
+            "learningRate": 0.07,
+            "maxDepth": 3,
+            "minSamplesLeaf": 6,
+            "l2Regularization": 3
+          },
+          "validationScore": 0.4207,
+          "trainMacroF1": 1.0,
+          "validation": {
+            "sampleCount": 288,
+            "accuracy": 0.4757,
+            "macroF1": 0.4707,
+            "falseAcceptanceRate": 0.3333,
+            "falseRejectionRate": 0.4062,
+            "brierScore": 0.2283,
+            "ece": 0.1731,
+            "perClass": [
+              {
+                "label": "GENUINE_CROSSING",
+                "support": 96,
+                "precision": 0.4711,
+                "recall": 0.5938,
+                "f1Score": 0.5253
+              },
+              {
+                "label": "STATIONARY_STRAY",
+                "support": 96,
+                "precision": 0.4595,
+                "recall": 0.3542,
+                "f1Score": 0.4
+              },
+              {
+                "label": "UNCERTAIN",
+                "support": 96,
+                "precision": 0.4946,
+                "recall": 0.4792,
+                "f1Score": 0.4868
+              }
+            ],
+            "confidenceIntervals": {
+              "accuracy": {
+                "estimate": 0.4757,
+                "lower": 0.4187,
+                "upper": 0.5333,
+                "sampleCount": 288
+              },
+              "far": {
+                "estimate": 0.3333,
+                "lower": 0.2705,
+                "upper": 0.4027,
+                "sampleCount": 192
+              },
+              "frr": {
+                "estimate": 0.4062,
+                "lower": 0.3135,
+                "upper": 0.5063,
+                "sampleCount": 96
+              }
+            },
+            "confusionMatrix": {
+              "labels": [
+                "GENUINE_CROSSING",
+                "STATIONARY_STRAY",
+                "UNCERTAIN"
+              ],
+              "matrix": [
+                [
+                  57,
+                  16,
+                  23
+                ],
+                [
+                  38,
+                  34,
+                  24
+                ],
+                [
+                  26,
+                  24,
+                  46
+                ]
+              ]
+            }
+          }
+        }
+      ],
+      "selectedParameters": {
+        "nEstimators": 12,
+        "learningRate": 0.12,
+        "maxDepth": 1,
+        "minSamplesLeaf": 10,
+        "l2Regularization": 4
+      },
+      "syntheticStressTest": {
+        "sampleCount": 576,
+        "accuracy": 0.4757,
+        "macroF1": 0.4526,
+        "falseAcceptanceRate": 0.3568,
+        "falseRejectionRate": 0.4167,
+        "brierScore": 0.2233,
+        "ece": 0.1185,
+        "perClass": [
+          {
+            "label": "GENUINE_CROSSING",
+            "support": 192,
+            "precision": 0.4498,
+            "recall": 0.5833,
+            "f1Score": 0.5079
+          },
+          {
+            "label": "STATIONARY_STRAY",
+            "support": 192,
+            "precision": 0.7407,
+            "recall": 0.2083,
+            "f1Score": 0.3252
+          },
+          {
+            "label": "UNCERTAIN",
+            "support": 192,
+            "precision": 0.4469,
+            "recall": 0.6354,
+            "f1Score": 0.5247
+          }
+        ],
+        "confidenceIntervals": {
+          "accuracy": {
+            "estimate": 0.4757,
+            "lower": 0.4352,
+            "upper": 0.5165,
+            "sampleCount": 576
+          },
+          "far": {
+            "estimate": 0.3568,
+            "lower": 0.3105,
+            "upper": 0.4059,
+            "sampleCount": 384
+          },
+          "frr": {
+            "estimate": 0.4167,
+            "lower": 0.3492,
+            "upper": 0.4874,
+            "sampleCount": 192
+          }
+        },
+        "confusionMatrix": {
+          "labels": [
+            "GENUINE_CROSSING",
+            "STATIONARY_STRAY",
+            "UNCERTAIN"
+          ],
+          "matrix": [
+            [
+              112,
+              9,
+              71
+            ],
+            [
+              72,
+              40,
+              80
+            ],
+            [
+              65,
+              5,
+              122
+            ]
+          ]
+        }
+      },
+      "testByProfile": {
+        "normal": {
+          "sampleCount": 72,
+          "accuracy": 0.5139,
+          "macroF1": 0.4702,
+          "falseAcceptanceRate": 0.5417,
+          "falseRejectionRate": 0.125,
+          "brierScore": 0.2078,
+          "ece": 0.054,
+          "perClass": [
+            {
+              "label": "GENUINE_CROSSING",
+              "support": 24,
+              "precision": 0.4468,
+              "recall": 0.875,
+              "f1Score": 0.5915
+            },
+            {
+              "label": "STATIONARY_STRAY",
+              "support": 24,
+              "precision": 1.0,
+              "recall": 0.1667,
+              "f1Score": 0.2857
+            },
+            {
+              "label": "UNCERTAIN",
+              "support": 24,
+              "precision": 0.5714,
+              "recall": 0.5,
+              "f1Score": 0.5333
+            }
+          ],
+          "confidenceIntervals": {
+            "accuracy": {
+              "estimate": 0.5139,
+              "lower": 0.4007,
+              "upper": 0.6257,
+              "sampleCount": 72
+            },
+            "far": {
+              "estimate": 0.5417,
+              "lower": 0.4029,
+              "upper": 0.6742,
+              "sampleCount": 48
+            },
+            "frr": {
+              "estimate": 0.125,
+              "lower": 0.0434,
+              "upper": 0.31,
+              "sampleCount": 24
+            }
+          },
+          "confusionMatrix": {
+            "labels": [
+              "GENUINE_CROSSING",
+              "STATIONARY_STRAY",
+              "UNCERTAIN"
+            ],
+            "matrix": [
+              [
+                21,
+                0,
+                3
+              ],
+              [
+                14,
+                4,
+                6
+              ],
+              [
+                12,
+                0,
+                12
+              ]
+            ]
+          }
+        },
+        "weak_rfid": {
+          "sampleCount": 72,
+          "accuracy": 0.5972,
+          "macroF1": 0.5729,
+          "falseAcceptanceRate": 0.3958,
+          "falseRejectionRate": 0.125,
+          "brierScore": 0.1917,
+          "ece": 0.0687,
+          "perClass": [
+            {
+              "label": "GENUINE_CROSSING",
+              "support": 24,
+              "precision": 0.525,
+              "recall": 0.875,
+              "f1Score": 0.6563
+            },
+            {
+              "label": "STATIONARY_STRAY",
+              "support": 24,
+              "precision": 0.875,
+              "recall": 0.2917,
+              "f1Score": 0.4375
+            },
+            {
+              "label": "UNCERTAIN",
+              "support": 24,
+              "precision": 0.625,
+              "recall": 0.625,
+              "f1Score": 0.625
+            }
+          ],
+          "confidenceIntervals": {
+            "accuracy": {
+              "estimate": 0.5972,
+              "lower": 0.4818,
+              "upper": 0.7028,
+              "sampleCount": 72
+            },
+            "far": {
+              "estimate": 0.3958,
+              "lower": 0.2702,
+              "upper": 0.5369,
+              "sampleCount": 48
+            },
+            "frr": {
+              "estimate": 0.125,
+              "lower": 0.0434,
+              "upper": 0.31,
+              "sampleCount": 24
+            }
+          },
+          "confusionMatrix": {
+            "labels": [
+              "GENUINE_CROSSING",
+              "STATIONARY_STRAY",
+              "UNCERTAIN"
+            ],
+            "matrix": [
+              [
+                21,
+                1,
+                2
+              ],
+              [
+                10,
+                7,
+                7
+              ],
+              [
+                9,
+                0,
+                15
+              ]
+            ]
+          }
+        },
+        "reflective_rack": {
+          "sampleCount": 72,
+          "accuracy": 0.4722,
+          "macroF1": 0.4655,
+          "falseAcceptanceRate": 0.5417,
+          "falseRejectionRate": 0.3333,
+          "brierScore": 0.2042,
+          "ece": 0.0731,
+          "perClass": [
+            {
+              "label": "GENUINE_CROSSING",
+              "support": 24,
+              "precision": 0.381,
+              "recall": 0.6667,
+              "f1Score": 0.4848
+            },
+            {
+              "label": "STATIONARY_STRAY",
+              "support": 24,
+              "precision": 0.6364,
+              "recall": 0.2917,
+              "f1Score": 0.4
+            },
+            {
+              "label": "UNCERTAIN",
+              "support": 24,
+              "precision": 0.5789,
+              "recall": 0.4583,
+              "f1Score": 0.5116
+            }
+          ],
+          "confidenceIntervals": {
+            "accuracy": {
+              "estimate": 0.4722,
+              "lower": 0.3613,
+              "upper": 0.586,
+              "sampleCount": 72
+            },
+            "far": {
+              "estimate": 0.5417,
+              "lower": 0.4029,
+              "upper": 0.6742,
+              "sampleCount": 48
+            },
+            "frr": {
+              "estimate": 0.3333,
+              "lower": 0.1797,
+              "upper": 0.5329,
+              "sampleCount": 24
+            }
+          },
+          "confusionMatrix": {
+            "labels": [
+              "GENUINE_CROSSING",
+              "STATIONARY_STRAY",
+              "UNCERTAIN"
+            ],
+            "matrix": [
+              [
+                16,
+                3,
+                5
+              ],
+              [
+                14,
+                7,
+                3
+              ],
+              [
+                12,
+                1,
+                11
+              ]
+            ]
+          }
+        },
+        "delayed_ble": {
+          "sampleCount": 72,
+          "accuracy": 0.5556,
+          "macroF1": 0.5498,
+          "falseAcceptanceRate": 0.2708,
+          "falseRejectionRate": 0.4167,
+          "brierScore": 0.1995,
+          "ece": 0.062,
+          "perClass": [
+            {
+              "label": "GENUINE_CROSSING",
+              "support": 24,
+              "precision": 0.5185,
+              "recall": 0.5833,
+              "f1Score": 0.549
+            },
+            {
+              "label": "STATIONARY_STRAY",
+              "support": 24,
+              "precision": 0.8182,
+              "recall": 0.375,
+              "f1Score": 0.5143
+            },
+            {
+              "label": "UNCERTAIN",
+              "support": 24,
+              "precision": 0.5,
+              "recall": 0.7083,
+              "f1Score": 0.5862
+            }
+          ],
+          "confidenceIntervals": {
+            "accuracy": {
+              "estimate": 0.5556,
+              "lower": 0.4409,
+              "upper": 0.6646,
+              "sampleCount": 72
+            },
+            "far": {
+              "estimate": 0.2708,
+              "lower": 0.1657,
+              "upper": 0.41,
+              "sampleCount": 48
+            },
+            "frr": {
+              "estimate": 0.4167,
+              "lower": 0.2447,
+              "upper": 0.6117,
+              "sampleCount": 24
+            }
+          },
+          "confusionMatrix": {
+            "labels": [
+              "GENUINE_CROSSING",
+              "STATIONARY_STRAY",
+              "UNCERTAIN"
+            ],
+            "matrix": [
+              [
+                14,
+                1,
+                9
+              ],
+              [
+                7,
+                9,
+                8
+              ],
+              [
+                6,
+                1,
+                17
+              ]
+            ]
+          }
+        },
+        "ble_dropout": {
+          "sampleCount": 72,
+          "accuracy": 0.3333,
+          "macroF1": 0.1667,
+          "falseAcceptanceRate": 0.0,
+          "falseRejectionRate": 1.0,
+          "brierScore": 0.2777,
+          "ece": 0.3368,
+          "perClass": [
+            {
+              "label": "GENUINE_CROSSING",
+              "support": 24,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1Score": 0.0
+            },
+            {
+              "label": "STATIONARY_STRAY",
+              "support": 24,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1Score": 0.0
+            },
+            {
+              "label": "UNCERTAIN",
+              "support": 24,
+              "precision": 0.3333,
+              "recall": 1.0,
+              "f1Score": 0.5
+            }
+          ],
+          "confidenceIntervals": {
+            "accuracy": {
+              "estimate": 0.3333,
+              "lower": 0.2353,
+              "upper": 0.4482,
+              "sampleCount": 72
+            },
+            "far": {
+              "estimate": 0.0,
+              "lower": 0.0,
+              "upper": 0.0741,
+              "sampleCount": 48
+            },
+            "frr": {
+              "estimate": 1.0,
+              "lower": 0.862,
+              "upper": 1.0,
+              "sampleCount": 24
+            }
+          },
+          "confusionMatrix": {
+            "labels": [
+              "GENUINE_CROSSING",
+              "STATIONARY_STRAY",
+              "UNCERTAIN"
+            ],
+            "matrix": [
+              [
+                0,
+                0,
+                24
+              ],
+              [
+                0,
+                0,
+                24
+              ],
+              [
+                0,
+                0,
+                24
+              ]
+            ]
+          }
+        },
+        "ir_dropout": {
+          "sampleCount": 72,
+          "accuracy": 0.5278,
+          "macroF1": 0.5023,
+          "falseAcceptanceRate": 0.5208,
+          "falseRejectionRate": 0.125,
+          "brierScore": 0.2067,
+          "ece": 0.0145,
+          "perClass": [
+            {
+              "label": "GENUINE_CROSSING",
+              "support": 24,
+              "precision": 0.4565,
+              "recall": 0.875,
+              "f1Score": 0.6
+            },
+            {
+              "label": "STATIONARY_STRAY",
+              "support": 24,
+              "precision": 0.5455,
+              "recall": 0.25,
+              "f1Score": 0.3429
+            },
+            {
+              "label": "UNCERTAIN",
+              "support": 24,
+              "precision": 0.7333,
+              "recall": 0.4583,
+              "f1Score": 0.5641
+            }
+          ],
+          "confidenceIntervals": {
+            "accuracy": {
+              "estimate": 0.5278,
+              "lower": 0.414,
+              "upper": 0.6387,
+              "sampleCount": 72
+            },
+            "far": {
+              "estimate": 0.5208,
+              "lower": 0.3833,
+              "upper": 0.6553,
+              "sampleCount": 48
+            },
+            "frr": {
+              "estimate": 0.125,
+              "lower": 0.0434,
+              "upper": 0.31,
+              "sampleCount": 24
+            }
+          },
+          "confusionMatrix": {
+            "labels": [
+              "GENUINE_CROSSING",
+              "STATIONARY_STRAY",
+              "UNCERTAIN"
+            ],
+            "matrix": [
+              [
+                21,
+                2,
+                1
+              ],
+              [
+                15,
+                6,
+                3
+              ],
+              [
+                10,
+                3,
+                11
+              ]
+            ]
+          }
+        },
+        "antenna_bias": {
+          "sampleCount": 72,
+          "accuracy": 0.4722,
+          "macroF1": 0.4532,
+          "falseAcceptanceRate": 0.5833,
+          "falseRejectionRate": 0.2083,
+          "brierScore": 0.222,
+          "ece": 0.1511,
+          "perClass": [
+            {
+              "label": "GENUINE_CROSSING",
+              "support": 24,
+              "precision": 0.4043,
+              "recall": 0.7917,
+              "f1Score": 0.5352
+            },
+            {
+              "label": "STATIONARY_STRAY",
+              "support": 24,
+              "precision": 0.7778,
+              "recall": 0.2917,
+              "f1Score": 0.4242
+            },
+            {
+              "label": "UNCERTAIN",
+              "support": 24,
+              "precision": 0.5,
+              "recall": 0.3333,
+              "f1Score": 0.4
+            }
+          ],
+          "confidenceIntervals": {
+            "accuracy": {
+              "estimate": 0.4722,
+              "lower": 0.3613,
+              "upper": 0.586,
+              "sampleCount": 72
+            },
+            "far": {
+              "estimate": 0.5833,
+              "lower": 0.4428,
+              "upper": 0.7115,
+              "sampleCount": 48
+            },
+            "frr": {
+              "estimate": 0.2083,
+              "lower": 0.0924,
+              "upper": 0.4047,
+              "sampleCount": 24
+            }
+          },
+          "confusionMatrix": {
+            "labels": [
+              "GENUINE_CROSSING",
+              "STATIONARY_STRAY",
+              "UNCERTAIN"
+            ],
+            "matrix": [
+              [
+                19,
+                2,
+                3
+              ],
+              [
+                12,
+                7,
+                5
+              ],
+              [
+                16,
+                0,
+                8
+              ]
+            ]
+          }
+        },
+        "dual_sensor_dropout": {
+          "sampleCount": 72,
+          "accuracy": 0.3333,
+          "macroF1": 0.1667,
+          "falseAcceptanceRate": 0.0,
+          "falseRejectionRate": 1.0,
+          "brierScore": 0.2768,
+          "ece": 0.3146,
+          "perClass": [
+            {
+              "label": "GENUINE_CROSSING",
+              "support": 24,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1Score": 0.0
+            },
+            {
+              "label": "STATIONARY_STRAY",
+              "support": 24,
+              "precision": 0.0,
+              "recall": 0.0,
+              "f1Score": 0.0
+            },
+            {
+              "label": "UNCERTAIN",
+              "support": 24,
+              "precision": 0.3333,
+              "recall": 1.0,
+              "f1Score": 0.5
+            }
+          ],
+          "confidenceIntervals": {
+            "accuracy": {
+              "estimate": 0.3333,
+              "lower": 0.2353,
+              "upper": 0.4482,
+              "sampleCount": 72
+            },
+            "far": {
+              "estimate": 0.0,
+              "lower": 0.0,
+              "upper": 0.0741,
+              "sampleCount": 48
+            },
+            "frr": {
+              "estimate": 1.0,
+              "lower": 0.862,
+              "upper": 1.0,
+              "sampleCount": 24
+            }
+          },
+          "confusionMatrix": {
+            "labels": [
+              "GENUINE_CROSSING",
+              "STATIONARY_STRAY",
+              "UNCERTAIN"
+            ],
+            "matrix": [
+              [
+                0,
+                0,
+                24
+              ],
+              [
+                0,
+                0,
+                24
+              ],
+              [
+                0,
+                0,
+                24
+              ]
+            ]
+          }
+        }
+      }
+    },
+    "synthetic_augmented": {
+      "selected": {
+        "hyperparameters": {
+          "nEstimators": 42,
+          "learningRate": 0.07,
+          "maxDepth": 3,
+          "minSamplesLeaf": 6,
+          "l2Regularization": 3
+        },
+        "validationScore": 0.74705,
+        "trainMacroF1": 0.8076,
+        "validation": {
+          "sampleCount": 288,
+          "accuracy": 0.7674,
+          "macroF1": 0.7619,
+          "falseAcceptanceRate": 0.099,
+          "falseRejectionRate": 0.1354,
+          "brierScore": 0.1171,
+          "ece": 0.1095,
+          "perClass": [
+            {
+              "label": "GENUINE_CROSSING",
+              "support": 96,
+              "precision": 0.8137,
+              "recall": 0.8646,
+              "f1Score": 0.8384
+            },
+            {
+              "label": "STATIONARY_STRAY",
+              "support": 96,
+              "precision": 0.7321,
+              "recall": 0.8542,
+              "f1Score": 0.7885
+            },
+            {
+              "label": "UNCERTAIN",
+              "support": 96,
+              "precision": 0.7568,
+              "recall": 0.5833,
+              "f1Score": 0.6588
+            }
+          ],
+          "confidenceIntervals": {
+            "accuracy": {
+              "estimate": 0.7674,
+              "lower": 0.7152,
+              "upper": 0.8124,
+              "sampleCount": 288
+            },
+            "far": {
+              "estimate": 0.099,
+              "lower": 0.0643,
+              "upper": 0.1494,
+              "sampleCount": 192
+            },
+            "frr": {
+              "estimate": 0.1354,
+              "lower": 0.0809,
+              "upper": 0.218,
+              "sampleCount": 96
+            }
+          },
+          "confusionMatrix": {
+            "labels": [
+              "GENUINE_CROSSING",
+              "STATIONARY_STRAY",
+              "UNCERTAIN"
+            ],
+            "matrix": [
+              [
+                83,
+                5,
+                8
+              ],
+              [
+                4,
+                82,
+                10
+              ],
+              [
+                15,
+                25,
+                56
+              ]
+            ]
+          }
+        }
+      },
+      "trials": [
+        {
+          "hyperparameters": {
+            "nEstimators": 12,
+            "learningRate": 0.12,
+            "maxDepth": 1,
+            "minSamplesLeaf": 10,
+            "l2Regularization": 4
+          },
+          "validationScore": 0.64447,
+          "trainMacroF1": 0.7113,
+          "validation": {
+            "sampleCount": 288,
+            "accuracy": 0.6875,
+            "macroF1": 0.6687,
+            "falseAcceptanceRate": 0.1615,
+            "falseRejectionRate": 0.1667,
+            "brierScore": 0.16,
+            "ece": 0.1848,
+            "perClass": [
+              {
+                "label": "GENUINE_CROSSING",
+                "support": 96,
+                "precision": 0.7207,
+                "recall": 0.8333,
+                "f1Score": 0.7729
+              },
+              {
+                "label": "STATIONARY_STRAY",
+                "support": 96,
+                "precision": 0.6532,
+                "recall": 0.8438,
+                "f1Score": 0.7364
+              },
+              {
+                "label": "UNCERTAIN",
+                "support": 96,
+                "precision": 0.6981,
+                "recall": 0.3854,
+                "f1Score": 0.4966
+              }
+            ],
+            "confidenceIntervals": {
+              "accuracy": {
+                "estimate": 0.6875,
+                "lower": 0.6318,
+                "upper": 0.7383,
+                "sampleCount": 288
+              },
+              "far": {
+                "estimate": 0.1615,
+                "lower": 0.1161,
+                "upper": 0.2201,
+                "sampleCount": 192
+              },
+              "frr": {
+                "estimate": 0.1667,
+                "lower": 0.1053,
+                "upper": 0.2537,
+                "sampleCount": 96
+              }
+            },
+            "confusionMatrix": {
+              "labels": [
+                "GENUINE_CROSSING",
+                "STATIONARY_STRAY",
+                "UNCERTAIN"
+              ],
+              "matrix": [
+                [
+                  80,
+                  6,
+                  10
+                ],
+                [
+                  9,
+                  81,
+                  6
+                ],
+                [
+                  22,
+                  37,
+                  37
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "hyperparameters": {
+            "nEstimators": 24,
+            "learningRate": 0.1,
+            "maxDepth": 2,
+            "minSamplesLeaf": 8,
+            "l2Regularization": 3
+          },
+          "validationScore": 0.71203,
+          "trainMacroF1": 0.7568,
+          "validation": {
+            "sampleCount": 288,
+            "accuracy": 0.7431,
+            "macroF1": 0.7339,
+            "falseAcceptanceRate": 0.1458,
+            "falseRejectionRate": 0.125,
+            "brierScore": 0.1283,
+            "ece": 0.1371,
+            "perClass": [
+              {
+                "label": "GENUINE_CROSSING",
+                "support": 96,
+                "precision": 0.75,
+                "recall": 0.875,
+                "f1Score": 0.8077
+              },
+              {
+                "label": "STATIONARY_STRAY",
+                "support": 96,
+                "precision": 0.7339,
+                "recall": 0.8333,
+                "f1Score": 0.7805
+              },
+              {
+                "label": "UNCERTAIN",
+                "support": 96,
+                "precision": 0.7463,
+                "recall": 0.5208,
+                "f1Score": 0.6135
+              }
+            ],
+            "confidenceIntervals": {
+              "accuracy": {
+                "estimate": 0.7431,
+                "lower": 0.6896,
+                "upper": 0.7901,
+                "sampleCount": 288
+              },
+              "far": {
+                "estimate": 0.1458,
+                "lower": 0.1029,
+                "upper": 0.2027,
+                "sampleCount": 192
+              },
+              "frr": {
+                "estimate": 0.125,
+                "lower": 0.073,
+                "upper": 0.2059,
+                "sampleCount": 96
+              }
+            },
+            "confusionMatrix": {
+              "labels": [
+                "GENUINE_CROSSING",
+                "STATIONARY_STRAY",
+                "UNCERTAIN"
+              ],
+              "matrix": [
+                [
+                  84,
+                  4,
+                  8
+                ],
+                [
+                  7,
+                  80,
+                  9
+                ],
+                [
+                  21,
+                  25,
+                  50
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "hyperparameters": {
+            "nEstimators": 36,
+            "learningRate": 0.08,
+            "maxDepth": 2,
+            "minSamplesLeaf": 8,
+            "l2Regularization": 3
+          },
+          "validationScore": 0.71511,
+          "trainMacroF1": 0.7707,
+          "validation": {
+            "sampleCount": 288,
+            "accuracy": 0.7465,
+            "macroF1": 0.7362,
+            "falseAcceptanceRate": 0.1406,
+            "falseRejectionRate": 0.1146,
+            "brierScore": 0.1231,
+            "ece": 0.1191,
+            "perClass": [
+              {
+                "label": "GENUINE_CROSSING",
+                "support": 96,
+                "precision": 0.7589,
+                "recall": 0.8854,
+                "f1Score": 0.8173
+              },
+              {
+                "label": "STATIONARY_STRAY",
+                "support": 96,
+                "precision": 0.7364,
+                "recall": 0.8438,
+                "f1Score": 0.7864
+              },
+              {
+                "label": "UNCERTAIN",
+                "support": 96,
+                "precision": 0.7424,
+                "recall": 0.5104,
+                "f1Score": 0.6049
+              }
+            ],
+            "confidenceIntervals": {
+              "accuracy": {
+                "estimate": 0.7465,
+                "lower": 0.6933,
+                "upper": 0.7933,
+                "sampleCount": 288
+              },
+              "far": {
+                "estimate": 0.1406,
+                "lower": 0.0985,
+                "upper": 0.1969,
+                "sampleCount": 192
+              },
+              "frr": {
+                "estimate": 0.1146,
+                "lower": 0.0652,
+                "upper": 0.1936,
+                "sampleCount": 96
+              }
+            },
+            "confusionMatrix": {
+              "labels": [
+                "GENUINE_CROSSING",
+                "STATIONARY_STRAY",
+                "UNCERTAIN"
+              ],
+              "matrix": [
+                [
+                  85,
+                  2,
+                  9
+                ],
+                [
+                  7,
+                  81,
+                  8
+                ],
+                [
+                  20,
+                  27,
+                  49
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "hyperparameters": {
+            "nEstimators": 28,
+            "learningRate": 0.09,
+            "maxDepth": 3,
+            "minSamplesLeaf": 8,
+            "l2Regularization": 4
+          },
+          "validationScore": 0.72273,
+          "trainMacroF1": 0.7967,
+          "validation": {
+            "sampleCount": 288,
+            "accuracy": 0.7465,
+            "macroF1": 0.7407,
+            "falseAcceptanceRate": 0.1198,
+            "falseRejectionRate": 0.1458,
+            "brierScore": 0.1202,
+            "ece": 0.1139,
+            "perClass": [
+              {
+                "label": "GENUINE_CROSSING",
+                "support": 96,
+                "precision": 0.781,
+                "recall": 0.8542,
+                "f1Score": 0.8159
+              },
+              {
+                "label": "STATIONARY_STRAY",
+                "support": 96,
+                "precision": 0.7383,
+                "recall": 0.8229,
+                "f1Score": 0.7783
+              },
+              {
+                "label": "UNCERTAIN",
+                "support": 96,
+                "precision": 0.7105,
+                "recall": 0.5625,
+                "f1Score": 0.6279
+              }
+            ],
+            "confidenceIntervals": {
+              "accuracy": {
+                "estimate": 0.7465,
+                "lower": 0.6933,
+                "upper": 0.7933,
+                "sampleCount": 288
+              },
+              "far": {
+                "estimate": 0.1198,
+                "lower": 0.0812,
+                "upper": 0.1733,
+                "sampleCount": 192
+              },
+              "frr": {
+                "estimate": 0.1458,
+                "lower": 0.0889,
+                "upper": 0.23,
+                "sampleCount": 96
+              }
+            },
+            "confusionMatrix": {
+              "labels": [
+                "GENUINE_CROSSING",
+                "STATIONARY_STRAY",
+                "UNCERTAIN"
+              ],
+              "matrix": [
+                [
+                  82,
+                  4,
+                  10
+                ],
+                [
+                  5,
+                  79,
+                  12
+                ],
+                [
+                  18,
+                  24,
+                  54
+                ]
+              ]
+            }
+          }
+        },
+        {
+          "hyperparameters": {
+            "nEstimators": 42,
+            "learningRate": 0.07,
+            "maxDepth": 3,
+            "minSamplesLeaf": 6,
+            "l2Regularization": 3
+          },
+          "validationScore": 0.74705,
+          "trainMacroF1": 0.8076,
+          "validation": {
+            "sampleCount": 288,
+            "accuracy": 0.7674,
+            "macroF1": 0.7619,
+            "falseAcceptanceRate": 0.099,
+            "falseRejectionRate": 0.1354,
+            "brierScore": 0.1171,
+            "ece": 0.1095,
+            "perClass": [
+              {
+                "label": "GENUINE_CROSSING",
+                "support": 96,
+                "precision": 0.8137,
+                "recall": 0.8646,
+                "f1Score": 0.8384
+              },
+              {
+                "label": "STATIONARY_STRAY",
+                "support": 96,
+                "precision": 0.7321,
+                "recall": 0.8542,
+                "f1Score": 0.7885
+              },
+              {
+                "label": "UNCERTAIN",
+                "support": 96,
+                "precision": 0.7568,
+                "recall": 0.5833,
+                "f1Score": 0.6588
+              }
+            ],
+            "confidenceIntervals": {
+              "accuracy": {
+                "estimate": 0.7674,
+                "lower": 0.7152,
+                "upper": 0.8124,
+                "sampleCount": 288
+              },
+              "far": {
+                "estimate": 0.099,
+                "lower": 0.0643,
+                "upper": 0.1494,
+                "sampleCount": 192
+              },
+              "frr": {
+                "estimate": 0.1354,
+                "lower": 0.0809,
+                "upper": 0.218,
+                "sampleCount": 96
+              }
+            },
+            "confusionMatrix": {
+              "labels": [
+                "GENUINE_CROSSING",
+                "STATIONARY_STRAY",
+                "UNCERTAIN"
+              ],
+              "matrix": [
+                [
+                  83,
+                  5,
+                  8
+                ],
+                [
+                  4,
+                  82,
+                  10
+                ],
+                [
+                  15,
+                  25,
+                  56
+                ]
+              ]
+            }
+          }
+        }
+      ],
+      "selectedParameters": {
+        "nEstimators": 42,
+        "learningRate": 0.07,
+        "maxDepth": 3,
+        "minSamplesLeaf": 6,
+        "l2Regularization": 3
+      },
+      "syntheticStressTest": {
+        "sampleCount": 576,
+        "accuracy": 0.7344,
+        "macroF1": 0.7282,
+        "falseAcceptanceRate": 0.1667,
+        "falseRejectionRate": 0.1719,
+        "brierScore": 0.1312,
+        "ece": 0.0954,
+        "perClass": [
+          {
+            "label": "GENUINE_CROSSING",
+            "support": 192,
+            "precision": 0.713,
+            "recall": 0.8281,
+            "f1Score": 0.7663
+          },
+          {
+            "label": "STATIONARY_STRAY",
+            "support": 192,
+            "precision": 0.7681,
+            "recall": 0.8281,
+            "f1Score": 0.797
+          },
+          {
+            "label": "UNCERTAIN",
+            "support": 192,
+            "precision": 0.7192,
+            "recall": 0.5469,
+            "f1Score": 0.6213
+          }
+        ],
+        "confidenceIntervals": {
+          "accuracy": {
+            "estimate": 0.7344,
+            "lower": 0.6968,
+            "upper": 0.7688,
+            "sampleCount": 576
+          },
+          "far": {
+            "estimate": 0.1667,
+            "lower": 0.1327,
+            "upper": 0.2072,
+            "sampleCount": 384
+          },
+          "frr": {
+            "estimate": 0.1719,
+            "lower": 0.1251,
+            "upper": 0.2315,
+            "sampleCount": 192
+          }
+        },
+        "confusionMatrix": {
+          "labels": [
+            "GENUINE_CROSSING",
+            "STATIONARY_STRAY",
+            "UNCERTAIN"
+          ],
+          "matrix": [
+            [
+              159,
+              15,
+              18
+            ],
+            [
+              10,
+              159,
+              23
+            ],
+            [
+              54,
+              33,
+              105
+            ]
+          ]
+        }
+      },
+      "testByProfile": {
+        "normal": {
+          "sampleCount": 72,
+          "accuracy": 0.8056,
+          "macroF1": 0.8,
+          "falseAcceptanceRate": 0.1458,
+          "falseRejectionRate": 0.0,
+          "brierScore": 0.0923,
+          "ece": 0.1681,
+          "perClass": [
+            {
+              "label": "GENUINE_CROSSING",
+              "support": 24,
+              "precision": 0.7742,
+              "recall": 1.0,
+              "f1Score": 0.8727
+            },
+            {
+              "label": "STATIONARY_STRAY",
+              "support": 24,
+              "precision": 0.8571,
+              "recall": 0.75,
+              "f1Score": 0.8
+            },
+            {
+              "label": "UNCERTAIN",
+              "support": 24,
+              "precision": 0.8,
+              "recall": 0.6667,
+              "f1Score": 0.7273
+            }
+          ],
+          "confidenceIntervals": {
+            "accuracy": {
+              "estimate": 0.8056,
+              "lower": 0.6997,
+              "upper": 0.8805,
+              "sampleCount": 72
+            },
+            "far": {
+              "estimate": 0.1458,
+              "lower": 0.0725,
+              "upper": 0.2717,
+              "sampleCount": 48
+            },
+            "frr": {
+              "estimate": 0.0,
+              "lower": 0.0,
+              "upper": 0.138,
+              "sampleCount": 24
+            }
+          },
+          "confusionMatrix": {
+            "labels": [
+              "GENUINE_CROSSING",
+              "STATIONARY_STRAY",
+              "UNCERTAIN"
+            ],
+            "matrix": [
+              [
+                24,
+                0,
+                0
+              ],
+              [
+                2,
+                18,
+                4
+              ],
+              [
+                5,
+                3,
+                16
+              ]
+            ]
+          }
+        },
+        "weak_rfid": {
+          "sampleCount": 72,
+          "accuracy": 0.7639,
+          "macroF1": 0.7551,
+          "falseAcceptanceRate": 0.1667,
+          "falseRejectionRate": 0.0833,
+          "brierScore": 0.1216,
+          "ece": 0.102,
+          "perClass": [
+            {
+              "label": "GENUINE_CROSSING",
+              "support": 24,
+              "precision": 0.7333,
+              "recall": 0.9167,
+              "f1Score": 0.8148
+            },
+            {
+              "label": "STATIONARY_STRAY",
+              "support": 24,
+              "precision": 0.8,
+              "recall": 0.8333,
+              "f1Score": 0.8163
+            },
+            {
+              "label": "UNCERTAIN",
+              "support": 24,
+              "precision": 0.7647,
+              "recall": 0.5417,
+              "f1Score": 0.6341
+            }
+          ],
+          "confidenceIntervals": {
+            "accuracy": {
+              "estimate": 0.7639,
+              "lower": 0.654,
+              "upper": 0.847,
+              "sampleCount": 72
+            },
+            "far": {
+              "estimate": 0.1667,
+              "lower": 0.087,
+              "upper": 0.2958,
+              "sampleCount": 48
+            },
+            "frr": {
+              "estimate": 0.0833,
+              "lower": 0.0232,
+              "upper": 0.2585,
+              "sampleCount": 24
+            }
+          },
+          "confusionMatrix": {
+            "labels": [
+              "GENUINE_CROSSING",
+              "STATIONARY_STRAY",
+              "UNCERTAIN"
+            ],
+            "matrix": [
+              [
+                22,
+                1,
+                1
+              ],
+              [
+                1,
+                20,
+                3
+              ],
+              [
+                7,
+                4,
+                13
+              ]
+            ]
+          }
+        },
+        "reflective_rack": {
+          "sampleCount": 72,
+          "accuracy": 0.8333,
+          "macroF1": 0.8239,
+          "falseAcceptanceRate": 0.0833,
+          "falseRejectionRate": 0.0417,
+          "brierScore": 0.1043,
+          "ece": 0.1513,
+          "perClass": [
+            {
+              "label": "GENUINE_CROSSING",
+              "support": 24,
+              "precision": 0.8519,
+              "recall": 0.9583,
+              "f1Score": 0.902
+            },
+            {
+              "label": "STATIONARY_STRAY",
+              "support": 24,
+              "precision": 0.7667,
+              "recall": 0.9583,
+              "f1Score": 0.8519
+            },
+            {
+              "label": "UNCERTAIN",
+              "support": 24,
+              "precision": 0.9333,
+              "recall": 0.5833,
+              "f1Score": 0.7179
+            }
+          ],
+          "confidenceIntervals": {
+            "accuracy": {
+              "estimate": 0.8333,
+              "lower": 0.7309,
+              "upper": 0.902,
+              "sampleCount": 72
+            },
+            "far": {
+              "estimate": 0.0833,
+              "lower": 0.0329,
+              "upper": 0.1955,
+              "sampleCount": 48
+            },
+            "frr": {
+              "estimate": 0.0417,
+              "lower": 0.0074,
+              "upper": 0.2024,
+              "sampleCount": 24
+            }
+          },
+          "confusionMatrix": {
+            "labels": [
+              "GENUINE_CROSSING",
+              "STATIONARY_STRAY",
+              "UNCERTAIN"
+            ],
+            "matrix": [
+              [
+                23,
+                1,
+                0
+              ],
+              [
+                0,
+                23,
+                1
+              ],
+              [
+                4,
+                6,
+                14
+              ]
+            ]
+          }
+        },
+        "delayed_ble": {
+          "sampleCount": 72,
+          "accuracy": 0.8194,
+          "macroF1": 0.8222,
+          "falseAcceptanceRate": 0.0417,
+          "falseRejectionRate": 0.2083,
+          "brierScore": 0.118,
+          "ece": 0.1615,
+          "perClass": [
+            {
+              "label": "GENUINE_CROSSING",
+              "support": 24,
+              "precision": 0.9048,
+              "recall": 0.7917,
+              "f1Score": 0.8444
+            },
+            {
+              "label": "STATIONARY_STRAY",
+              "support": 24,
+              "precision": 0.9048,
+              "recall": 0.7917,
+              "f1Score": 0.8444
+            },
+            {
+              "label": "UNCERTAIN",
+              "support": 24,
+              "precision": 0.7,
+              "recall": 0.875,
+              "f1Score": 0.7778
+            }
+          ],
+          "confidenceIntervals": {
+            "accuracy": {
+              "estimate": 0.8194,
+              "lower": 0.7152,
+              "upper": 0.8913,
+              "sampleCount": 72
+            },
+            "far": {
+              "estimate": 0.0417,
+              "lower": 0.0115,
+              "upper": 0.1398,
+              "sampleCount": 48
+            },
+            "frr": {
+              "estimate": 0.2083,
+              "lower": 0.0924,
+              "upper": 0.4047,
+              "sampleCount": 24
+            }
+          },
+          "confusionMatrix": {
+            "labels": [
+              "GENUINE_CROSSING",
+              "STATIONARY_STRAY",
+              "UNCERTAIN"
+            ],
+            "matrix": [
+              [
+                19,
+                1,
+                4
+              ],
+              [
+                0,
+                19,
+                5
+              ],
+              [
+                2,
+                1,
+                21
+              ]
+            ]
+          }
+        },
+        "ble_dropout": {
+          "sampleCount": 72,
+          "accuracy": 0.7083,
+          "macroF1": 0.6978,
+          "falseAcceptanceRate": 0.1875,
+          "falseRejectionRate": 0.125,
+          "brierScore": 0.1501,
+          "ece": 0.1002,
+          "perClass": [
+            {
+              "label": "GENUINE_CROSSING",
+              "support": 24,
+              "precision": 0.7,
+              "recall": 0.875,
+              "f1Score": 0.7778
+            },
+            {
+              "label": "STATIONARY_STRAY",
+              "support": 24,
+              "precision": 0.7917,
+              "recall": 0.7917,
+              "f1Score": 0.7917
+            },
+            {
+              "label": "UNCERTAIN",
+              "support": 24,
+              "precision": 0.6111,
+              "recall": 0.4583,
+              "f1Score": 0.5238
+            }
+          ],
+          "confidenceIntervals": {
+            "accuracy": {
+              "estimate": 0.7083,
+              "lower": 0.5949,
+              "upper": 0.8006,
+              "sampleCount": 72
+            },
+            "far": {
+              "estimate": 0.1875,
+              "lower": 0.1019,
+              "upper": 0.3194,
+              "sampleCount": 48
+            },
+            "frr": {
+              "estimate": 0.125,
+              "lower": 0.0434,
+              "upper": 0.31,
+              "sampleCount": 24
+            }
+          },
+          "confusionMatrix": {
+            "labels": [
+              "GENUINE_CROSSING",
+              "STATIONARY_STRAY",
+              "UNCERTAIN"
+            ],
+            "matrix": [
+              [
+                21,
+                0,
+                3
+              ],
+              [
+                1,
+                19,
+                4
+              ],
+              [
+                8,
+                5,
+                11
+              ]
+            ]
+          }
+        },
+        "ir_dropout": {
+          "sampleCount": 72,
+          "accuracy": 0.7083,
+          "macroF1": 0.7015,
+          "falseAcceptanceRate": 0.1458,
+          "falseRejectionRate": 0.375,
+          "brierScore": 0.1489,
+          "ece": 0.1031,
+          "perClass": [
+            {
+              "label": "GENUINE_CROSSING",
+              "support": 24,
+              "precision": 0.6818,
+              "recall": 0.625,
+              "f1Score": 0.6522
+            },
+            {
+              "label": "STATIONARY_STRAY",
+              "support": 24,
+              "precision": 0.6875,
+              "recall": 0.9167,
+              "f1Score": 0.7857
+            },
+            {
+              "label": "UNCERTAIN",
+              "support": 24,
+              "precision": 0.7778,
+              "recall": 0.5833,
+              "f1Score": 0.6667
+            }
+          ],
+          "confidenceIntervals": {
+            "accuracy": {
+              "estimate": 0.7083,
+              "lower": 0.5949,
+              "upper": 0.8006,
+              "sampleCount": 72
+            },
+            "far": {
+              "estimate": 0.1458,
+              "lower": 0.0725,
+              "upper": 0.2717,
+              "sampleCount": 48
+            },
+            "frr": {
+              "estimate": 0.375,
+              "lower": 0.2116,
+              "upper": 0.5729,
+              "sampleCount": 24
+            }
+          },
+          "confusionMatrix": {
+            "labels": [
+              "GENUINE_CROSSING",
+              "STATIONARY_STRAY",
+              "UNCERTAIN"
+            ],
+            "matrix": [
+              [
+                15,
+                6,
+                3
+              ],
+              [
+                1,
+                22,
+                1
+              ],
+              [
+                6,
+                4,
+                14
+              ]
+            ]
+          }
+        },
+        "antenna_bias": {
+          "sampleCount": 72,
+          "accuracy": 0.7083,
+          "macroF1": 0.6971,
+          "falseAcceptanceRate": 0.2292,
+          "falseRejectionRate": 0.2083,
+          "brierScore": 0.1317,
+          "ece": 0.067,
+          "perClass": [
+            {
+              "label": "GENUINE_CROSSING",
+              "support": 24,
+              "precision": 0.6333,
+              "recall": 0.7917,
+              "f1Score": 0.7037
+            },
+            {
+              "label": "STATIONARY_STRAY",
+              "support": 24,
+              "precision": 0.7778,
+              "recall": 0.875,
+              "f1Score": 0.8235
+            },
+            {
+              "label": "UNCERTAIN",
+              "support": 24,
+              "precision": 0.7333,
+              "recall": 0.4583,
+              "f1Score": 0.5641
+            }
+          ],
+          "confidenceIntervals": {
+            "accuracy": {
+              "estimate": 0.7083,
+              "lower": 0.5949,
+              "upper": 0.8006,
+              "sampleCount": 72
+            },
+            "far": {
+              "estimate": 0.2292,
+              "lower": 0.1331,
+              "upper": 0.3654,
+              "sampleCount": 48
+            },
+            "frr": {
+              "estimate": 0.2083,
+              "lower": 0.0924,
+              "upper": 0.4047,
+              "sampleCount": 24
+            }
+          },
+          "confusionMatrix": {
+            "labels": [
+              "GENUINE_CROSSING",
+              "STATIONARY_STRAY",
+              "UNCERTAIN"
+            ],
+            "matrix": [
+              [
+                19,
+                2,
+                3
+              ],
+              [
+                2,
+                21,
+                1
+              ],
+              [
+                9,
+                4,
+                11
+              ]
+            ]
+          }
+        },
+        "dual_sensor_dropout": {
+          "sampleCount": 72,
+          "accuracy": 0.5278,
+          "macroF1": 0.5028,
+          "falseAcceptanceRate": 0.3333,
+          "falseRejectionRate": 0.3333,
+          "brierScore": 0.183,
+          "ece": 0.1039,
+          "perClass": [
+            {
+              "label": "GENUINE_CROSSING",
+              "support": 24,
+              "precision": 0.5,
+              "recall": 0.6667,
+              "f1Score": 0.5714
+            },
+            {
+              "label": "STATIONARY_STRAY",
+              "support": 24,
+              "precision": 0.6296,
+              "recall": 0.7083,
+              "f1Score": 0.6667
+            },
+            {
+              "label": "UNCERTAIN",
+              "support": 24,
+              "precision": 0.3846,
+              "recall": 0.2083,
+              "f1Score": 0.2703
+            }
+          ],
+          "confidenceIntervals": {
+            "accuracy": {
+              "estimate": 0.5278,
+              "lower": 0.414,
+              "upper": 0.6387,
+              "sampleCount": 72
+            },
+            "far": {
+              "estimate": 0.3333,
+              "lower": 0.2168,
+              "upper": 0.4746,
+              "sampleCount": 48
+            },
+            "frr": {
+              "estimate": 0.3333,
+              "lower": 0.1797,
+              "upper": 0.5329,
+              "sampleCount": 24
+            }
+          },
+          "confusionMatrix": {
+            "labels": [
+              "GENUINE_CROSSING",
+              "STATIONARY_STRAY",
+              "UNCERTAIN"
+            ],
+            "matrix": [
+              [
+                16,
+                4,
+                4
+              ],
+              [
+                3,
+                17,
+                4
+              ],
+              [
+                13,
+                6,
+                5
+              ]
+            ]
+          }
+        }
+      }
+    }
+  }
+}

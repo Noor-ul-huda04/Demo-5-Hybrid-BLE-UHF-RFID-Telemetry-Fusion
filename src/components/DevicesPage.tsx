@@ -18,6 +18,14 @@ import { Warehouse3DScene } from './Warehouse3DScene.tsx';
 
 export type GatewayApiKey = GatewayEndpointStatus['key'];
 
+const readingLabels: Record<GatewayApiKey, string> = {
+  rfid_latest: 'Latest RFID reads',
+  rfid_history: 'RFID history',
+  ble_latest: 'Latest BLE reads',
+  ble_history: 'BLE history',
+};
+
+
 function fmtAgo(iso: string | null): string {
   if (!iso) return 'Never';
   const diffSec = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
@@ -216,12 +224,10 @@ export const DevicesPage: React.FC<{
     return { ...snapshot.liveGateway.bleHistory, batches: filteredBleHistoryBatches };
   })();
 
-  const recentErrors = snapshot.liveGateway.endpoints
-    .filter((ep) => !ep.ok && ep.error)
-    .map((ep) => `${ep.label}: ${ep.error}${ep.processingError ? ` (${ep.processingError})` : ''}`);
+  const recentErrors = snapshot.liveGateway.endpoints.filter((ep) => !ep.ok && ep.error);
 
   return (
-    <div className="space-y-5">
+    <div className="warehouse-stack">
       {/* Top Toolbar Actions */}
       <div className="flex flex-wrap items-center justify-end gap-2">
         <button
@@ -240,7 +246,7 @@ export const DevicesPage: React.FC<{
           className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${refreshingLive ? 'animate-spin' : ''}`} />
-          Sync Gateways
+          Refresh readings
         </button>
         <button
           type="button"
@@ -253,12 +259,12 @@ export const DevicesPage: React.FC<{
       </div>
 
       {/* Main Split: Devices Table + Portal Topology */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
-        <div className="xl:col-span-7 warehouse-panel p-5 space-y-4">
+      <div className="warehouse-grid grid grid-cols-1 xl:grid-cols-12 items-stretch">
+        <div className="xl:col-span-7 min-w-0 warehouse-panel warehouse-card space-y-5">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-slate-900">Hardware Units</h2>
-            <span className="text-xs font-mono text-slate-500">
-              {isLive ? 'Live Gateway Polling' : 'Simulated Hardware Bridge'}
+            <h2 className="warehouse-section-title">Devices</h2>
+            <span className="text-xs text-slate-500">
+              {isLive ? 'Live readings' : 'Demo devices'}
             </span>
           </div>
 
@@ -290,7 +296,7 @@ export const DevicesPage: React.FC<{
                         </span>
                       </td>
                       <td className="py-3 px-3 text-slate-600 whitespace-nowrap">{row.type}</td>
-                      <td className="py-3 px-3 font-mono text-slate-700 whitespace-nowrap">{row.model}</td>
+                      <td className="py-3 px-3 text-slate-700 whitespace-nowrap">{row.model}</td>
                       <td className="py-3 px-3 font-mono text-slate-600 whitespace-nowrap">{row.ip}</td>
                       <td className="py-3 px-3 whitespace-nowrap">
                         {row.online ? (
@@ -305,7 +311,7 @@ export const DevicesPage: React.FC<{
                           </span>
                         )}
                       </td>
-                      <td className="py-3 pl-3 text-right font-mono text-slate-600 whitespace-nowrap">
+                      <td className="py-3 pl-3 text-right text-slate-600 whitespace-nowrap">
                         {row.lastSeen}
                       </td>
                     </tr>
@@ -317,15 +323,15 @@ export const DevicesPage: React.FC<{
         </div>
 
         {/* Right: 3D Portal Topology */}
-        <div className="xl:col-span-5 warehouse-panel p-5 flex flex-col justify-between">
+        <div className="xl:col-span-5 min-w-0 warehouse-panel warehouse-card flex flex-col justify-between gap-4">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-semibold text-slate-900">3D Portal &amp; Rack Topology</h2>
-            <span className="text-xs font-mono text-slate-500">ANT-1..4 · IR-1/2 · 2.5m Rack</span>
+            <h2 className="warehouse-section-title">Dock door view</h2>
+            <span className="text-xs text-slate-500">ANT-1..4 · IR-1/2 · 2.5m Rack</span>
           </div>
           <div className="flex-1">
             <Warehouse3DScene
               showTopologyLabels={true}
-              cartProgressPct={isLive ? 50 : snapshot.simulationState.activeCartProgressPct}
+              cartProgressPct={isLive ? undefined : snapshot.simulationState.activeCartProgressPct}
               rfidActive={isLive ? Boolean(rfidEp?.ok && rfidEp.serviceStatus === 'CONNECTED') : true}
               irActive={isLive ? false : snapshot.simulationState.irSensorsOperational}
               bleOnline={isLive ? Boolean(bleEp?.ok && bleEp.serviceStatus === 'CONNECTED') : snapshot.simulationState.gw1Connected}
@@ -336,68 +342,64 @@ export const DevicesPage: React.FC<{
       </div>
 
       {/* Interactive Live Aperture Gateway REST APIs + Diagnostics & Data Inspector */}
-      <div className="warehouse-panel p-5 space-y-4">
+      <div className="warehouse-panel warehouse-card space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-sm font-semibold text-slate-900">Aperture Gateway REST API Endpoints &amp; Diagnostics</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Real-time latest and historical telemetry endpoints · Click any endpoint card to inspect decoded records or raw JSON
-            </p>
+            <h2 className="warehouse-section-title">Sensor readings</h2>
           </div>
-          <span className="text-xs font-mono text-slate-500">
-            Last Sync: {snapshot.liveGateway.lastSyncAt ? fmtAgo(snapshot.liveGateway.lastSyncAt) : '—'} · Last Success:{' '}
+          <span className="text-xs text-slate-500">
+            Last check: {snapshot.liveGateway.lastSyncAt ? fmtAgo(snapshot.liveGateway.lastSyncAt) : '—'} · Last update:{' '}
             {snapshot.liveGateway.lastSuccessAt ? fmtAgo(snapshot.liveGateway.lastSuccessAt) : 'Never'}
           </span>
         </div>
 
         {/* API Diagnostics Summary Row */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 text-xs">
           <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
             <div className="text-slate-500">UHF RFID Latest / History</div>
-            <div className="mt-1 font-mono font-semibold text-slate-900">
+            <div className="mt-1 font-semibold text-slate-900">
               {snapshot.liveGateway.rfidServiceStatus} / {rfidHistEp?.serviceStatus ?? 'DISCONNECTED'}
             </div>
-            <div className="text-[11px] font-mono text-slate-500 mt-0.5">
+            <div className="text-caption text-slate-500 mt-0.5">
               Freshness: {rfidEp?.freshnessSec !== null && rfidEp?.freshnessSec !== undefined ? `${rfidEp.freshnessSec}s` : 'Unavailable'}
             </div>
           </div>
           <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
             <div className="text-slate-500">BLE Latest / History</div>
-            <div className="mt-1 font-mono font-semibold text-slate-900">
+            <div className="mt-1 font-semibold text-slate-900">
               {snapshot.liveGateway.bleServiceStatus} / {bleHistEp?.serviceStatus ?? 'DISCONNECTED'}
             </div>
-            <div className="text-[11px] font-mono text-slate-500 mt-0.5">
+            <div className="text-caption text-slate-500 mt-0.5">
               Freshness: {bleEp?.freshnessSec !== null && bleEp?.freshnessSec !== undefined ? `${bleEp.freshnessSec}s` : 'Unavailable'}
             </div>
           </div>
           <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
-            <div className="text-slate-500">Last Successful Sync</div>
-            <div className="mt-1 font-mono font-semibold text-slate-900 truncate">
+            <div className="text-slate-500">Last update</div>
+            <div className="mt-1 font-semibold text-slate-900 truncate">
               {snapshot.liveGateway.lastSuccessAt
                 ? new Date(snapshot.liveGateway.lastSuccessAt).toLocaleTimeString('en-US', { hour12: false })
                 : 'None'}
             </div>
-            <div className="text-[11px] font-mono text-slate-500 mt-0.5">
+            <div className="text-caption text-slate-500 mt-0.5">
               {snapshot.liveGateway.lastSuccessAt ? fmtAgo(snapshot.liveGateway.lastSuccessAt) : 'Awaiting connection'}
             </div>
           </div>
           <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
-            <div className="text-slate-500">Last API / Processing Error</div>
+            <div className="text-slate-500">Connection status</div>
             <div
-              className={`mt-1 font-mono text-[11px] font-medium truncate ${
+              className={`mt-1 text-caption font-medium truncate ${
                 recentErrors.length > 0 ? 'text-red-700' : 'text-emerald-700'
               }`}
-              title={recentErrors[0] ?? 'None'}
             >
-              {recentErrors[0] ?? 'None (All endpoints healthy)'}
+              {recentErrors.length ? 'Check device connections' : 'No connection issues'}
             </div>
-            <div className="text-[11px] font-mono text-slate-500 mt-0.5">
-              {recentErrors.length > 1 ? `+${recentErrors.length - 1} more` : 'No credentials exposed'}
+            <div className="text-caption text-slate-500 mt-0.5">
+              {recentErrors.length > 1 ? '+' + (recentErrors.length - 1) + ' more' : null}
             </div>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           {snapshot.liveGateway.endpoints.map((ep) => {
             const selected = activeApi === ep.key;
             return (
@@ -405,6 +407,7 @@ export const DevicesPage: React.FC<{
                 key={ep.key}
                 type="button"
                 onClick={() => void handleSelectApi(ep.key)}
+                aria-pressed={selected}
                 className={`text-left border rounded-lg p-3.5 transition-colors ${
                   selected
                     ? 'border-accent bg-accent-tint/70 ring-1 ring-accent'
@@ -412,30 +415,27 @@ export const DevicesPage: React.FC<{
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-slate-900">{ep.label}</span>
+                  <span className="text-xs font-semibold text-slate-900">{readingLabels[ep.key]}</span>
                   <span
-                    className={`text-[11px] font-mono font-semibold ${
+                    className={`text-caption font-semibold ${
                       ep.ok ? 'text-emerald-700' : 'text-red-700'
                     }`}
                   >
-                    {ep.ok ? `${ep.latencyMs ?? 0} ms` : 'ERR'}
+                    {ep.ok ? 'Online' : 'Offline'}
                   </span>
                 </div>
-                <div className="font-mono text-[11px] text-slate-500 truncate mt-1" title={ep.url}>
-                  {ep.url}
-                </div>
-                <div className="mt-2 flex items-center justify-between text-[11px] font-mono">
+                <div className="mt-2 flex items-center justify-between text-caption">
                   <span className="text-slate-700">
                     {ep.recordCount} {ep.key.includes('history') ? 'batches' : 'records'} ·{' '}
                     {ep.freshnessSec !== null ? `${ep.freshnessSec}s` : 'N/A'}
                   </span>
                   <span className="text-accent font-medium">
-                    {selected ? 'Inspecting' : ep.serviceStatus}
+                    {selected ? 'Selected' : ep.serviceStatus === 'EMPTY' ? 'No readings' : ''}
                   </span>
                 </div>
                 {!ep.ok && ep.error && (
-                  <div className="mt-1.5 text-[10px] font-mono text-red-700 truncate" title={ep.error}>
-                    {ep.error}
+                  <div className="mt-1.5 text-xs text-red-700">
+                    No connection
                   </div>
                 )}
               </button>
@@ -449,21 +449,19 @@ export const DevicesPage: React.FC<{
             <div className="bg-slate-50 border-b border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="font-semibold text-slate-900">{activeEndpoint.label}</span>
-                  <span className="font-mono text-[11px] text-slate-500">
-                    HTTP {activeEndpoint.httpStatus ?? '—'} ·{' '}
+                  <span className="font-semibold text-slate-900">{readingLabels[activeEndpoint.key]}</span>
+                  <span className="text-caption text-slate-500">
                     {activeEndpoint.ok
                       ? `${activeEndpoint.recordCount} items (${activeEndpoint.serviceStatus})`
-                      : activeEndpoint.error ?? 'Disconnected'}
+                      : 'No connection'}
                   </span>
                   {((activeApi === 'rfid_history' && snapshot.liveGateway.rfidHistory.staleFromCache) ||
                     (activeApi === 'ble_history' && snapshot.liveGateway.bleHistory.staleFromCache)) && (
-                    <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-mono text-[10px] font-semibold">
-                      Historical (Cached — Live API Disconnected)
+                    <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-caption font-semibold">
+                      Saved readings · Live connection lost
                     </span>
                   )}
                 </div>
-                <div className="font-mono text-[11px] text-slate-600 truncate">{activeEndpoint.url}</div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -475,27 +473,27 @@ export const DevicesPage: React.FC<{
                       onChange={(e) => setHistoryRange(e.target.value as 'ALL' | '15M' | '1H' | 'CUSTOM')}
                       className="border border-slate-300 rounded px-2 py-1 text-xs bg-white text-slate-800"
                     >
-                      <option value="ALL">All Retained</option>
+                      <option value="ALL">All readings</option>
                       <option value="15M">Last 15m</option>
                       <option value="1H">Last 1h</option>
-                      <option value="CUSTOM">Custom Range</option>
+                      <option value="CUSTOM">Custom dates</option>
                     </select>
                     {historyRange === 'CUSTOM' && (
-                      <div className="flex items-center gap-1.5 text-[11px]">
+                      <div className="flex items-center gap-1.5 text-caption">
                         <input
                           type="datetime-local"
                           aria-label="History start time"
                           value={historyFrom}
                           onChange={(e) => setHistoryFrom(e.target.value)}
-                          className="border border-slate-300 rounded px-1.5 py-1 bg-white font-mono"
+                          className="border border-slate-300 rounded px-1.5 py-1 bg-white"
                         />
-                        <span className="text-slate-400">to</span>
+                        <span className="text-slate-600">to</span>
                         <input
                           type="datetime-local"
                           aria-label="History end time"
                           value={historyTo}
                           onChange={(e) => setHistoryTo(e.target.value)}
-                          className="border border-slate-300 rounded px-1.5 py-1 bg-white font-mono"
+                          className="border border-slate-300 rounded px-1.5 py-1 bg-white"
                         />
                       </div>
                     )}
@@ -509,13 +507,12 @@ export const DevicesPage: React.FC<{
                   </>
                 )}
 
-                <div className="flex items-center gap-1 p-0.5 bg-slate-200/70 rounded-md text-xs">
+                <div role="group" aria-label="Readings view" className="warehouse-toggle-group flex items-center text-xs">
                   <button
                     type="button"
                     onClick={() => setViewMode('table')}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded ${
-                      viewMode === 'table' ? 'bg-white text-slate-900 font-semibold shadow-xs' : 'text-slate-600'
-                    }`}
+                    aria-pressed={viewMode === 'table'}
+                    className="warehouse-toggle-option"
                   >
                     <TableIcon className="w-3.5 h-3.5" />
                     Table
@@ -523,12 +520,11 @@ export const DevicesPage: React.FC<{
                   <button
                     type="button"
                     onClick={() => setViewMode('json')}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded ${
-                      viewMode === 'json' ? 'bg-white text-slate-900 font-semibold shadow-xs' : 'text-slate-600'
-                    }`}
+                    aria-pressed={viewMode === 'json'}
+                    className="warehouse-toggle-option"
                   >
                     <Code2 className="w-3.5 h-3.5" />
-                    Raw JSON
+                    Data details
                   </button>
                 </div>
 
@@ -539,13 +535,13 @@ export const DevicesPage: React.FC<{
                   className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                 >
                   <RefreshCw className={`w-3 h-3 ${refreshingLive ? 'animate-spin' : ''}`} />
-                  Fetch Live
+                  Refresh
                 </button>
               </div>
             </div>
 
             {viewMode === 'json' ? (
-              <pre className="p-4 text-[11px] font-mono bg-slate-950 text-slate-100 overflow-x-auto max-h-96 overflow-y-auto">
+              <pre className="p-4 text-caption font-mono bg-slate-950 text-slate-100 overflow-x-auto max-h-96 overflow-y-auto">
                 {JSON.stringify(selectedApiPayload, null, 2)}
               </pre>
             ) : (
@@ -566,11 +562,11 @@ export const DevicesPage: React.FC<{
                       {snapshot.liveGateway.rfidLatest.records.map((r, i) => (
                         <tr key={`${r.epc}-${r.ant}-${r.timestamp}-${i}`} className="hover:bg-slate-50">
                           <td className="py-2 px-3 font-mono font-medium text-slate-900">{r.epc}</td>
-                          <td className="py-2 px-3 font-mono text-accent">{r.antennaId}</td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums">
+                          <td className="py-2 px-3 text-accent">{r.antennaId}</td>
+                          <td className="py-2 px-3 text-right tabular-nums">
                             {r.rssiDbm !== null ? `${r.rssiDbm} dBm` : '—'}
                           </td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums">{r.count ?? '—'}</td>
+                          <td className="py-2 px-3 text-right tabular-nums">{r.count ?? '—'}</td>
                           <td className="py-2 px-3 font-mono text-slate-600">{r.serialno}</td>
                           <td className="py-2 px-3 font-mono text-slate-500" title={`Raw: ${r.rawTimestamp ?? r.timestamp}`}>
                             {r.timestamp}
@@ -581,8 +577,8 @@ export const DevicesPage: React.FC<{
                         <tr>
                           <td colSpan={6} className="py-8 text-center text-slate-500">
                             {rfidEp?.ok
-                              ? 'Connected to UHF RFID gateway, no active tag reads in latest response.'
-                              : 'UHF RFID latest telemetry unavailable — gateway disconnected or unreachable.'}
+                              ? 'Connected. No tag reads yet.'
+                              : 'No live RFID readings.'}
                           </td>
                         </tr>
                       )}
@@ -604,11 +600,11 @@ export const DevicesPage: React.FC<{
                     <tbody className="divide-y divide-slate-100">
                       {filteredRfidHistoryBatches.map((b, i) => (
                         <tr key={`${b.receivedAt}-${i}`} className="hover:bg-slate-50">
-                          <td className="py-2 px-3 font-mono text-slate-900">{b.receivedAt}</td>
+                          <td className="py-2 px-3 text-slate-900">{b.receivedAt}</td>
                           <td className="py-2 px-3 font-mono text-slate-600">{b.serialnos.join(', ') || '—'}</td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums">{b.recordCount}</td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums text-accent">{b.uniqueEpcs}</td>
-                          <td className="py-2 px-3 font-mono text-slate-600">
+                          <td className="py-2 px-3 text-right tabular-nums">{b.recordCount}</td>
+                          <td className="py-2 px-3 text-right tabular-nums text-accent">{b.uniqueEpcs}</td>
+                          <td className="py-2 px-3 text-slate-600">
                             {b.antennas.map((a) => `ANT-${a}`).join(', ')}
                           </td>
                         </tr>
@@ -642,27 +638,27 @@ export const DevicesPage: React.FC<{
                         <tr key={`${b.dmac}-${b.frameType}-${i}`} className="hover:bg-slate-50">
                           <td className="py-2 px-3 font-mono font-medium text-slate-900">{b.dmac}</td>
                           <td className="py-2 px-3 text-slate-700">{b.frameLabel}</td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums">
+                          <td className="py-2 px-3 text-right tabular-nums">
                             {b.rssiDbm !== null ? `${b.rssiDbm} dBm` : '—'}
                           </td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums">
+                          <td className="py-2 px-3 text-right tabular-nums">
                             {b.tempC !== null ? `${b.tempC.toFixed(1)} °C` : '—'}
                           </td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums">
+                          <td className="py-2 px-3 text-right tabular-nums">
                             {b.motionEnergy !== null ? b.motionEnergy.toFixed(3) : '—'}
                           </td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums">
+                          <td className="py-2 px-3 text-right tabular-nums">
                             {b.vbattMv !== null ? `${b.vbattMv} mV` : '—'}
                           </td>
-                          <td className="py-2 px-3 font-mono text-slate-500">{b.time}</td>
+                          <td className="py-2 px-3 text-slate-500">{b.time}</td>
                         </tr>
                       ))}
                       {snapshot.liveGateway.bleLatest.beacons.length === 0 && (
                         <tr>
                           <td colSpan={7} className="py-8 text-center text-slate-500">
                             {bleEp?.ok
-                              ? 'Connected to BLE gateway, no beacon advertisements in latest response.'
-                              : 'BLE latest telemetry unavailable — gateway disconnected or unreachable.'}
+                              ? 'Connected. No beacon readings yet.'
+                              : 'No live BLE readings.'}
                           </td>
                         </tr>
                       )}
@@ -685,12 +681,12 @@ export const DevicesPage: React.FC<{
                     <tbody className="divide-y divide-slate-100">
                       {filteredBleHistoryBatches.map((b, i) => (
                         <tr key={`${b.receivedAt}-${i}`} className="hover:bg-slate-50">
-                          <td className="py-2 px-3 font-mono text-slate-900">{b.receivedAt}</td>
+                          <td className="py-2 px-3 text-slate-900">{b.receivedAt}</td>
                           <td className="py-2 px-3 font-mono text-slate-600">{b.gmac}</td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums">{b.totalObjects}</td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums text-accent">{b.uniqueDmacs}</td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums">{b.ksensorCount}</td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums">{b.type8Count}</td>
+                          <td className="py-2 px-3 text-right tabular-nums">{b.totalObjects}</td>
+                          <td className="py-2 px-3 text-right tabular-nums text-accent">{b.uniqueDmacs}</td>
+                          <td className="py-2 px-3 text-right tabular-nums">{b.ksensorCount}</td>
+                          <td className="py-2 px-3 text-right tabular-nums">{b.type8Count}</td>
                         </tr>
                       ))}
                       {filteredBleHistoryBatches.length === 0 && (
@@ -714,7 +710,7 @@ export const DevicesPage: React.FC<{
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
           <div className="warehouse-panel max-w-md w-full p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-              <h3 className="text-sm font-semibold text-slate-900">Configure Hardware Device</h3>
+              <h3 className="warehouse-subsection-title">Device settings</h3>
               <button type="button" onClick={() => setShowModal(false)} className="text-slate-500">
                 <X className="w-4 h-4" />
               </button>
@@ -748,7 +744,7 @@ export const DevicesPage: React.FC<{
                   type="text"
                   value={ipAddress}
                   onChange={(e) => setIpAddress(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
                 />
               </div>
               <div>
@@ -758,7 +754,7 @@ export const DevicesPage: React.FC<{
                   type="number"
                   value={port}
                   onChange={(e) => setPort(e.target.value)}
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
+                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
                 />
               </div>
               <div className="pt-2 flex justify-end gap-2">

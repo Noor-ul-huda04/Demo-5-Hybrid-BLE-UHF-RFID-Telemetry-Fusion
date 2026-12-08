@@ -1,12 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, type User as FirebaseUser } from 'firebase/auth';
-import { auth, signInOperatorWithGoogle, signOutOperator } from './firebase.ts';
 import type { MlAuthSessionInfo, MlOperatorRole, UserRole } from '../types/telemetry.ts';
 
 interface AuthContextValue {
-  firebaseUser: FirebaseUser | null;
-  authReady: boolean;
-  localToken: string | null;
   session: MlAuthSessionInfo;
   hasLocalOperators: boolean;
   effectiveRole: UserRole;
@@ -15,12 +10,10 @@ interface AuthContextValue {
   authModalOpen: boolean;
   openAuthModal: () => void;
   closeAuthModal: () => void;
-  signInGoogle: () => Promise<void>;
   signInLocal: (params: {
     email: string;
     password: string;
     operatorName?: string;
-    role?: MlOperatorRole;
   }) => Promise<MlAuthSessionInfo>;
   signOutAll: () => Promise<void>;
   refreshSession: () => Promise<void>;
@@ -52,8 +45,6 @@ function normalizeUiRole(role: MlOperatorRole | undefined): UserRole {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [firebaseUser, setFirebaseUser] = useState<FirebaseUser | null>(null);
-  const [authReady, setAuthReady] = useState(false);
   // In-memory only: never persisted to localStorage or sessionStorage
   const [localToken, setLocalToken] = useState<string | null>(null);
   const localTokenRef = useRef<string | null>(null);
@@ -69,19 +60,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (activeLocal) {
       return { Authorization: `Bearer ${activeLocal}` };
     }
-    if (firebaseUser) {
-      try {
-        const idToken = await firebaseUser.getIdToken();
-        return { Authorization: `Bearer ${idToken}` };
-      } catch {
-        return {};
-      }
-    }
     return {};
-  }, [firebaseUser]);
+  }, []);
 
   const refreshSession = useCallback(async () => {
     try {
+      const token = localTokenRef.current;
       const headers = await getAuthHeaders();
       const res = await fetch('/api/auth/me', { headers });
       if (!res.ok) return;
@@ -89,6 +73,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         session: MlAuthSessionInfo;
         hasLocalOperators: boolean;
       };
+      if (token !== localTokenRef.current) return;
       setSession(data.session);
       setHasLocalOperators(Boolean(data.hasLocalOperators));
       if (data.session.role !== 'ADMIN') {
@@ -100,29 +85,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [getAuthHeaders]);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, (user) => {
-      setFirebaseUser(user);
-      setAuthReady(true);
-    });
-    return () => unsub();
-  }, []);
-
-  useEffect(() => {
-    if (!authReady) return;
     void refreshSession();
-  }, [authReady, firebaseUser, localToken, refreshSession]);
-
-  const signInGoogle = useCallback(async () => {
-    await signInOperatorWithGoogle();
-    setAuthModalOpen(false);
-  }, []);
+  }, [localToken, refreshSession]);
 
   const signInLocal = useCallback(
     async (params: {
       email: string;
       password: string;
       operatorName?: string;
-      role?: MlOperatorRole;
     }): Promise<MlAuthSessionInfo> => {
       const res = await fetch('/api/auth/session', {
         method: 'POST',
@@ -161,12 +131,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       localTokenRef.current = null;
       setLocalToken(null);
     }
-    if (firebaseUser) {
-      await signOutOperator();
-    }
     setPreviewRole(null);
     setSession(DEFAULT_SESSION);
-  }, [firebaseUser]);
+  }, []);
 
   const authFetch = useCallback(
     async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
@@ -221,9 +188,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [session, previewRole]);
 
   const value: AuthContextValue = {
-    firebaseUser,
-    authReady,
-    localToken,
     session,
     hasLocalOperators,
     effectiveRole,
@@ -232,7 +196,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     authModalOpen,
     openAuthModal: () => setAuthModalOpen(true),
     closeAuthModal: () => setAuthModalOpen(false),
-    signInGoogle,
     signInLocal,
     signOutAll,
     refreshSession,

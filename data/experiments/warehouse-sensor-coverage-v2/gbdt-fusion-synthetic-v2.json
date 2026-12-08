@@ -1,0 +1,6711 @@
+{
+  "model_version": "gbdt-fusion-synthetic-v2",
+  "model_name": "D5 GBDT synthetic-augmented candidate",
+  "run_id": "gbdt-fusion-synthetic-v2",
+  "dataset_version_id": "DSV-20261208164604-FF66-SYNTHETIC-V2",
+  "trained_at": "2026-12-08T19:34:48.109658+00:00",
+  "algorithm": "Multi-class softmax GBDT with native missing branches",
+  "feature_names": [
+    "rssiMeanDbm",
+    "rssiMaxDbm",
+    "rssiTimeSlopeDbmPerSec",
+    "readCount",
+    "antennaDiversity",
+    "antennaProgressionScore",
+    "bleMotionEnergy",
+    "blePacketFreshnessSec",
+    "epcBleMappingConfidence",
+    "irGateConfirmed",
+    "irDirectionScore",
+    "phaseDeltaRad",
+    "dopplerHz"
+  ],
+  "class_labels": [
+    "GENUINE_CROSSING",
+    "STATIONARY_STRAY",
+    "UNCERTAIN"
+  ],
+  "base_scores": [
+    -1.094644,
+    -1.106596,
+    -1.094644
+  ],
+  "learning_rate": 0.07,
+  "trees_per_round": [
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "readCount",
+          "threshold": 6.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -1.72115,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": 0.087528
+            },
+            "right": {
+              "leaf_value": -0.644816
+            }
+          },
+          "right": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.9299,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.232634
+            },
+            "right": {
+              "leaf_value": 0.311961
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.6369,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": -0.546243
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.3103,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.340739
+            },
+            "right": {
+              "leaf_value": 1.090267
+            }
+          }
+        }
+      },
+      {
+        "feature": "antennaProgressionScore",
+        "threshold": 0.38805,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "irGateConfirmed",
+          "threshold": 0.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 5.15655,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.870385
+            },
+            "right": {
+              "leaf_value": -0.524136
+            }
+          },
+          "right": {
+            "feature": "dopplerHz",
+            "threshold": -6.41605,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.592083
+            },
+            "right": {
+              "leaf_value": -0.095999
+            }
+          }
+        },
+        "right": {
+          "feature": "readCount",
+          "threshold": 2.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -0.78795,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.095878
+            },
+            "right": {
+              "leaf_value": 0.804874
+            }
+          },
+          "right": {
+            "feature": "irGateConfirmed",
+            "threshold": 0.5,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.199969
+            },
+            "right": {
+              "leaf_value": -0.670597
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.45055,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": 4.5288,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.414725
+            },
+            "right": {
+              "leaf_value": -0.042936
+            }
+          },
+          "right": {
+            "feature": "irGateConfirmed",
+            "threshold": 0.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.328429
+            },
+            "right": {
+              "leaf_value": -0.3244
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 1.347106
+          },
+          "right": {
+            "leaf_value": -0.002106
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "readCount",
+          "threshold": 6.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.7137,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.627641
+            },
+            "right": {
+              "leaf_value": 0.100971
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 3.76645,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.040812
+            },
+            "right": {
+              "leaf_value": -0.532211
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.6369,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": -0.530956
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.3103,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.316962
+            },
+            "right": {
+              "leaf_value": 1.004198
+            }
+          }
+        }
+      },
+      {
+        "feature": "antennaProgressionScore",
+        "threshold": 0.38805,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "irGateConfirmed",
+          "threshold": 0.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 5.15655,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.80717
+            },
+            "right": {
+              "leaf_value": -0.509067
+            }
+          },
+          "right": {
+            "feature": "dopplerHz",
+            "threshold": -6.41605,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.580111
+            },
+            "right": {
+              "leaf_value": -0.088526
+            }
+          }
+        },
+        "right": {
+          "feature": "readCount",
+          "threshold": 2.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -0.78795,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.095452
+            },
+            "right": {
+              "leaf_value": 0.757853
+            }
+          },
+          "right": {
+            "feature": "irGateConfirmed",
+            "threshold": 0.5,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.195029
+            },
+            "right": {
+              "leaf_value": -0.653246
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.45055,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": 4.5288,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.40215
+            },
+            "right": {
+              "leaf_value": -0.041082
+            }
+          },
+          "right": {
+            "feature": "irGateConfirmed",
+            "threshold": 0.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.311302
+            },
+            "right": {
+              "leaf_value": -0.310156
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 1.244949
+          },
+          "right": {
+            "leaf_value": 0.000241
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "readCount",
+          "threshold": 6.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.7137,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.611307
+            },
+            "right": {
+              "leaf_value": 0.099034
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 3.76645,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.039933
+            },
+            "right": {
+              "leaf_value": -0.517336
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.6369,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": -0.516455
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.32355,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.330043
+            },
+            "right": {
+              "leaf_value": 0.940134
+            }
+          }
+        }
+      },
+      {
+        "feature": "antennaProgressionScore",
+        "threshold": 0.38935,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "irGateConfirmed",
+          "threshold": 0.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "readCount",
+            "threshold": 6.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.819104
+            },
+            "right": {
+              "leaf_value": -0.072556
+            }
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.10045,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.217214
+            },
+            "right": {
+              "leaf_value": -0.38609
+            }
+          }
+        },
+        "right": {
+          "feature": "readCount",
+          "threshold": 2.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -0.78795,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.094877
+            },
+            "right": {
+              "leaf_value": 0.716565
+            }
+          },
+          "right": {
+            "feature": "irGateConfirmed",
+            "threshold": 0.5,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.204542
+            },
+            "right": {
+              "leaf_value": -0.636545
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.45055,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": 4.5288,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.389823
+            },
+            "right": {
+              "leaf_value": -0.038527
+            }
+          },
+          "right": {
+            "feature": "irGateConfirmed",
+            "threshold": 0.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.296092
+            },
+            "right": {
+              "leaf_value": -0.296044
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 1.157876
+          },
+          "right": {
+            "leaf_value": 0.002324
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "readCount",
+          "threshold": 6.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -1.72115,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": 0.106158
+            },
+            "right": {
+              "leaf_value": -0.595652
+            }
+          },
+          "right": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.9299,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.215011
+            },
+            "right": {
+              "leaf_value": 0.291069
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.6369,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": -0.502922
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.3103,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.273042
+            },
+            "right": {
+              "leaf_value": 0.867425
+            }
+          }
+        }
+      },
+      {
+        "feature": "antennaProgressionScore",
+        "threshold": 0.38935,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "irGateConfirmed",
+          "threshold": 0.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "readCount",
+            "threshold": 6.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.765506
+            },
+            "right": {
+              "leaf_value": -0.069948
+            }
+          },
+          "right": {
+            "feature": "dopplerHz",
+            "threshold": -6.41605,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.561301
+            },
+            "right": {
+              "leaf_value": -0.080821
+            }
+          }
+        },
+        "right": {
+          "feature": "readCount",
+          "threshold": 2.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -0.78795,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.094144
+            },
+            "right": {
+              "leaf_value": 0.679301
+            }
+          },
+          "right": {
+            "feature": "irGateConfirmed",
+            "threshold": 0.5,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.19935
+            },
+            "right": {
+              "leaf_value": -0.6215
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.3567,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": 6.75615,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.412704
+            },
+            "right": {
+              "leaf_value": 0.048187
+            }
+          },
+          "right": {
+            "feature": "irGateConfirmed",
+            "threshold": 0.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.229877
+            },
+            "right": {
+              "leaf_value": -0.289609
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 1.089907
+          },
+          "right": {
+            "leaf_value": 0.004589
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": 2.80865,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -1.66015,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.227592
+            },
+            "right": {
+              "leaf_value": -0.643502
+            }
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.53355,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.208003
+            },
+            "right": {
+              "leaf_value": -0.225906
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.6369,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": -0.574858
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.41645,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.153525
+            },
+            "right": {
+              "leaf_value": 0.748617
+            }
+          }
+        }
+      },
+      {
+        "feature": "antennaProgressionScore",
+        "threshold": 0.38935,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "irGateConfirmed",
+          "threshold": 0.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 5.15655,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.664113
+            },
+            "right": {
+              "leaf_value": -0.497891
+            }
+          },
+          "right": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.54175,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.402342
+            },
+            "right": {
+              "leaf_value": 0.125781
+            }
+          }
+        },
+        "right": {
+          "feature": "readCount",
+          "threshold": 2.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": 6.38885,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.642972
+            },
+            "right": {
+              "leaf_value": -0.110659
+            }
+          },
+          "right": {
+            "feature": "irGateConfirmed",
+            "threshold": 0.5,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.194568
+            },
+            "right": {
+              "leaf_value": -0.607474
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.3567,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.722,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.371636
+            },
+            "right": {
+              "leaf_value": 0.368794
+            }
+          },
+          "right": {
+            "feature": "irGateConfirmed",
+            "threshold": 0.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.217847
+            },
+            "right": {
+              "leaf_value": -0.275525
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 1.033009
+          },
+          "right": {
+            "leaf_value": 0.007304
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": 2.80865,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.77285,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.625119
+            },
+            "right": {
+              "leaf_value": -0.138991
+            }
+          },
+          "right": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": 3.1006,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.212375
+            },
+            "right": {
+              "leaf_value": -0.223288
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.6369,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": -0.56121
+          },
+          "right": {
+            "feature": "readCount",
+            "threshold": 4.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.022984
+            },
+            "right": {
+              "leaf_value": 0.640191
+            }
+          }
+        }
+      },
+      {
+        "feature": "readCount",
+        "threshold": 6.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "irGateConfirmed",
+          "threshold": 0.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 5.27205,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.591328
+            },
+            "right": {
+              "leaf_value": -0.552324
+            }
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.187,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.136151
+            },
+            "right": {
+              "leaf_value": -0.525427
+            }
+          }
+        },
+        "right": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.1332,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": 0.392589
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.26615,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.026813
+            },
+            "right": {
+              "leaf_value": -0.572188
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.45055,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": 4.5288,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.358912
+            },
+            "right": {
+              "leaf_value": -0.023841
+            }
+          },
+          "right": {
+            "feature": "irGateConfirmed",
+            "threshold": 0.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.260568
+            },
+            "right": {
+              "leaf_value": -0.256099
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.976502
+          },
+          "right": {
+            "leaf_value": 0.00795
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": 2.80865,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -1.66015,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.206802
+            },
+            "right": {
+              "leaf_value": -0.618659
+            }
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.53355,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.210301
+            },
+            "right": {
+              "leaf_value": -0.217375
+            }
+          }
+        },
+        "right": {
+          "feature": "antennaProgressionScore",
+          "threshold": 0.50975,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": -4.94335,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.449959
+            },
+            "right": {
+              "leaf_value": -0.168351
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 3.77155,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.78226
+            },
+            "right": {
+              "leaf_value": -0.153862
+            }
+          }
+        }
+      },
+      {
+        "feature": "antennaProgressionScore",
+        "threshold": 0.38935,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "irGateConfirmed",
+          "threshold": 0.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "readCount",
+            "threshold": 6.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.652682
+            },
+            "right": {
+              "leaf_value": -0.081612
+            }
+          },
+          "right": {
+            "feature": "dopplerHz",
+            "threshold": -6.41605,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.538882
+            },
+            "right": {
+              "leaf_value": -0.054019
+            }
+          }
+        },
+        "right": {
+          "feature": "readCount",
+          "threshold": 2.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -0.78795,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.112249
+            },
+            "right": {
+              "leaf_value": 0.598158
+            }
+          },
+          "right": {
+            "feature": "irGateConfirmed",
+            "threshold": 0.5,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.19561
+            },
+            "right": {
+              "leaf_value": -0.582881
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.3567,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": 6.75615,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.379613
+            },
+            "right": {
+              "leaf_value": 0.065764
+            }
+          },
+          "right": {
+            "feature": "irGateConfirmed",
+            "threshold": 0.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.204635
+            },
+            "right": {
+              "leaf_value": -0.252459
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.926019
+          },
+          "right": {
+            "leaf_value": 0.008707
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": 2.80865,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.77285,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.601973
+            },
+            "right": {
+              "leaf_value": -0.122981
+            }
+          },
+          "right": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": 3.1006,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.213449
+            },
+            "right": {
+              "leaf_value": -0.215111
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.6369,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": -0.541897
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.3255,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.005143
+            },
+            "right": {
+              "leaf_value": 0.588789
+            }
+          }
+        }
+      },
+      {
+        "feature": "readCount",
+        "threshold": 6.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "irGateConfirmed",
+          "threshold": 0.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 5.27205,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.533682
+            },
+            "right": {
+              "leaf_value": -0.532054
+            }
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.187,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.136138
+            },
+            "right": {
+              "leaf_value": -0.503952
+            }
+          }
+        },
+        "right": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.1332,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": 0.394455
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.26615,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.023519
+            },
+            "right": {
+              "leaf_value": -0.551061
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.45055,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": 5.01665,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.33525
+            },
+            "right": {
+              "leaf_value": -0.009064
+            }
+          },
+          "right": {
+            "feature": "irGateConfirmed",
+            "threshold": 0.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.242072
+            },
+            "right": {
+              "leaf_value": -0.232905
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.891602
+          },
+          "right": {
+            "leaf_value": 0.007852
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "readCount",
+          "threshold": 10.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": 1.2397,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.604358
+            },
+            "right": {
+              "leaf_value": -0.254659
+            }
+          },
+          "right": {
+            "leaf_value": 0.068273
+          }
+        },
+        "right": {
+          "feature": "blePacketFreshnessSec",
+          "threshold": 4.85905,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.41645,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.110635
+            },
+            "right": {
+              "leaf_value": 0.622851
+            }
+          },
+          "right": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.78545,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.553114
+            },
+            "right": {
+              "leaf_value": 0.193558
+            }
+          }
+        }
+      },
+      {
+        "feature": "readCount",
+        "threshold": 6.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "irGateConfirmed",
+          "threshold": 0.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 5.27205,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.505737
+            },
+            "right": {
+              "leaf_value": -0.51851
+            }
+          },
+          "right": {
+            "feature": "antennaDiversity",
+            "threshold": 1.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.072575
+            },
+            "right": {
+              "leaf_value": -0.509729
+            }
+          }
+        },
+        "right": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.1332,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": 0.38961
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.26615,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.017775
+            },
+            "right": {
+              "leaf_value": -0.540038
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.3567,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.722,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.330068
+            },
+            "right": {
+              "leaf_value": 0.374551
+            }
+          },
+          "right": {
+            "feature": "irGateConfirmed",
+            "threshold": 0.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.192168
+            },
+            "right": {
+              "leaf_value": -0.230911
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.851609
+          },
+          "right": {
+            "leaf_value": 0.008799
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": 2.80865,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -1.66015,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.175247
+            },
+            "right": {
+              "leaf_value": -0.587788
+            }
+          },
+          "right": {
+            "feature": "dopplerHz",
+            "threshold": 11.24215,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.201097
+            },
+            "right": {
+              "leaf_value": 0.217348
+            }
+          }
+        },
+        "right": {
+          "feature": "antennaProgressionScore",
+          "threshold": 0.50975,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": -4.94335,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.398922
+            },
+            "right": {
+              "leaf_value": -0.173351
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 3.77155,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.676568
+            },
+            "right": {
+              "leaf_value": -0.163024
+            }
+          }
+        }
+      },
+      {
+        "feature": "antennaProgressionScore",
+        "threshold": 0.38935,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "irGateConfirmed",
+          "threshold": 0.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.7302,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.305414
+            },
+            "right": {
+              "leaf_value": 0.540893
+            }
+          },
+          "right": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.54175,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.369063
+            },
+            "right": {
+              "leaf_value": 0.160909
+            }
+          }
+        },
+        "right": {
+          "feature": "readCount",
+          "threshold": 2.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": 6.38885,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.541947
+            },
+            "right": {
+              "leaf_value": -0.150027
+            }
+          },
+          "right": {
+            "feature": "irGateConfirmed",
+            "threshold": 0.5,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.198776
+            },
+            "right": {
+              "leaf_value": -0.551545
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.70015,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.3567,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.291073
+            },
+            "right": {
+              "leaf_value": -0.02104
+            }
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.88665,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.73014
+            },
+            "right": {
+              "leaf_value": -0.212654
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.815232
+          },
+          "right": {
+            "leaf_value": 0.007013
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "readCount",
+          "threshold": 10.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": 1.2397,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.585815
+            },
+            "right": {
+              "leaf_value": -0.235289
+            }
+          },
+          "right": {
+            "leaf_value": 0.07896
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.6369,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": -0.513606
+          },
+          "right": {
+            "feature": "readCount",
+            "threshold": 4.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.052427
+            },
+            "right": {
+              "leaf_value": 0.500457
+            }
+          }
+        }
+      },
+      {
+        "feature": "readCount",
+        "threshold": 6.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "irGateConfirmed",
+          "threshold": 0.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.7302,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.353761
+            },
+            "right": {
+              "leaf_value": 0.475858
+            }
+          },
+          "right": {
+            "feature": "antennaDiversity",
+            "threshold": 1.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.081841
+            },
+            "right": {
+              "leaf_value": -0.490078
+            }
+          }
+        },
+        "right": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.1332,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": 0.387554
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.26615,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.001009
+            },
+            "right": {
+              "leaf_value": -0.523718
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.70015,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "irGateConfirmed",
+            "threshold": 0.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.025172
+            },
+            "right": {
+              "leaf_value": -0.300447
+            }
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.88665,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.702551
+            },
+            "right": {
+              "leaf_value": -0.204785
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.78843
+          },
+          "right": {
+            "leaf_value": 0.006483
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": 2.80865,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -1.66015,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.154864
+            },
+            "right": {
+              "leaf_value": -0.570206
+            }
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.53355,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.224605
+            },
+            "right": {
+              "leaf_value": -0.195625
+            }
+          }
+        },
+        "right": {
+          "feature": "antennaProgressionScore",
+          "threshold": 0.50975,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": -4.94335,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.366805
+            },
+            "right": {
+              "leaf_value": -0.175336
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 3.23685,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.629133
+            },
+            "right": {
+              "leaf_value": -0.116016
+            }
+          }
+        }
+      },
+      {
+        "feature": "readCount",
+        "threshold": 6.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "irGateConfirmed",
+          "threshold": 0.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.7302,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.34292
+            },
+            "right": {
+              "leaf_value": 0.452739
+            }
+          },
+          "right": {
+            "feature": "antennaDiversity",
+            "threshold": 1.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.082262
+            },
+            "right": {
+              "leaf_value": -0.480776
+            }
+          }
+        },
+        "right": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.1332,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": 0.383854
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.16205,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.155926
+            },
+            "right": {
+              "leaf_value": -0.497979
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.45055,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": 4.5288,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.30514
+            },
+            "right": {
+              "leaf_value": 0.009238
+            }
+          },
+          "right": {
+            "feature": "irGateConfirmed",
+            "threshold": 0.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.226322
+            },
+            "right": {
+              "leaf_value": -0.19498
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.761332
+          },
+          "right": {
+            "leaf_value": 0.007402
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "phaseDeltaRad",
+          "threshold": 1.2071,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -1.66015,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.151085
+            },
+            "right": {
+              "leaf_value": -0.584299
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 0.6312,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": 0.327138
+            },
+            "right": {
+              "leaf_value": -0.324542
+            }
+          }
+        },
+        "right": {
+          "feature": "antennaProgressionScore",
+          "threshold": 0.50975,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": -4.94335,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.34931
+            },
+            "right": {
+              "leaf_value": -0.17036
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 3.23685,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.602195
+            },
+            "right": {
+              "leaf_value": -0.115311
+            }
+          }
+        }
+      },
+      {
+        "feature": "antennaProgressionScore",
+        "threshold": 0.38935,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "readCount",
+          "threshold": 6.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.7302,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.276825
+            },
+            "right": {
+              "leaf_value": 0.487649
+            }
+          },
+          "right": {
+            "feature": "dopplerHz",
+            "threshold": -6.43695,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.517717
+            },
+            "right": {
+              "leaf_value": -0.041637
+            }
+          }
+        },
+        "right": {
+          "feature": "readCount",
+          "threshold": 2.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": 6.38885,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.493558
+            },
+            "right": {
+              "leaf_value": -0.167075
+            }
+          },
+          "right": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.3032,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.070226
+            },
+            "right": {
+              "leaf_value": -0.490357
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.3567,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": 6.75615,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.326132
+            },
+            "right": {
+              "leaf_value": 0.096619
+            }
+          },
+          "right": {
+            "feature": "irGateConfirmed",
+            "threshold": 0.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.182544
+            },
+            "right": {
+              "leaf_value": -0.195391
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.739018
+          },
+          "right": {
+            "leaf_value": 0.006601
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "readCount",
+          "threshold": 6.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": -1.9724,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.07041
+            },
+            "right": {
+              "leaf_value": -0.505885
+            }
+          },
+          "right": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.9299,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.194865
+            },
+            "right": {
+              "leaf_value": 0.217008
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.6369,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": -0.407763
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.3103,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.142116
+            },
+            "right": {
+              "leaf_value": 0.551635
+            }
+          }
+        }
+      },
+      {
+        "feature": "readCount",
+        "threshold": 6.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "irGateConfirmed",
+          "threshold": 0.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -1.0392,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.320701
+            },
+            "right": {
+              "leaf_value": 0.426592
+            }
+          },
+          "right": {
+            "feature": "antennaDiversity",
+            "threshold": 1.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.071014
+            },
+            "right": {
+              "leaf_value": -0.468528
+            }
+          }
+        },
+        "right": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.1332,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": 0.378865
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.26615,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.00118
+            },
+            "right": {
+              "leaf_value": -0.496795
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.70015,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.3567,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.25898
+            },
+            "right": {
+              "leaf_value": -0.008358
+            }
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.88665,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.673389
+            },
+            "right": {
+              "leaf_value": -0.186806
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.719775
+          },
+          "right": {
+            "leaf_value": 0.005903
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": 2.80865,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -1.66015,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.147212
+            },
+            "right": {
+              "leaf_value": -0.549331
+            }
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.53355,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.230254
+            },
+            "right": {
+              "leaf_value": -0.181287
+            }
+          }
+        },
+        "right": {
+          "feature": "blePacketFreshnessSec",
+          "threshold": 4.85905,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "antennaDiversity",
+            "threshold": 1.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.150514
+            },
+            "right": {
+              "leaf_value": 0.419921
+            }
+          },
+          "right": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.78545,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.509436
+            },
+            "right": {
+              "leaf_value": 0.146924
+            }
+          }
+        }
+      },
+      {
+        "feature": "antennaProgressionScore",
+        "threshold": 0.38935,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "phaseDeltaRad",
+          "threshold": -1.0006,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": -4.69615,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.543899
+            },
+            "right": {
+              "leaf_value": 0.106637
+            }
+          },
+          "right": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": 1.21295,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.473816
+            },
+            "right": {
+              "leaf_value": -0.150431
+            }
+          }
+        },
+        "right": {
+          "feature": "readCount",
+          "threshold": 2.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": 6.38885,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.463781
+            },
+            "right": {
+              "leaf_value": -0.175276
+            }
+          },
+          "right": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.1351,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": 0.263039
+            },
+            "right": {
+              "leaf_value": -0.433227
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.61235,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "irGateConfirmed",
+            "threshold": 0.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.031983
+            },
+            "right": {
+              "leaf_value": -0.281086
+            }
+          },
+          "right": {
+            "feature": "dopplerHz",
+            "threshold": 12.5959,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.442144
+            },
+            "right": {
+              "leaf_value": -0.24302
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.702128
+          },
+          "right": {
+            "leaf_value": 0.008303
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "phaseDeltaRad",
+          "threshold": 1.2071,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -1.66015,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.145437
+            },
+            "right": {
+              "leaf_value": -0.566095
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 0.6312,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": 0.326058
+            },
+            "right": {
+              "leaf_value": -0.30197
+            }
+          }
+        },
+        "right": {
+          "feature": "antennaProgressionScore",
+          "threshold": 0.50975,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": -4.94335,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.319592
+            },
+            "right": {
+              "leaf_value": -0.167263
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 3.23685,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.544251
+            },
+            "right": {
+              "leaf_value": -0.123527
+            }
+          }
+        }
+      },
+      {
+        "feature": "readCount",
+        "threshold": 6.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "irGateConfirmed",
+          "threshold": 0.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -1.0392,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.311459
+            },
+            "right": {
+              "leaf_value": 0.394611
+            }
+          },
+          "right": {
+            "feature": "antennaDiversity",
+            "threshold": 1.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.066249
+            },
+            "right": {
+              "leaf_value": -0.451961
+            }
+          }
+        },
+        "right": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.1332,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": 0.369478
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.16205,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.133045
+            },
+            "right": {
+              "leaf_value": -0.465692
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.45055,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 0.6808,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.057281
+            },
+            "right": {
+              "leaf_value": -0.321091
+            }
+          },
+          "right": {
+            "feature": "irGateConfirmed",
+            "threshold": 0.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.202927
+            },
+            "right": {
+              "leaf_value": -0.157283
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.68384
+          },
+          "right": {
+            "leaf_value": 0.007354
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "readCount",
+          "threshold": 10.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": 1.2397,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.543926
+            },
+            "right": {
+              "leaf_value": -0.190901
+            }
+          },
+          "right": {
+            "leaf_value": 0.114927
+          }
+        },
+        "right": {
+          "feature": "readCount",
+          "threshold": 4.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "antennaDiversity",
+            "threshold": 1.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.532655
+            },
+            "right": {
+              "leaf_value": 0.050426
+            }
+          },
+          "right": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.63715,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.40302
+            },
+            "right": {
+              "leaf_value": 0.392583
+            }
+          }
+        }
+      },
+      {
+        "feature": "antennaProgressionScore",
+        "threshold": 0.38935,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "phaseDeltaRad",
+          "threshold": -1.0006,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": -4.69615,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.527975
+            },
+            "right": {
+              "leaf_value": 0.106686
+            }
+          },
+          "right": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": 0.85315,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.476885
+            },
+            "right": {
+              "leaf_value": -0.042719
+            }
+          }
+        },
+        "right": {
+          "feature": "readCount",
+          "threshold": 2.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": 6.38885,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.440011
+            },
+            "right": {
+              "leaf_value": -0.18182
+            }
+          },
+          "right": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.3032,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.058685
+            },
+            "right": {
+              "leaf_value": -0.461161
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.70015,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": 0.8232,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.167715
+            },
+            "right": {
+              "leaf_value": 0.072723
+            }
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.88665,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.63502
+            },
+            "right": {
+              "leaf_value": -0.17442
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.670483
+          },
+          "right": {
+            "leaf_value": 0.006679
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "phaseDeltaRad",
+          "threshold": 1.2071,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -1.66015,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.134253
+            },
+            "right": {
+              "leaf_value": -0.553719
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 0.6312,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.196269
+            },
+            "right": {
+              "leaf_value": -0.371449
+            }
+          }
+        },
+        "right": {
+          "feature": "antennaProgressionScore",
+          "threshold": 0.50975,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": -4.94335,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.296479
+            },
+            "right": {
+              "leaf_value": -0.164763
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 3.23685,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.50888
+            },
+            "right": {
+              "leaf_value": -0.128784
+            }
+          }
+        }
+      },
+      {
+        "feature": "readCount",
+        "threshold": 6.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "irGateConfirmed",
+          "threshold": 0.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -1.0392,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.30454
+            },
+            "right": {
+              "leaf_value": 0.36664
+            }
+          },
+          "right": {
+            "feature": "antennaDiversity",
+            "threshold": 1.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.064047
+            },
+            "right": {
+              "leaf_value": -0.439024
+            }
+          }
+        },
+        "right": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.1332,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": 0.36389
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.16205,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.122738
+            },
+            "right": {
+              "leaf_value": -0.451424
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.70015,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.115,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.409504
+            },
+            "right": {
+              "leaf_value": -0.042017
+            }
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.88665,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.610886
+            },
+            "right": {
+              "leaf_value": -0.168745
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.656994
+          },
+          "right": {
+            "leaf_value": 0.007769
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "readCount",
+          "threshold": 10.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": 1.2397,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.531599
+            },
+            "right": {
+              "leaf_value": -0.182695
+            }
+          },
+          "right": {
+            "leaf_value": 0.120452
+          }
+        },
+        "right": {
+          "feature": "antennaProgressionScore",
+          "threshold": 0.50975,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": -6.4434,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.314056
+            },
+            "right": {
+              "leaf_value": -0.135821
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 3.23685,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.49086
+            },
+            "right": {
+              "leaf_value": -0.124468
+            }
+          }
+        }
+      },
+      {
+        "feature": "antennaProgressionScore",
+        "threshold": 0.38935,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "phaseDeltaRad",
+          "threshold": -1.0006,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": -4.69615,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.514809
+            },
+            "right": {
+              "leaf_value": 0.106568
+            }
+          },
+          "right": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": 0.85315,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.445594
+            },
+            "right": {
+              "leaf_value": -0.046695
+            }
+          }
+        },
+        "right": {
+          "feature": "readCount",
+          "threshold": 2.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": 6.38885,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.414385
+            },
+            "right": {
+              "leaf_value": -0.190543
+            }
+          },
+          "right": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.1351,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": 0.250861
+            },
+            "right": {
+              "leaf_value": -0.406689
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.5153,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.1663,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.396072
+            },
+            "right": {
+              "leaf_value": -0.10639
+            }
+          },
+          "right": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.80455,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": 0.578924
+            },
+            "right": {
+              "leaf_value": 0.039209
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.645318
+          },
+          "right": {
+            "leaf_value": 0.007119
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "phaseDeltaRad",
+          "threshold": 1.2071,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": -1.21945,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.027837
+            },
+            "right": {
+              "leaf_value": -0.515987
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 0.89835,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.306862
+            },
+            "right": {
+              "leaf_value": -0.333798
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.67275,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": 1.80705,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.394239
+            },
+            "right": {
+              "leaf_value": 0.049416
+            }
+          },
+          "right": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.64035,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": 0.511929
+            },
+            "right": {
+              "leaf_value": 0.189226
+            }
+          }
+        }
+      },
+      {
+        "feature": "readCount",
+        "threshold": 6.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "irGateConfirmed",
+          "threshold": 0.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.79635,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.16203
+            },
+            "right": {
+              "leaf_value": 0.366961
+            }
+          },
+          "right": {
+            "feature": "antennaDiversity",
+            "threshold": 1.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.060178
+            },
+            "right": {
+              "leaf_value": -0.426475
+            }
+          }
+        },
+        "right": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.1332,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": 0.352712
+          },
+          "right": {
+            "feature": "rssiMaxDbm",
+            "threshold": -45.93135,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.43929
+            },
+            "right": {
+              "leaf_value": 0.13555
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.3567,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.722,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.249427
+            },
+            "right": {
+              "leaf_value": 0.407844
+            }
+          },
+          "right": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.80455,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": 0.494128
+            },
+            "right": {
+              "leaf_value": -0.007162
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.634145
+          },
+          "right": {
+            "leaf_value": 0.006977
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": 2.80865,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.77285,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.507097
+            },
+            "right": {
+              "leaf_value": -0.032983
+            }
+          },
+          "right": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": 3.1006,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.249755
+            },
+            "right": {
+              "leaf_value": -0.160965
+            }
+          }
+        },
+        "right": {
+          "feature": "readCount",
+          "threshold": 6.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": -5.9272,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.322008
+            },
+            "right": {
+              "leaf_value": -0.188756
+            }
+          },
+          "right": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.59895,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.303459
+            },
+            "right": {
+              "leaf_value": 0.420047
+            }
+          }
+        }
+      },
+      {
+        "feature": "antennaProgressionScore",
+        "threshold": 0.38935,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "phaseDeltaRad",
+          "threshold": -1.0006,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": -4.69615,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.505157
+            },
+            "right": {
+              "leaf_value": 0.096268
+            }
+          },
+          "right": {
+            "feature": "phaseDeltaRad",
+            "threshold": 0.5765,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.422592
+            },
+            "right": {
+              "leaf_value": -0.0442
+            }
+          }
+        },
+        "right": {
+          "feature": "readCount",
+          "threshold": 2.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": 6.38885,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.390915
+            },
+            "right": {
+              "leaf_value": -0.196269
+            }
+          },
+          "right": {
+            "feature": "phaseDeltaRad",
+            "threshold": 0.82425,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.187686
+            },
+            "right": {
+              "leaf_value": -0.517475
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.70015,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.115,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.386286
+            },
+            "right": {
+              "leaf_value": -0.032683
+            }
+          },
+          "right": {
+            "feature": "dopplerHz",
+            "threshold": 12.88915,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.579552
+            },
+            "right": {
+              "leaf_value": -0.175411
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.620856
+          },
+          "right": {
+            "leaf_value": 0.008646
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "readCount",
+          "threshold": 10.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": 1.2397,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.515555
+            },
+            "right": {
+              "leaf_value": -0.17435
+            }
+          },
+          "right": {
+            "leaf_value": 0.127027
+          }
+        },
+        "right": {
+          "feature": "antennaProgressionScore",
+          "threshold": 0.50975,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": -4.94335,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.260915
+            },
+            "right": {
+              "leaf_value": -0.155496
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 3.23685,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.453673
+            },
+            "right": {
+              "leaf_value": -0.125826
+            }
+          }
+        }
+      },
+      {
+        "feature": "readCount",
+        "threshold": 6.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "irGateConfirmed",
+          "threshold": 0.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -1.0392,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.305451
+            },
+            "right": {
+              "leaf_value": 0.31851
+            }
+          },
+          "right": {
+            "feature": "rssiMaxDbm",
+            "threshold": -60.90675,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.032935
+            },
+            "right": {
+              "leaf_value": -0.467078
+            }
+          }
+        },
+        "right": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.1332,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": 0.349284
+          },
+          "right": {
+            "feature": "rssiMaxDbm",
+            "threshold": -45.93135,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.42686
+            },
+            "right": {
+              "leaf_value": 0.145017
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.5153,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.1663,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.376165
+            },
+            "right": {
+              "leaf_value": -0.092508
+            }
+          },
+          "right": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.80455,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": 0.534935
+            },
+            "right": {
+              "leaf_value": 0.043339
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.610387
+          },
+          "right": {
+            "leaf_value": 0.010898
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": 2.80865,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -1.66015,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.102956
+            },
+            "right": {
+              "leaf_value": -0.502835
+            }
+          },
+          "right": {
+            "feature": "dopplerHz",
+            "threshold": 11.24215,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.155797
+            },
+            "right": {
+              "leaf_value": 0.247321
+            }
+          }
+        },
+        "right": {
+          "feature": "readCount",
+          "threshold": 6.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": -1.3035,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.391545
+            },
+            "right": {
+              "leaf_value": -0.134235
+            }
+          },
+          "right": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.7684,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.050477
+            },
+            "right": {
+              "leaf_value": 0.419437
+            }
+          }
+        }
+      },
+      {
+        "feature": "antennaProgressionScore",
+        "threshold": 0.38935,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "dopplerHz",
+          "threshold": -6.41605,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -0.65475,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.456426
+            },
+            "right": {
+              "leaf_value": 0.299246
+            }
+          },
+          "right": {
+            "feature": "dopplerHz",
+            "threshold": 4.0944,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": 0.444126
+            },
+            "right": {
+              "leaf_value": 0.011552
+            }
+          }
+        },
+        "right": {
+          "feature": "readCount",
+          "threshold": 1.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.36275,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.58101
+            },
+            "right": {
+              "leaf_value": 0.00942
+            }
+          },
+          "right": {
+            "feature": "phaseDeltaRad",
+            "threshold": 0.82425,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.151058
+            },
+            "right": {
+              "leaf_value": -0.49516
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.70015,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": 0.8232,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.138247
+            },
+            "right": {
+              "leaf_value": 0.080648
+            }
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.88665,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.56421
+            },
+            "right": {
+              "leaf_value": -0.155165
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.601577
+          },
+          "right": {
+            "leaf_value": 0.010286
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "phaseDeltaRad",
+          "threshold": 1.2071,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": -1.21945,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.023876
+            },
+            "right": {
+              "leaf_value": -0.499065
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 0.89835,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.292849
+            },
+            "right": {
+              "leaf_value": -0.316519
+            }
+          }
+        },
+        "right": {
+          "feature": "blePacketFreshnessSec",
+          "threshold": 4.85905,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.3103,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.069004
+            },
+            "right": {
+              "leaf_value": 0.43041
+            }
+          },
+          "right": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.784,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.382297
+            },
+            "right": {
+              "leaf_value": 0.102539
+            }
+          }
+        }
+      },
+      {
+        "feature": "readCount",
+        "threshold": 6.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "phaseDeltaRad",
+          "threshold": -0.69495,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.32675,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.059251
+            },
+            "right": {
+              "leaf_value": -0.487762
+            }
+          },
+          "right": {
+            "feature": "phaseDeltaRad",
+            "threshold": 0.6997,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.419155
+            },
+            "right": {
+              "leaf_value": -0.14626
+            }
+          }
+        },
+        "right": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.1332,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": 0.349457
+          },
+          "right": {
+            "feature": "rssiMaxDbm",
+            "threshold": -45.93135,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.41547
+            },
+            "right": {
+              "leaf_value": 0.151283
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.5153,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "rssiMeanDbm",
+            "threshold": -66.1112,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.014707
+            },
+            "right": {
+              "leaf_value": -0.24243
+            }
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.74215,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.154048
+            },
+            "right": {
+              "leaf_value": -0.235684
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.592369
+          },
+          "right": {
+            "leaf_value": 0.010817
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "readCount",
+          "threshold": 10.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": 1.2397,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.50118
+            },
+            "right": {
+              "leaf_value": -0.163016
+            }
+          },
+          "right": {
+            "leaf_value": 0.135562
+          }
+        },
+        "right": {
+          "feature": "antennaDiversity",
+          "threshold": 1.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.89375,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.402492
+            },
+            "right": {
+              "leaf_value": 0.243137
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 4.85905,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.304113
+            },
+            "right": {
+              "leaf_value": -0.291031
+            }
+          }
+        }
+      },
+      {
+        "feature": "antennaProgressionScore",
+        "threshold": 0.38935,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "dopplerHz",
+          "threshold": -6.41605,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -0.65475,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.446646
+            },
+            "right": {
+              "leaf_value": 0.28739
+            }
+          },
+          "right": {
+            "feature": "dopplerHz",
+            "threshold": 4.0944,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": 0.41989
+            },
+            "right": {
+              "leaf_value": 0.005036
+            }
+          }
+        },
+        "right": {
+          "feature": "readCount",
+          "threshold": 2.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": 6.38885,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.361131
+            },
+            "right": {
+              "leaf_value": -0.211266
+            }
+          },
+          "right": {
+            "feature": "phaseDeltaRad",
+            "threshold": 0.82425,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.163137
+            },
+            "right": {
+              "leaf_value": -0.500589
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.70015,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.115,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.36324
+            },
+            "right": {
+              "leaf_value": -0.022382
+            }
+          },
+          "right": {
+            "feature": "dopplerHz",
+            "threshold": 12.88915,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.547639
+            },
+            "right": {
+              "leaf_value": -0.168217
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.582817
+          },
+          "right": {
+            "leaf_value": 0.009511
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "phaseDeltaRad",
+          "threshold": 1.2071,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": -1.21945,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.021111
+            },
+            "right": {
+              "leaf_value": -0.489411
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 0.89835,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.270897
+            },
+            "right": {
+              "leaf_value": -0.310468
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.8319,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiMaxDbm",
+            "threshold": -55.65425,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.163811
+            },
+            "right": {
+              "leaf_value": 0.419205
+            }
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.18175,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.089202
+            },
+            "right": {
+              "leaf_value": 0.477865
+            }
+          }
+        }
+      },
+      {
+        "feature": "readCount",
+        "threshold": 6.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": -1.12335,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.16965,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.255271
+            },
+            "right": {
+              "leaf_value": -0.441264
+            }
+          },
+          "right": {
+            "feature": "phaseDeltaRad",
+            "threshold": 0.5765,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.404929
+            },
+            "right": {
+              "leaf_value": -0.106964
+            }
+          }
+        },
+        "right": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.1332,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": 0.346812
+          },
+          "right": {
+            "feature": "rssiMaxDbm",
+            "threshold": -45.93135,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.404813
+            },
+            "right": {
+              "leaf_value": 0.156016
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.70015,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.115,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.354742
+            },
+            "right": {
+              "leaf_value": -0.020222
+            }
+          },
+          "right": {
+            "feature": "dopplerHz",
+            "threshold": 12.88915,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.531041
+            },
+            "right": {
+              "leaf_value": -0.164271
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.573779
+          },
+          "right": {
+            "leaf_value": 0.005858
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "readCount",
+          "threshold": 10.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.77535,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.470881
+            },
+            "right": {
+              "leaf_value": 0.014554
+            }
+          },
+          "right": {
+            "leaf_value": 0.134677
+          }
+        },
+        "right": {
+          "feature": "antennaProgressionScore",
+          "threshold": 0.50975,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": -4.94335,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.232383
+            },
+            "right": {
+              "leaf_value": -0.151435
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 3.23685,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.40126
+            },
+            "right": {
+              "leaf_value": -0.129231
+            }
+          }
+        }
+      },
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "dopplerHz",
+          "threshold": 6.75615,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": -1.12335,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.275565
+            },
+            "right": {
+              "leaf_value": 0.334118
+            }
+          },
+          "right": {
+            "feature": "phaseDeltaRad",
+            "threshold": 0.7808,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": 0.254202
+            },
+            "right": {
+              "leaf_value": -0.553939
+            }
+          }
+        },
+        "right": {
+          "feature": "antennaProgressionScore",
+          "threshold": 0.27035,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.37525,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.290734
+            },
+            "right": {
+              "leaf_value": 0.277532
+            }
+          },
+          "right": {
+            "feature": "rssiMeanDbm",
+            "threshold": -71.51565,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.080298
+            },
+            "right": {
+              "leaf_value": -0.520033
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.3567,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "rssiMeanDbm",
+            "threshold": -60.56675,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.074707
+            },
+            "right": {
+              "leaf_value": -0.410914
+            }
+          },
+          "right": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.80455,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": 0.456602
+            },
+            "right": {
+              "leaf_value": 0.004037
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.565794
+          },
+          "right": {
+            "leaf_value": 0.008074
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": 2.80865,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -1.66015,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.080907
+            },
+            "right": {
+              "leaf_value": -0.4802
+            }
+          },
+          "right": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": 3.1006,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.255672
+            },
+            "right": {
+              "leaf_value": -0.142986
+            }
+          }
+        },
+        "right": {
+          "feature": "readCount",
+          "threshold": 6.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": -5.9272,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.271809
+            },
+            "right": {
+              "leaf_value": -0.180467
+            }
+          },
+          "right": {
+            "feature": "rssiMeanDbm",
+            "threshold": -49.2388,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.346044
+            },
+            "right": {
+              "leaf_value": -0.315467
+            }
+          }
+        }
+      },
+      {
+        "feature": "antennaProgressionScore",
+        "threshold": 0.38935,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "phaseDeltaRad",
+          "threshold": -1.0006,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": -3.5622,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.463873
+            },
+            "right": {
+              "leaf_value": 0.111365
+            }
+          },
+          "right": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": 0.85315,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.352708
+            },
+            "right": {
+              "leaf_value": -0.080382
+            }
+          }
+        },
+        "right": {
+          "feature": "readCount",
+          "threshold": 1.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.36275,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.538582
+            },
+            "right": {
+              "leaf_value": -0.007278
+            }
+          },
+          "right": {
+            "feature": "phaseDeltaRad",
+            "threshold": 0.82425,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.130923
+            },
+            "right": {
+              "leaf_value": -0.473399
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.5153,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "rssiMeanDbm",
+            "threshold": -66.1112,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.001642
+            },
+            "right": {
+              "leaf_value": -0.226722
+            }
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.74215,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.150912
+            },
+            "right": {
+              "leaf_value": -0.219733
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.558678
+          },
+          "right": {
+            "leaf_value": 0.007742
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "readCount",
+          "threshold": 10.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": 1.2397,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.482314
+            },
+            "right": {
+              "leaf_value": -0.144727
+            }
+          },
+          "right": {
+            "leaf_value": 0.139976
+          }
+        },
+        "right": {
+          "feature": "antennaDiversity",
+          "threshold": 1.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.89375,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.39141
+            },
+            "right": {
+              "leaf_value": 0.234524
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 4.85905,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.270011
+            },
+            "right": {
+              "leaf_value": -0.276191
+            }
+          }
+        }
+      },
+      {
+        "feature": "readCount",
+        "threshold": 6.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "phaseDeltaRad",
+          "threshold": -0.69495,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.15025,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.214441
+            },
+            "right": {
+              "leaf_value": -0.391277
+            }
+          },
+          "right": {
+            "feature": "phaseDeltaRad",
+            "threshold": 0.5765,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.394703
+            },
+            "right": {
+              "leaf_value": -0.110785
+            }
+          }
+        },
+        "right": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.1332,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": 0.342421
+          },
+          "right": {
+            "feature": "rssiMaxDbm",
+            "threshold": -45.93135,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.391312
+            },
+            "right": {
+              "leaf_value": 0.166078
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.17515,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.70015,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.115,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.338305
+            },
+            "right": {
+              "leaf_value": -0.014612
+            }
+          },
+          "right": {
+            "feature": "dopplerHz",
+            "threshold": 12.88915,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.515076
+            },
+            "right": {
+              "leaf_value": -0.15583
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.803,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.55189
+          },
+          "right": {
+            "leaf_value": 0.007997
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "phaseDeltaRad",
+          "threshold": 1.2071,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": -1.21945,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.020578
+            },
+            "right": {
+              "leaf_value": -0.474257
+            }
+          },
+          "right": {
+            "feature": "dopplerHz",
+            "threshold": 6.9434,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.311375
+            },
+            "right": {
+              "leaf_value": 0.261452
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.8319,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiMaxDbm",
+            "threshold": -55.65425,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.177815
+            },
+            "right": {
+              "leaf_value": 0.393495
+            }
+          },
+          "right": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.5331,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.496957
+            },
+            "right": {
+              "leaf_value": 0.20583
+            }
+          }
+        }
+      },
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "dopplerHz",
+          "threshold": 6.75615,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": -1.12335,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.273308
+            },
+            "right": {
+              "leaf_value": 0.313349
+            }
+          },
+          "right": {
+            "feature": "phaseDeltaRad",
+            "threshold": 0.7808,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": 0.230032
+            },
+            "right": {
+              "leaf_value": -0.542534
+            }
+          }
+        },
+        "right": {
+          "feature": "antennaProgressionScore",
+          "threshold": 0.27035,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.37525,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.287884
+            },
+            "right": {
+              "leaf_value": 0.269356
+            }
+          },
+          "right": {
+            "feature": "rssiMeanDbm",
+            "threshold": -71.51565,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.068687
+            },
+            "right": {
+              "leaf_value": -0.50947
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.27205,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.70015,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.115,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.329337
+            },
+            "right": {
+              "leaf_value": -0.01161
+            }
+          },
+          "right": {
+            "feature": "dopplerHz",
+            "threshold": 12.88915,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.49947
+            },
+            "right": {
+              "leaf_value": -0.151954
+            }
+          }
+        },
+        "right": {
+          "feature": "dopplerHz",
+          "threshold": 14.4803,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": 0.543489
+          },
+          "right": {
+            "leaf_value": 0.078212
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": 2.80865,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -1.66015,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.06768
+            },
+            "right": {
+              "leaf_value": -0.467036
+            }
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.53355,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.256319
+            },
+            "right": {
+              "leaf_value": -0.140532
+            }
+          }
+        },
+        "right": {
+          "feature": "readCount",
+          "threshold": 6.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": -5.9272,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.255049
+            },
+            "right": {
+              "leaf_value": -0.178849
+            }
+          },
+          "right": {
+            "feature": "rssiMeanDbm",
+            "threshold": -49.2388,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.321539
+            },
+            "right": {
+              "leaf_value": -0.317111
+            }
+          }
+        }
+      },
+      {
+        "feature": "readCount",
+        "threshold": 6.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "phaseDeltaRad",
+          "threshold": -0.69495,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.15025,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.202495
+            },
+            "right": {
+              "leaf_value": -0.383655
+            }
+          },
+          "right": {
+            "feature": "phaseDeltaRad",
+            "threshold": 0.5765,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.376911
+            },
+            "right": {
+              "leaf_value": -0.113626
+            }
+          }
+        },
+        "right": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.1332,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": 0.33451
+          },
+          "right": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": 0.7457,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.182243
+            },
+            "right": {
+              "leaf_value": -0.510034
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.27205,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.61235,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 0.5649,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.04299
+            },
+            "right": {
+              "leaf_value": -0.162008
+            }
+          },
+          "right": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.9299,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.433154
+            },
+            "right": {
+              "leaf_value": -0.074935
+            }
+          }
+        },
+        "right": {
+          "feature": "dopplerHz",
+          "threshold": 14.4803,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": 0.536551
+          },
+          "right": {
+            "leaf_value": 0.078137
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "phaseDeltaRad",
+          "threshold": 1.2071,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -1.66015,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.066632
+            },
+            "right": {
+              "leaf_value": -0.491751
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 0.6312,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.203561
+            },
+            "right": {
+              "leaf_value": -0.318797
+            }
+          }
+        },
+        "right": {
+          "feature": "antennaProgressionScore",
+          "threshold": 0.50975,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -0.85805,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": 0.311084
+            },
+            "right": {
+              "leaf_value": -0.089728
+            }
+          },
+          "right": {
+            "feature": "rssiMeanDbm",
+            "threshold": -49.2388,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.338707
+            },
+            "right": {
+              "leaf_value": -0.334259
+            }
+          }
+        }
+      },
+      {
+        "feature": "antennaProgressionScore",
+        "threshold": 0.38935,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "phaseDeltaRad",
+          "threshold": -1.0006,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": -3.5622,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.448075
+            },
+            "right": {
+              "leaf_value": 0.113567
+            }
+          },
+          "right": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": 0.85315,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.320025
+            },
+            "right": {
+              "leaf_value": -0.08349
+            }
+          }
+        },
+        "right": {
+          "feature": "readCount",
+          "threshold": 1.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.36275,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.509121
+            },
+            "right": {
+              "leaf_value": -0.014935
+            }
+          },
+          "right": {
+            "feature": "phaseDeltaRad",
+            "threshold": 0.82425,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.115432
+            },
+            "right": {
+              "leaf_value": -0.46111
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.27205,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.3567,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "rssiMeanDbm",
+            "threshold": -60.56675,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.047907
+            },
+            "right": {
+              "leaf_value": -0.386254
+            }
+          },
+          "right": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.80455,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": 0.439099
+            },
+            "right": {
+              "leaf_value": 0.008057
+            }
+          }
+        },
+        "right": {
+          "feature": "dopplerHz",
+          "threshold": 14.4803,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": 0.529917
+          },
+          "right": {
+            "leaf_value": 0.078286
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "phaseDeltaRad",
+          "threshold": 1.2071,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": -1.21945,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.019283
+            },
+            "right": {
+              "leaf_value": -0.461777
+            }
+          },
+          "right": {
+            "feature": "dopplerHz",
+            "threshold": 10.92165,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.170033
+            },
+            "right": {
+              "leaf_value": 0.357827
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.8319,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiMaxDbm",
+            "threshold": -55.65425,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.184637
+            },
+            "right": {
+              "leaf_value": 0.373369
+            }
+          },
+          "right": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.5331,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.473745
+            },
+            "right": {
+              "leaf_value": 0.1834
+            }
+          }
+        }
+      },
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "phaseDeltaRad",
+          "threshold": -1.1182,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": -3.49095,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.535805
+            },
+            "right": {
+              "leaf_value": 0.151738
+            }
+          },
+          "right": {
+            "feature": "phaseDeltaRad",
+            "threshold": 0.6681,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": 0.365376
+            },
+            "right": {
+              "leaf_value": -0.09683
+            }
+          }
+        },
+        "right": {
+          "feature": "antennaProgressionScore",
+          "threshold": 0.27035,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiMeanDbm",
+            "threshold": -61.58215,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.201269
+            },
+            "right": {
+              "leaf_value": -0.383847
+            }
+          },
+          "right": {
+            "feature": "rssiMeanDbm",
+            "threshold": -71.51565,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.059333
+            },
+            "right": {
+              "leaf_value": -0.499101
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.27205,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.70015,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.115,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.313393
+            },
+            "right": {
+              "leaf_value": -0.006776
+            }
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.88665,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.48535
+            },
+            "right": {
+              "leaf_value": -0.133193
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.7721,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.522547
+          },
+          "right": {
+            "leaf_value": 0.075004
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "readCount",
+          "threshold": 10.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.77535,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.437713
+            },
+            "right": {
+              "leaf_value": 0.035974
+            }
+          },
+          "right": {
+            "leaf_value": 0.148264
+          }
+        },
+        "right": {
+          "feature": "antennaDiversity",
+          "threshold": 1.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.89375,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.38588
+            },
+            "right": {
+              "leaf_value": 0.218722
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 4.85905,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.238393
+            },
+            "right": {
+              "leaf_value": -0.262367
+            }
+          }
+        }
+      },
+      {
+        "feature": "dopplerHz",
+        "threshold": -7.2488,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": -0.60305,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.2147,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.029428
+            },
+            "right": {
+              "leaf_value": -0.547225
+            }
+          },
+          "right": {
+            "leaf_value": 0.263201
+          }
+        },
+        "right": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": 0.81555,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -0.69545,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.111294
+            },
+            "right": {
+              "leaf_value": 0.344739
+            }
+          },
+          "right": {
+            "feature": "dopplerHz",
+            "threshold": 3.4343,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": 0.262928
+            },
+            "right": {
+              "leaf_value": -0.361182
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.27205,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.70015,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": 0.8232,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.098127
+            },
+            "right": {
+              "leaf_value": 0.086314
+            }
+          },
+          "right": {
+            "feature": "dopplerHz",
+            "threshold": 12.88915,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.466385
+            },
+            "right": {
+              "leaf_value": -0.147576
+            }
+          }
+        },
+        "right": {
+          "feature": "dopplerHz",
+          "threshold": 14.4803,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": 0.517771
+          },
+          "right": {
+            "leaf_value": 0.073082
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "phaseDeltaRad",
+          "threshold": 1.2071,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": -1.21945,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.018495
+            },
+            "right": {
+              "leaf_value": -0.452569
+            }
+          },
+          "right": {
+            "feature": "dopplerHz",
+            "threshold": 6.9434,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.298036
+            },
+            "right": {
+              "leaf_value": 0.248823
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.8319,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiMaxDbm",
+            "threshold": -55.65425,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.186837
+            },
+            "right": {
+              "leaf_value": 0.358622
+            }
+          },
+          "right": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.5331,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.455293
+            },
+            "right": {
+              "leaf_value": 0.170343
+            }
+          }
+        }
+      },
+      {
+        "feature": "dopplerHz",
+        "threshold": -7.2488,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": -0.60305,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.2147,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.031478
+            },
+            "right": {
+              "leaf_value": -0.542016
+            }
+          },
+          "right": {
+            "leaf_value": 0.256164
+          }
+        },
+        "right": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": 0.81555,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -1.0517,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.233
+            },
+            "right": {
+              "leaf_value": 0.301
+            }
+          },
+          "right": {
+            "feature": "dopplerHz",
+            "threshold": 5.59165,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": 0.09673
+            },
+            "right": {
+              "leaf_value": -0.411882
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.27205,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.3567,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "rssiMeanDbm",
+            "threshold": -60.56675,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.035155
+            },
+            "right": {
+              "leaf_value": -0.377129
+            }
+          },
+          "right": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.80455,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": 0.419956
+            },
+            "right": {
+              "leaf_value": 0.010685
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.7721,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.511285
+          },
+          "right": {
+            "leaf_value": 0.063866
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": 2.80865,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -1.66015,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.058206
+            },
+            "right": {
+              "leaf_value": -0.4464
+            }
+          },
+          "right": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": 3.1006,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.262456
+            },
+            "right": {
+              "leaf_value": -0.126307
+            }
+          }
+        },
+        "right": {
+          "feature": "readCount",
+          "threshold": 6.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": -1.3035,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.300959
+            },
+            "right": {
+              "leaf_value": -0.138395
+            }
+          },
+          "right": {
+            "feature": "rssiMeanDbm",
+            "threshold": -49.2388,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.289753
+            },
+            "right": {
+              "leaf_value": -0.311985
+            }
+          }
+        }
+      },
+      {
+        "feature": "readCount",
+        "threshold": 6.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": -1.12335,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.16965,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.19885
+            },
+            "right": {
+              "leaf_value": -0.420359
+            }
+          },
+          "right": {
+            "feature": "phaseDeltaRad",
+            "threshold": 0.5765,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.329053
+            },
+            "right": {
+              "leaf_value": -0.114633
+            }
+          }
+        },
+        "right": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.41605,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": 3.7523,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.076354
+            },
+            "right": {
+              "leaf_value": -0.456082
+            }
+          },
+          "right": {
+            "leaf_value": -0.477193
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.27205,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.70015,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.115,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.298145
+            },
+            "right": {
+              "leaf_value": -0.00188
+            }
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.88665,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.458426
+            },
+            "right": {
+              "leaf_value": -0.130592
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.7721,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.506254
+          },
+          "right": {
+            "leaf_value": 0.064044
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "readCount",
+          "threshold": 10.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": 1.2397,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.448495
+            },
+            "right": {
+              "leaf_value": -0.121499
+            }
+          },
+          "right": {
+            "leaf_value": 0.150626
+          }
+        },
+        "right": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": 1.85055,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": -1.3035,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.280828
+            },
+            "right": {
+              "leaf_value": -0.140674
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 0.5107,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.060207
+            },
+            "right": {
+              "leaf_value": 0.463967
+            }
+          }
+        }
+      },
+      {
+        "feature": "dopplerHz",
+        "threshold": -7.2488,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": -0.60305,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "readCount",
+            "threshold": 3.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.060148
+            },
+            "right": {
+              "leaf_value": -0.539633
+            }
+          },
+          "right": {
+            "leaf_value": 0.245634
+          }
+        },
+        "right": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": 0.81555,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -0.69545,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.116597
+            },
+            "right": {
+              "leaf_value": 0.317738
+            }
+          },
+          "right": {
+            "feature": "readCount",
+            "threshold": 3.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.137649
+            },
+            "right": {
+              "leaf_value": -0.384641
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.27205,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.61235,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 0.5649,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.05223
+            },
+            "right": {
+              "leaf_value": -0.145733
+            }
+          },
+          "right": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.9299,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.400899
+            },
+            "right": {
+              "leaf_value": -0.079416
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.7721,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.501021
+          },
+          "right": {
+            "leaf_value": 0.06377
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": 2.80865,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.77285,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.427753
+            },
+            "right": {
+              "leaf_value": 0.034349
+            }
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.53355,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.258803
+            },
+            "right": {
+              "leaf_value": -0.125454
+            }
+          }
+        },
+        "right": {
+          "feature": "antennaDiversity",
+          "threshold": 1.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.8311,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.50578
+            },
+            "right": {
+              "leaf_value": 0.074551
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 4.85905,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.214804
+            },
+            "right": {
+              "leaf_value": -0.249392
+            }
+          }
+        }
+      },
+      {
+        "feature": "dopplerHz",
+        "threshold": -7.2488,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": -0.60305,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "readCount",
+            "threshold": 3.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.059266
+            },
+            "right": {
+              "leaf_value": -0.534643
+            }
+          },
+          "right": {
+            "leaf_value": 0.239165
+          }
+        },
+        "right": {
+          "feature": "phaseDeltaRad",
+          "threshold": 0.6997,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -0.69545,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.043763
+            },
+            "right": {
+              "leaf_value": 0.366921
+            }
+          },
+          "right": {
+            "feature": "dopplerHz",
+            "threshold": 4.14435,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": 0.375054
+            },
+            "right": {
+              "leaf_value": -0.43408
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.27205,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "dopplerHz",
+          "threshold": 14.19925,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.55515,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.030893
+            },
+            "right": {
+              "leaf_value": 0.257786
+            }
+          },
+          "right": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.82995,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.458745
+            },
+            "right": {
+              "leaf_value": -0.088938
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.7721,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.496682
+          },
+          "right": {
+            "leaf_value": 0.06127
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "dopplerHz",
+          "threshold": 10.92165,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": -4.5251,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.099567
+            },
+            "right": {
+              "leaf_value": -0.440914
+            }
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.5321,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.136807
+            },
+            "right": {
+              "leaf_value": 0.350626
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.8319,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiMaxDbm",
+            "threshold": -55.65425,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.19748
+            },
+            "right": {
+              "leaf_value": 0.341438
+            }
+          },
+          "right": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.51555,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.435332
+            },
+            "right": {
+              "leaf_value": 0.155451
+            }
+          }
+        }
+      },
+      {
+        "feature": "rssiTimeSlopeDbmPerSec",
+        "threshold": -1.12335,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "antennaProgressionScore",
+          "threshold": 0.16965,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": -1.4605,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.393261
+            },
+            "right": {
+              "leaf_value": -0.113387
+            }
+          },
+          "right": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.19815,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.135923
+            },
+            "right": {
+              "leaf_value": -0.506531
+            }
+          }
+        },
+        "right": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": 0.81555,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -1.0517,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.261471
+            },
+            "right": {
+              "leaf_value": 0.331814
+            }
+          },
+          "right": {
+            "feature": "readCount",
+            "threshold": 3.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.133251
+            },
+            "right": {
+              "leaf_value": -0.374472
+            }
+          }
+        }
+      },
+      {
+        "feature": "epcBleMappingConfidence",
+        "threshold": 0.79635,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "rssiMeanDbm",
+          "threshold": -67.658,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.412,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.714914
+            },
+            "right": {
+              "leaf_value": 0.023542
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 1.1646,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.29425
+            },
+            "right": {
+              "leaf_value": 0.334369
+            }
+          }
+        },
+        "right": {
+          "feature": "phaseDeltaRad",
+          "threshold": -0.6409,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -2.20665,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.378814
+            },
+            "right": {
+              "leaf_value": 0.204708
+            }
+          },
+          "right": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": 0.8232,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.260957
+            },
+            "right": {
+              "leaf_value": 0.078483
+            }
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "phaseDeltaRad",
+          "threshold": 1.2071,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -1.66015,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.038274
+            },
+            "right": {
+              "leaf_value": -0.462804
+            }
+          },
+          "right": {
+            "feature": "phaseDeltaRad",
+            "threshold": 1.44375,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.306151
+            },
+            "right": {
+              "leaf_value": -0.222351
+            }
+          }
+        },
+        "right": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": 1.85055,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": -1.3035,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.262955
+            },
+            "right": {
+              "leaf_value": -0.139865
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 0.5107,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.072983
+            },
+            "right": {
+              "leaf_value": 0.444696
+            }
+          }
+        }
+      },
+      {
+        "feature": "dopplerHz",
+        "threshold": -7.2488,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": -0.60305,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.9685,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.545573
+            },
+            "right": {
+              "leaf_value": -0.124563
+            }
+          },
+          "right": {
+            "leaf_value": 0.22893
+          }
+        },
+        "right": {
+          "feature": "phaseDeltaRad",
+          "threshold": 0.6997,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -0.69545,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.039152
+            },
+            "right": {
+              "leaf_value": 0.349582
+            }
+          },
+          "right": {
+            "feature": "dopplerHz",
+            "threshold": 4.14435,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": 0.35796
+            },
+            "right": {
+              "leaf_value": -0.426287
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.27205,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "dopplerHz",
+          "threshold": 14.19925,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "dopplerHz",
+            "threshold": 11.26665,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.008198
+            },
+            "right": {
+              "leaf_value": 0.421158
+            }
+          },
+          "right": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.82995,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.450233
+            },
+            "right": {
+              "leaf_value": -0.087743
+            }
+          }
+        },
+        "right": {
+          "feature": "dopplerHz",
+          "threshold": 14.4803,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": 0.485332
+          },
+          "right": {
+            "leaf_value": 0.048079
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "phaseDeltaRad",
+          "threshold": 1.2071,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": -1.21945,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.019408
+            },
+            "right": {
+              "leaf_value": -0.429245
+            }
+          },
+          "right": {
+            "feature": "dopplerHz",
+            "threshold": 6.9434,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.28073
+            },
+            "right": {
+              "leaf_value": 0.242962
+            }
+          }
+        },
+        "right": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.64035,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.67275,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.193785
+            },
+            "right": {
+              "leaf_value": 0.342727
+            }
+          },
+          "right": {
+            "feature": "rssiMeanDbm",
+            "threshold": -62.6163,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.314279
+            },
+            "right": {
+              "leaf_value": 0.315446
+            }
+          }
+        }
+      },
+      {
+        "feature": "rssiTimeSlopeDbmPerSec",
+        "threshold": -1.12335,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "antennaProgressionScore",
+          "threshold": 0.2919,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": -1.42605,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.294732
+            },
+            "right": {
+              "leaf_value": -0.361051
+            }
+          },
+          "right": {
+            "feature": "readCount",
+            "threshold": 2.5,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.081157
+            },
+            "right": {
+              "leaf_value": -0.497451
+            }
+          }
+        },
+        "right": {
+          "feature": "phaseDeltaRad",
+          "threshold": 0.5765,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -0.7081,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.015043
+            },
+            "right": {
+              "leaf_value": 0.440747
+            }
+          },
+          "right": {
+            "feature": "dopplerHz",
+            "threshold": 6.725,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": 0.104029
+            },
+            "right": {
+              "leaf_value": -0.513542
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.27205,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.3567,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "rssiMeanDbm",
+            "threshold": -60.56675,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.016303
+            },
+            "right": {
+              "leaf_value": -0.366877
+            }
+          },
+          "right": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.80455,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": 0.391046
+            },
+            "right": {
+              "leaf_value": 0.01524
+            }
+          }
+        },
+        "right": {
+          "feature": "epcBleMappingConfidence",
+          "threshold": 0.7721,
+          "missing_goes_left": true,
+          "left": {
+            "leaf_value": 0.481783
+          },
+          "right": {
+            "leaf_value": 0.048974
+          }
+        }
+      }
+    ],
+    [
+      {
+        "feature": "irGateConfirmed",
+        "threshold": 0.5,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "rssiTimeSlopeDbmPerSec",
+          "threshold": 2.80865,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 0.41935,
+            "missing_goes_left": false,
+            "left": {
+              "leaf_value": -0.097971
+            },
+            "right": {
+              "leaf_value": -0.433954
+            }
+          },
+          "right": {
+            "feature": "antennaProgressionScore",
+            "threshold": 0.53355,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.259753
+            },
+            "right": {
+              "leaf_value": -0.117021
+            }
+          }
+        },
+        "right": {
+          "feature": "antennaDiversity",
+          "threshold": 1.5,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "epcBleMappingConfidence",
+            "threshold": 0.89375,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.375556
+            },
+            "right": {
+              "leaf_value": 0.194584
+            }
+          },
+          "right": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 4.85905,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.195736
+            },
+            "right": {
+              "leaf_value": -0.234661
+            }
+          }
+        }
+      },
+      {
+        "feature": "bleMotionEnergy",
+        "threshold": 0.115,
+        "missing_goes_left": false,
+        "left": {
+          "feature": "dopplerHz",
+          "threshold": 5.54745,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "blePacketFreshnessSec",
+            "threshold": 0.382,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.072268
+            },
+            "right": {
+              "leaf_value": 0.525373
+            }
+          },
+          "right": {
+            "leaf_value": -0.161877
+          }
+        },
+        "right": {
+          "feature": "dopplerHz",
+          "threshold": -8.91765,
+          "missing_goes_left": false,
+          "left": {
+            "feature": "phaseDeltaRad",
+            "threshold": -0.62465,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": -0.52453
+            },
+            "right": {
+              "leaf_value": 0.078837
+            }
+          },
+          "right": {
+            "feature": "rssiTimeSlopeDbmPerSec",
+            "threshold": 0.9832,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.101796
+            },
+            "right": {
+              "leaf_value": -0.292217
+            }
+          }
+        }
+      },
+      {
+        "feature": "blePacketFreshnessSec",
+        "threshold": 5.27205,
+        "missing_goes_left": true,
+        "left": {
+          "feature": "bleMotionEnergy",
+          "threshold": 0.70015,
+          "missing_goes_left": true,
+          "left": {
+            "feature": "rssiMaxDbm",
+            "threshold": -54.32765,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.034758
+            },
+            "right": {
+              "leaf_value": -0.14407
+            }
+          },
+          "right": {
+            "feature": "bleMotionEnergy",
+            "threshold": 0.8581,
+            "missing_goes_left": true,
+            "left": {
+              "leaf_value": 0.442332
+            },
+            "right": {
+              "leaf_value": -0.098723
+            }
+          }
+        },
+        "right": {
+          "feature": "dopplerHz",
+          "threshold": 14.4803,
+          "missing_goes_left": false,
+          "left": {
+            "leaf_value": 0.47471
+          },
+          "right": {
+            "leaf_value": 0.041464
+          }
+        }
+      }
+    ]
+  ],
+  "hyperparameters": {
+    "nEstimators": 42,
+    "learningRate": 0.07,
+    "maxDepth": 3,
+    "minSamplesLeaf": 6,
+    "l2Regularization": 3
+  },
+  "training_stats": {
+    "rssiMeanDbm": {
+      "missing_count": 0,
+      "missing_rate": 0.0,
+      "observed_median": -63.5273,
+      "observed_mean": -63.7435,
+      "observed_std": 7.9366
+    },
+    "rssiMaxDbm": {
+      "missing_count": 0,
+      "missing_rate": 0.0,
+      "observed_median": -58.7036,
+      "observed_mean": -58.9345,
+      "observed_std": 8.2945
+    },
+    "rssiTimeSlopeDbmPerSec": {
+      "missing_count": 0,
+      "missing_rate": 0.0,
+      "observed_median": 0.0394,
+      "observed_mean": 0.0297,
+      "observed_std": 1.7867
+    },
+    "readCount": {
+      "missing_count": 0,
+      "missing_rate": 0.0,
+      "observed_median": 5.0,
+      "observed_mean": 5.5551,
+      "observed_std": 2.9026
+    },
+    "antennaDiversity": {
+      "missing_count": 0,
+      "missing_rate": 0.0,
+      "observed_median": 2.0,
+      "observed_mean": 2.2032,
+      "observed_std": 0.8592
+    },
+    "antennaProgressionScore": {
+      "missing_count": 0,
+      "missing_rate": 0.0,
+      "observed_median": 0.42,
+      "observed_mean": 0.426,
+      "observed_std": 0.2269
+    },
+    "bleMotionEnergy": {
+      "missing_count": 163,
+      "missing_rate": 0.2165,
+      "observed_median": 0.3642,
+      "observed_mean": 0.3707,
+      "observed_std": 0.2122
+    },
+    "blePacketFreshnessSec": {
+      "missing_count": 163,
+      "missing_rate": 0.2165,
+      "observed_median": 0.8872,
+      "observed_mean": 1.8798,
+      "observed_std": 2.1148
+    },
+    "epcBleMappingConfidence": {
+      "missing_count": 163,
+      "missing_rate": 0.2165,
+      "observed_median": 0.8756,
+      "observed_mean": 0.8438,
+      "observed_std": 0.1519
+    },
+    "irGateConfirmed": {
+      "missing_count": 149,
+      "missing_rate": 0.1979,
+      "observed_median": 0.0,
+      "observed_mean": 0.4354,
+      "observed_std": 0.4958
+    },
+    "irDirectionScore": {
+      "missing_count": 149,
+      "missing_rate": 0.1979,
+      "observed_median": 0.0,
+      "observed_mean": 0.4354,
+      "observed_std": 0.4958
+    },
+    "phaseDeltaRad": {
+      "missing_count": 100,
+      "missing_rate": 0.1328,
+      "observed_median": 0.0901,
+      "observed_mean": 0.0339,
+      "observed_std": 1.283
+    },
+    "dopplerHz": {
+      "missing_count": 124,
+      "missing_rate": 0.1647,
+      "observed_median": 0.938,
+      "observed_mean": 0.1684,
+      "observed_std": 8.6919
+    },
+    "_rssi_distribution": {
+      "count": 753,
+      "mean": -63.7435,
+      "std": 7.9366,
+      "bins": [
+        {
+          "label": "<-72 dBm",
+          "count": 105,
+          "share": 0.1394
+        },
+        {
+          "label": "-72..-65 dBm",
+          "count": 222,
+          "share": 0.2948
+        },
+        {
+          "label": "-65..-58 dBm",
+          "count": 236,
+          "share": 0.3134
+        },
+        {
+          "label": ">-58 dBm",
+          "count": 190,
+          "share": 0.2523
+        }
+      ]
+    }
+  },
+  "evaluation_scope": "Bootstrapped calibration and synthetic training data. Synthetic validation and test.",
+  "split_counts": {
+    "train": 753,
+    "validation": 288,
+    "test": 576
+  }
+}
