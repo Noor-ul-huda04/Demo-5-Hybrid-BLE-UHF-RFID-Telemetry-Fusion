@@ -339,16 +339,16 @@ export function seedCalibrationDatasetIfNeeded(): { seededCount: number } {
       irOffline?: boolean;
       missingBle?: boolean;
     }> = [
-      { slot: 1, label: 'GENUINE_CROSSING', irOffline: s % 4 === 3 },
-      { slot: 2, label: 'STATIONARY_STRAY' },
-      { slot: 3, label: 'UNCERTAIN', missingBle: s % 2 === 0 },
-      {
-        slot: 4,
-        label: fourthClass,
-        missingBle: fourthClass === 'UNCERTAIN' && s % 2 === 1,
-        irOffline: fourthClass === 'GENUINE_CROSSING' && s % 2 === 0,
-      },
-    ];
+        { slot: 1, label: 'GENUINE_CROSSING', irOffline: s % 4 === 3 },
+        { slot: 2, label: 'STATIONARY_STRAY' },
+        { slot: 3, label: 'UNCERTAIN', missingBle: s % 2 === 0 },
+        {
+          slot: 4,
+          label: fourthClass,
+          missingBle: fourthClass === 'UNCERTAIN' && s % 2 === 1,
+          irOffline: fourthClass === 'GENUINE_CROSSING' && s % 2 === 0,
+        },
+      ];
 
     for (const spec of specs) {
       const tote = totes[(s + spec.slot) % totes.length];
