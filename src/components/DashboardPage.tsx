@@ -24,7 +24,7 @@ export type NavSection =
 
 function formatConfidenceBand(band?: ConfidenceBand): { label: string; cls: string } {
   if (band === 'HIGH') return { label: 'High', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
-  if (band === 'MEDIUM') return { label: 'Medium', cls: 'bg-blue-50 text-blue-800 border-blue-200' };
+  if (band === 'MEDIUM') return { label: 'Medium', cls: 'bg-accent-tint text-accent border-accent/25' };
   return { label: 'Needs Check', cls: 'bg-amber-50 text-amber-900 border-amber-200' };
 }
 
@@ -155,14 +155,14 @@ export const DashboardPage: React.FC<{
     <div className="space-y-5">
       {/* Top 5 KPI Cards (Hidden when zero telemetry events exist; shows Guided Onboarding instead) */}
       {hasPredictions ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
-        <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-lg bg-blue-50 text-[#1D6FE8] flex items-center justify-center shrink-0">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3.5">
+        <div className="warehouse-panel relative min-h-32 bg-inset p-4 pt-5">
+          <div className="absolute top-3 right-3 w-8 h-8 rounded-lg bg-accent-tint text-accent flex items-center justify-center shrink-0">
             <Radio className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <div className="text-xs font-medium text-slate-500">RFID Reads</div>
-            <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums leading-tight mt-0.5">
+            <div className="pr-8 text-xs font-semibold text-ink">RFID Reads</div>
+            <div className="mt-2 text-[clamp(1.375rem,2vw,1.875rem)] font-bold tracking-tight text-ink tabular-nums leading-tight">
               {isLive ? (rfidEp?.ok ? liveGateway.rfidLatest.totalReads : 0) : kpis.totalRfidReads}
             </div>
             <div className={`text-[11px] font-medium mt-0.5 truncate ${isLive && !rfidEp?.ok ? 'text-red-700' : 'text-emerald-700'}`}>
@@ -175,13 +175,13 @@ export const DashboardPage: React.FC<{
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+        <div className="warehouse-panel relative min-h-32 bg-inset p-4 pt-5">
+          <div className="absolute top-3 right-3 w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
             <CheckCircle2 className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <div className="text-xs font-medium text-slate-500">Verified Movements</div>
-            <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums leading-tight mt-0.5">
+            <div className="pr-8 text-xs font-semibold text-ink">Verified Movements</div>
+            <div className="mt-2 text-[clamp(1.375rem,2vw,1.875rem)] font-bold tracking-tight text-ink tabular-nums leading-tight">
               {kpis.verifiedPortalCrossings}
             </div>
             <div className="text-[11px] text-slate-500 mt-0.5 font-mono tabular-nums">
@@ -190,13 +190,13 @@ export const DashboardPage: React.FC<{
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-lg bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+        <div className="warehouse-panel relative min-h-32 bg-inset p-4 pt-5">
+          <div className="absolute top-3 right-3 w-8 h-8 rounded-lg bg-red-50 text-red-600 flex items-center justify-center shrink-0">
             <ShieldX className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <div className="text-xs font-medium text-slate-500">Rejected Reads</div>
-            <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums leading-tight mt-0.5">
+            <div className="pr-8 text-xs font-semibold text-ink">Rejected Reads</div>
+            <div className="mt-2 text-[clamp(1.375rem,2vw,1.875rem)] font-bold tracking-tight text-ink tabular-nums leading-tight">
               {kpis.rejectedRfidEvents}
             </div>
             <div className="text-[11px] text-slate-500 mt-0.5 font-mono tabular-nums">
@@ -205,13 +205,13 @@ export const DashboardPage: React.FC<{
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-lg bg-sky-50 text-[#1D6FE8] flex items-center justify-center shrink-0">
+        <div className="warehouse-panel relative min-h-32 bg-inset p-4 pt-5">
+          <div className="absolute top-3 right-3 w-8 h-8 rounded-lg bg-sky-50 text-accent flex items-center justify-center shrink-0">
             <Clock className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <div className="text-xs font-medium text-slate-500">Avg. Processing</div>
-            <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums leading-tight mt-0.5">
+            <div className="pr-8 text-xs font-semibold text-ink">Avg. Processing</div>
+            <div className="mt-2 text-[clamp(1.375rem,2vw,1.875rem)] font-bold tracking-tight text-ink tabular-nums leading-tight">
               {hasPredictions ? fmtLatencyMs(analytics.latencyMs.endToEndAvg) : '—'}
             </div>
             <div className="text-[11px] text-slate-500 mt-0.5 font-mono tabular-nums truncate">
@@ -220,13 +220,13 @@ export const DashboardPage: React.FC<{
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center gap-3.5">
-          <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+        <div className="warehouse-panel relative min-h-32 bg-inset p-4 pt-5">
+          <div className="absolute top-3 right-3 w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
             <Activity className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <div className="text-xs font-medium text-slate-500">System Health</div>
-            <div className="text-2xl font-bold text-slate-900 font-mono tabular-nums leading-tight mt-0.5">
+            <div className="pr-8 text-xs font-semibold text-ink">System Health</div>
+            <div className="mt-2 text-[clamp(1.375rem,2vw,1.875rem)] font-bold tracking-tight text-ink tabular-nums leading-tight">
               {healthPct}
             </div>
             <div
@@ -252,10 +252,10 @@ export const DashboardPage: React.FC<{
         </div>
       </div>
       ) : (
-        <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+        <div className="warehouse-panel p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">Guided System Onboarding</h2>
+              <h2 className="warehouse-section-title">Guided System Onboarding</h2>
               <p className="text-xs text-slate-600">
                 No telemetry classification events recorded in {sourceLabel} mode yet (n = 0). Complete these steps to activate portal fusion:
               </p>
@@ -273,11 +273,11 @@ export const DashboardPage: React.FC<{
                 className={`text-left p-3 rounded-lg border transition-colors flex flex-col justify-between gap-2 ${
                   step.done
                     ? 'bg-emerald-50/70 border-emerald-200 hover:bg-emerald-50'
-                    : 'bg-slate-50 border-slate-200 hover:bg-blue-50/60'
+                    : 'bg-slate-50 border-slate-200 hover:bg-accent-tint/60'
                 }`}
               >
                 <div className="font-semibold text-slate-900">{step.title}</div>
-                <div className="text-[11px] font-medium text-[#1D6FE8]">
+                <div className="text-[11px] font-medium text-accent">
                   {step.done ? 'Completed' : step.actionLabel}
                 </div>
               </button>
@@ -289,10 +289,10 @@ export const DashboardPage: React.FC<{
       {/* Main Split Row: Dock-Door Portal + Right Pipeline & Recent Events */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
         {/* Left: Dock-Door Portal (Real-time) */}
-        <div className="xl:col-span-6 bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-4">
+        <div className="xl:col-span-7 min-w-0 warehouse-panel p-5 flex flex-col justify-between gap-4">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">
+              <h2 className="warehouse-section-title">
                 Dock-Door Portal <span className="font-normal text-slate-500">· Real-time</span>
               </h2>
               {isLive && (
@@ -304,14 +304,14 @@ export const DashboardPage: React.FC<{
             <button
               type="button"
               onClick={() => onNavigate('devices')}
-              className="text-xs font-medium text-[#1D6FE8] hover:underline whitespace-nowrap"
+              className="warehouse-primary shrink-0 px-3 py-2 text-xs"
             >
               Portal Topology
             </button>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center flex-1">
-            <div className="md:col-span-7">
+          <div className="grid min-w-0 gap-4">
+            <div className="min-w-0">
               <Warehouse3DScene
                 cartProgressPct={isLive ? 50 : simulationState.activeCartProgressPct}
                 rfidActive={rfidOnline}
@@ -321,7 +321,7 @@ export const DashboardPage: React.FC<{
               />
             </div>
 
-            <div className="md:col-span-5 space-y-3.5">
+            <div className="space-y-3.5">
               <button
                 type="button"
                 onClick={() => (onInspectApi ? onInspectApi('rfid_latest') : onNavigate('devices'))}
@@ -407,7 +407,7 @@ export const DashboardPage: React.FC<{
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold text-slate-800">
-                        Latest Result · <span className="font-mono text-[#1D6FE8]">{latestPred.toteId}</span>
+                        Latest Result · <span className="font-mono text-accent">{latestPred.toteId}</span>
                       </span>
                       <span className={`px-2 py-0.5 rounded border text-[10px] font-semibold ${bandMeta.cls}`}>
                         {bandMeta.label} Confidence
@@ -506,11 +506,11 @@ export const DashboardPage: React.FC<{
         </div>
 
         {/* Right: Live Movement Flow + Recent Events */}
-        <div className="xl:col-span-6 flex flex-col gap-5">
+        <div className="xl:col-span-5 min-w-0 flex flex-col gap-5">
           {/* Live Movement Flow */}
-          <div className="bg-white border border-slate-200 rounded-xl p-5">
+          <div className="warehouse-panel p-5">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="text-sm font-semibold text-slate-900">Live Movement Flow</h2>
+              <h2 className="warehouse-section-title">Live Movement Flow</h2>
               {latestPred && (
                 <span className="text-xs font-mono tabular-nums text-slate-500">
                   {latestPred.toteId} · {(latestPred.calibratedConfidence * 100).toFixed(1)}% · {fmtDirection(latestPred.direction)}
@@ -520,7 +520,7 @@ export const DashboardPage: React.FC<{
 
             <div className="flex items-center justify-between gap-1.5 overflow-x-auto py-1">
               <div className="flex flex-col items-center text-center min-w-[66px]">
-                <div className="w-11 h-11 rounded-full border border-blue-200 bg-blue-50 text-[#1D6FE8] flex items-center justify-center">
+                <div className="w-11 h-11 rounded-2xl border border-accent/25 bg-accent-tint text-accent flex items-center justify-center">
                   <Radio className="w-5 h-5" />
                 </div>
                 <div className="text-[11px] font-semibold text-slate-800 mt-1.5">Read</div>
@@ -531,10 +531,10 @@ export const DashboardPage: React.FC<{
 
               <div className="flex flex-col items-center text-center min-w-[66px]">
                 <div
-                  className={`w-11 h-11 rounded-full border flex items-center justify-center ${
+                  className={`w-11 h-11 rounded-2xl border flex items-center justify-center ${
                     latestPred && !latestBleAvailable
                       ? 'border-slate-200 bg-slate-50 text-slate-400'
-                      : 'border-blue-200 bg-blue-50 text-[#1D6FE8]'
+                      : 'border-accent/25 bg-accent-tint text-accent'
                   }`}
                 >
                   <Bluetooth className="w-5 h-5" />
@@ -549,10 +549,10 @@ export const DashboardPage: React.FC<{
 
               <div className="flex flex-col items-center text-center min-w-[66px]">
                 <div
-                  className={`w-11 h-11 rounded-full border flex items-center justify-center ${
+                  className={`w-11 h-11 rounded-2xl border flex items-center justify-center ${
                     latestPred && !latestIrAvailable
                       ? 'border-slate-200 bg-slate-50 text-slate-400'
-                      : 'border-blue-200 bg-blue-50 text-[#1D6FE8]'
+                      : 'border-accent/25 bg-accent-tint text-accent'
                   }`}
                 >
                   <DoorOpen className="w-5 h-5" />
@@ -566,7 +566,7 @@ export const DashboardPage: React.FC<{
               <span className="text-slate-400 font-semibold text-sm">+</span>
 
               <div className="flex flex-col items-center text-center min-w-[66px]">
-                <div className="w-11 h-11 rounded-full border border-blue-200 bg-blue-50 text-[#1D6FE8] flex items-center justify-center">
+                <div className="w-11 h-11 rounded-2xl border border-accent/25 bg-accent-tint text-accent flex items-center justify-center">
                   <Cpu className="w-5 h-5" />
                 </div>
                 <div className="text-[11px] font-semibold text-slate-800 mt-1.5">AI</div>
@@ -577,14 +577,14 @@ export const DashboardPage: React.FC<{
 
               <div className="flex flex-col items-center text-center min-w-[66px]">
                 <div
-                  className={`w-11 h-11 rounded-full flex items-center justify-center ${
+                  className={`w-11 h-11 rounded-2xl flex items-center justify-center ${
                     flowFinalLabel === 'Rejected'
-                      ? 'bg-red-600 text-white'
+                      ? 'bg-red-50 text-red-800'
                       : flowFinalLabel === 'Uncertain'
-                        ? 'bg-amber-500 text-white'
+                        ? 'bg-amber-50 text-amber-800'
                         : flowFinalLabel === 'Awaiting'
-                          ? 'bg-slate-300 text-white'
-                          : 'bg-emerald-600 text-white'
+                          ? 'bg-inset text-slate-600'
+                          : 'bg-emerald-50 text-emerald-800'
                   }`}
                 >
                   {flowFinalLabel === 'Rejected' ? (
@@ -602,10 +602,10 @@ export const DashboardPage: React.FC<{
           </div>
 
           {/* Recent Events */}
-          <div className="bg-white border border-slate-200 rounded-xl p-5 flex-1">
+          <div className="warehouse-panel p-5 flex-1">
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2">
-                <h2 className="text-sm font-semibold text-slate-900">Recent Events</h2>
+                <h2 className="warehouse-section-title">Recent Events</h2>
                 {isLive && liveGateway.liveUnavailable && recentEvents.length > 0 && (
                   <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-mono text-[10px] font-semibold">
                     Historical
@@ -615,7 +615,7 @@ export const DashboardPage: React.FC<{
               <button
                 type="button"
                 onClick={() => onNavigate('events')}
-                className="text-xs font-medium text-[#1D6FE8] hover:underline whitespace-nowrap"
+                className="text-xs font-medium text-accent hover:underline whitespace-nowrap"
               >
                 View All
               </button>
@@ -624,6 +624,7 @@ export const DashboardPage: React.FC<{
             {recentEvents.length > 0 ? (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs text-left border-collapse">
+                  <thead className="bg-inset text-slate-600"><tr><th scope="col" className="px-2 py-2">Tote ID</th><th scope="col" className="px-2 py-2">Direction</th><th scope="col" className="px-2 py-2">Confidence</th><th scope="col" className="px-2 py-2">Time</th><th scope="col" className="px-2 py-2 text-right">Result</th></tr></thead>
                   <tbody className="divide-y divide-slate-100">
                     {recentEvents.map((ev) => {
                       const isVerified = ev.predictedClass === 'GENUINE_CROSSING';
@@ -694,10 +695,10 @@ export const DashboardPage: React.FC<{
       {/* Bottom Visual Results Row: Classification Outcome Distribution + Antenna Read Activity */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
         {/* Classification Outcome Distribution */}
-        <div className="xl:col-span-6 bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-4">
+        <div className="xl:col-span-6 warehouse-panel p-5 flex flex-col justify-between gap-4">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">Fusion Classification Results</h2>
+              <h2 className="warehouse-section-title">Fusion Classification Results</h2>
               <p className="text-[11px] text-slate-500 font-mono tabular-nums mt-0.5">
                 n = {totalPredCount} · {sourceLabel} · {fmtTime(snapshot.generatedAt)} · Mean conf{' '}
                 {meanConfPct !== null ? `${meanConfPct.toFixed(1)}%` : '—'}
@@ -706,7 +707,7 @@ export const DashboardPage: React.FC<{
             <button
               type="button"
               onClick={() => onNavigate('analytics')}
-              className="text-xs font-medium text-[#1D6FE8] hover:underline whitespace-nowrap"
+              className="text-xs font-medium text-accent hover:underline whitespace-nowrap"
             >
               Full Analytics
             </button>
@@ -798,17 +799,17 @@ export const DashboardPage: React.FC<{
         </div>
 
         {/* UHF Portal Antenna Read Activity */}
-        <div className="xl:col-span-6 bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-4">
+        <div className="xl:col-span-6 warehouse-panel p-5 flex flex-col justify-between gap-4">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-slate-900">Portal Antenna Read Activity</h2>
+              <h2 className="warehouse-section-title">Portal Antenna Read Activity</h2>
               <p className="text-[11px] text-slate-500 font-mono mt-0.5">
                 Moving Crossing Reads vs Stationary Stray Reads · Mean RSSI
               </p>
             </div>
             <div className="flex items-center gap-3 text-[11px] text-slate-600">
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-sm bg-[#1D6FE8]" />
+                <span className="w-2.5 h-2.5 rounded-sm bg-accent" />
                 Moving
               </span>
               <span className="inline-flex items-center gap-1.5">
@@ -826,7 +827,7 @@ export const DashboardPage: React.FC<{
                 <div key={ant.antennaId} className="space-y-1 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium text-slate-800 truncate">
-                      <span className="font-mono font-semibold text-[#1D6FE8]">{ant.antennaId}</span> ·{' '}
+                      <span className="font-mono font-semibold text-accent">{ant.antennaId}</span> ·{' '}
                       <span className="text-slate-600">{ant.label}</span>
                     </span>
                     <span className="font-mono tabular-nums text-[11px] text-slate-700 shrink-0">
@@ -837,7 +838,7 @@ export const DashboardPage: React.FC<{
                   <div className="h-2.5 w-full rounded-sm bg-slate-100 overflow-hidden flex">
                     {ant.movingReads > 0 && (
                       <div
-                        className="h-full bg-[#1D6FE8] transition-all duration-300"
+                        className="h-full bg-accent transition-all duration-300"
                         style={{ width: `${movingW}%` }}
                       />
                     )}

@@ -16,7 +16,7 @@ import { useAuth } from '../lib/authContext.tsx';
 
 function formatConfidenceBand(band?: ConfidenceBand): { label: string; cls: string } {
   if (band === 'HIGH') return { label: 'High', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
-  if (band === 'MEDIUM') return { label: 'Medium', cls: 'bg-blue-50 text-blue-800 border-blue-200' };
+  if (band === 'MEDIUM') return { label: 'Medium', cls: 'bg-accent-tint text-accent border-accent/25' };
   return { label: 'Needs Check', cls: 'bg-amber-50 text-amber-900 border-amber-200' };
 }
 
@@ -185,7 +185,7 @@ export const EventsPage: React.FC<{
   return (
     <div className="space-y-4">
       {/* Main Card */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+      <div className="warehouse-panel p-5 space-y-4">
         {/* Tabs Strip */}
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 text-xs font-medium">
           <div className="flex flex-wrap items-center gap-6">
@@ -206,7 +206,7 @@ export const EventsPage: React.FC<{
                 onClick={() => setTab(item.id)}
                 className={`pb-2.5 border-b-2 transition-colors whitespace-nowrap ${
                   tab === item.id
-                    ? 'border-[#1D6FE8] text-[#1D6FE8] font-semibold'
+                    ? 'border-accent text-accent font-semibold'
                     : 'border-transparent text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -314,7 +314,7 @@ export const EventsPage: React.FC<{
                 setExportErr(err instanceof Error ? err.message : 'Export failed');
               }
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium rounded-lg bg-[#1D6FE8] text-white hover:bg-[#175AC0] whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium rounded-lg bg-action text-white hover:bg-action-hover whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
             Export
@@ -348,7 +348,7 @@ export const EventsPage: React.FC<{
                   <tr key={`${r.epc}-${r.ant}-${r.timestamp}-${i}`} className="hover:bg-slate-50">
                     <td className="py-2.5 px-4 font-mono text-slate-700 whitespace-nowrap">{fmtTime(r.timestamp)}</td>
                     <td className="py-2.5 px-3 font-mono font-medium text-slate-900 whitespace-nowrap">{r.epc}</td>
-                    <td className="py-2.5 px-3 font-mono text-[#1D6FE8] whitespace-nowrap">{r.antennaId}</td>
+                    <td className="py-2.5 px-3 font-mono text-accent whitespace-nowrap">{r.antennaId}</td>
                     <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
                       {r.rssiDbm !== null ? `${r.rssiDbm} dBm` : '—'}
                     </td>
@@ -391,7 +391,7 @@ export const EventsPage: React.FC<{
                       key={ev.id}
                       onClick={() => setSelectedEventId(ev.id)}
                       className={`cursor-pointer transition-colors ${
-                        isSelected ? 'bg-blue-50/70' : 'hover:bg-slate-50'
+                        isSelected ? 'bg-accent-tint/70' : 'hover:bg-slate-50'
                       }`}
                     >
                       <td className="py-2.5 px-4 font-mono text-slate-700 tabular-nums whitespace-nowrap">
@@ -448,7 +448,7 @@ export const EventsPage: React.FC<{
                             e.stopPropagation();
                             setSelectedEventId(ev.id);
                           }}
-                          className="p-1 rounded text-[#1D6FE8] hover:bg-blue-100/70"
+                          className="p-1 rounded text-accent hover:bg-accent-tint/70"
                         >
                           <Eye className="w-4 h-4" />
                         </button>
@@ -566,7 +566,7 @@ export const EventsPage: React.FC<{
                       label: 'RF Signal',
                       score: selectedEvent.reliability.rssiStability,
                       available: true,
-                      color: 'bg-[#1D6FE8]',
+                      color: 'bg-accent',
                     },
                     {
                       label: 'BLE Motion',
@@ -610,7 +610,7 @@ export const EventsPage: React.FC<{
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
               <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 flex items-center gap-3">
-                <Radio className="w-4 h-4 text-[#1D6FE8] shrink-0" />
+                <Radio className="w-4 h-4 text-accent shrink-0" />
                 <div>
                   <div className="font-semibold text-slate-900">RFID</div>
                   <div className="text-slate-500 font-mono">
@@ -620,7 +620,7 @@ export const EventsPage: React.FC<{
               </div>
 
               <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 flex items-center gap-3">
-                <Bluetooth className="w-4 h-4 text-[#1D6FE8] shrink-0" />
+                <Bluetooth className="w-4 h-4 text-accent shrink-0" />
                 <div>
                   <div className="font-semibold text-slate-900">BLE Motion</div>
                   <div className="text-slate-500 font-mono">

@@ -281,7 +281,7 @@ export const SettingsPage: React.FC<{
   };
 
   return (
-    <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-5">
+    <div className="warehouse-panel p-5 space-y-5">
       {/* Sub-navigation Tabs */}
       <div className="flex flex-wrap items-center gap-6 border-b border-slate-200 text-xs font-medium">
         {(
@@ -300,7 +300,7 @@ export const SettingsPage: React.FC<{
             onClick={() => setTab(item.id)}
             className={`pb-2.5 border-b-2 transition-colors whitespace-nowrap ${
               tab === item.id
-                ? 'border-[#1D6FE8] text-[#1D6FE8] font-semibold'
+                ? 'border-accent text-accent font-semibold'
                 : 'border-transparent text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -336,7 +336,7 @@ export const SettingsPage: React.FC<{
                   disabled={switchingMode}
                   onClick={() => onSwitchMode('LIVE_HARDWARE')}
                   className={`flex-1 py-1.5 rounded-md font-medium transition-colors ${
-                    isLive ? 'bg-[#1D6FE8] text-white shadow-xs' : 'text-slate-700 hover:text-slate-900'
+                    isLive ? 'bg-action text-white shadow-xs' : 'text-slate-700 hover:text-slate-900'
                   }`}
                 >
                   Live API Mode
@@ -399,7 +399,7 @@ export const SettingsPage: React.FC<{
                   aria-checked={autoProcess}
                   onClick={() => setAutoProcess((p) => !p)}
                   className={`w-10 h-5 rounded-full transition-colors p-0.5 ${
-                    autoProcess ? 'bg-[#1D6FE8]' : 'bg-slate-300'
+                    autoProcess ? 'bg-accent' : 'bg-slate-300'
                   }`}
                 >
                   <span
@@ -420,7 +420,7 @@ export const SettingsPage: React.FC<{
                   aria-checked={wmsIntegration}
                   onClick={() => setWmsIntegration((p) => !p)}
                   className={`w-10 h-5 rounded-full transition-colors p-0.5 ${
-                    wmsIntegration ? 'bg-[#1D6FE8]' : 'bg-slate-300'
+                    wmsIntegration ? 'bg-accent' : 'bg-slate-300'
                   }`}
                 >
                   <span
@@ -459,7 +459,7 @@ export const SettingsPage: React.FC<{
                         type="button"
                         disabled={cloudSyncing}
                         onClick={() => void onSyncCloudNow()}
-                        className="px-3 py-1.5 rounded-md bg-[#1D6FE8] text-white font-medium hover:bg-[#175AC0] disabled:opacity-50"
+                        className="px-3 py-1.5 rounded-md bg-action text-white font-medium hover:bg-action-hover disabled:opacity-50"
                       >
                         {cloudSyncing ? 'Syncing...' : 'Sync Now'}
                       </button>
@@ -482,7 +482,7 @@ export const SettingsPage: React.FC<{
                     <button
                       type="button"
                       onClick={() => void onSignInCloud()}
-                      className="shrink-0 px-3 py-1.5 rounded-md bg-[#1D6FE8] text-white font-medium hover:bg-[#175AC0]"
+                      className="shrink-0 px-3 py-1.5 rounded-md bg-action text-white font-medium hover:bg-action-hover"
                     >
                       Sign In
                     </button>
@@ -550,7 +550,7 @@ export const SettingsPage: React.FC<{
                 type="button"
                 disabled={saving}
                 onClick={handleSave}
-                className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-medium rounded-lg bg-[#1D6FE8] text-white hover:bg-[#175AC0] disabled:opacity-50"
+                className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-medium rounded-lg bg-action text-white hover:bg-action-hover disabled:opacity-50"
               >
                 <Save className="w-3.5 h-3.5" />
                 {saving ? 'Saving...' : 'Save Changes'}
@@ -616,7 +616,7 @@ export const SettingsPage: React.FC<{
                   onClick={() => void handleSetAiPolicy('ACTIVE_TRAINED')}
                   className={`px-3 py-1.5 rounded-md font-medium transition-colors ${
                     snapshot.activeModelStatus.isTrainedModel
-                      ? 'bg-[#1D6FE8] text-white shadow-xs'
+                      ? 'bg-action text-white shadow-xs'
                       : 'text-slate-700 hover:text-slate-900'
                   }`}
                 >
@@ -691,7 +691,7 @@ export const SettingsPage: React.FC<{
             type="button"
             disabled={saving}
             onClick={handleSave}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#1D6FE8] text-white font-medium"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-action text-white font-medium"
           >
             <Save className="w-3.5 h-3.5" /> Save AI Thresholds
           </button>
@@ -726,7 +726,7 @@ export const SettingsPage: React.FC<{
                 <button
                   type="button"
                   onClick={() => onDemoAction('move_cart', { direction: 'INBOUND' })}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1D6FE8] text-white"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-action text-white"
                 >
                   <Zap className="w-3.5 h-3.5" /> Trigger Inbound Crossing
                 </button>
@@ -832,7 +832,7 @@ export const SettingsPage: React.FC<{
               type="button"
               disabled={saving}
               onClick={handleSave}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#1D6FE8] text-white font-medium hover:bg-[#175AC0] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-action text-white font-medium hover:bg-action-hover disabled:opacity-50"
             >
               <Save className="w-3.5 h-3.5" /> Save Safety Thresholds
             </button>
@@ -939,7 +939,7 @@ export const SettingsPage: React.FC<{
                       type="button"
                       disabled={savingRuleId === rule.ruleId}
                       onClick={() => void handleSaveRule(rule)}
-                      className="px-3 py-1.5 rounded-lg bg-[#0D2144] text-white font-medium hover:bg-slate-800 disabled:opacity-50"
+                      className="px-3 py-1.5 rounded-lg bg-ink text-white font-medium hover:bg-slate-800 disabled:opacity-50"
                     >
                       {savingRuleId === rule.ruleId ? 'Saving...' : 'Save Rule'}
                     </button>
@@ -961,14 +961,14 @@ export const SettingsPage: React.FC<{
           <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="font-semibold text-slate-900 flex items-center gap-2">
-                <ShieldCheck className="w-4 h-4 text-[#1D6FE8]" />
+                <ShieldCheck className="w-4 h-4 text-accent" />
                 <span>Sensor Validation &amp; Drift Monitoring Status</span>
               </div>
               {onNavigate && (
                 <button
                   type="button"
                   onClick={() => onNavigate('analytics')}
-                  className="text-[#1D6FE8] font-medium hover:underline"
+                  className="text-accent font-medium hover:underline"
                 >
                   View Operational Analytics →
                 </button>
@@ -1021,7 +1021,7 @@ export const SettingsPage: React.FC<{
                               ? 'bg-red-50 text-red-800 border-red-200'
                               : n.severity === 'HIGH'
                                 ? 'bg-amber-50 text-amber-900 border-amber-200'
-                                : 'bg-blue-50 text-blue-800 border-blue-200'
+                                : 'bg-accent-tint text-accent border-accent/25'
                           }`}
                         >
                           {n.severity}
@@ -1102,7 +1102,7 @@ export const SettingsPage: React.FC<{
                   <button
                     type="button"
                     onClick={() => onInspectApi('rfid_latest')}
-                    className="text-[11px] font-medium text-[#1D6FE8] hover:underline"
+                    className="text-[11px] font-medium text-accent hover:underline"
                   >
                     View Live Data
                   </button>
@@ -1127,7 +1127,7 @@ export const SettingsPage: React.FC<{
                   <button
                     type="button"
                     onClick={() => onInspectApi('rfid_history')}
-                    className="text-[11px] font-medium text-[#1D6FE8] hover:underline"
+                    className="text-[11px] font-medium text-accent hover:underline"
                   >
                     View Live Data
                   </button>
@@ -1152,7 +1152,7 @@ export const SettingsPage: React.FC<{
                   <button
                     type="button"
                     onClick={() => onInspectApi('ble_latest')}
-                    className="text-[11px] font-medium text-[#1D6FE8] hover:underline"
+                    className="text-[11px] font-medium text-accent hover:underline"
                   >
                     View Live Data
                   </button>
@@ -1177,7 +1177,7 @@ export const SettingsPage: React.FC<{
                   <button
                     type="button"
                     onClick={() => onInspectApi('ble_history')}
-                    className="text-[11px] font-medium text-[#1D6FE8] hover:underline"
+                    className="text-[11px] font-medium text-accent hover:underline"
                   >
                     View Live Data
                   </button>
@@ -1202,7 +1202,7 @@ export const SettingsPage: React.FC<{
               type="button"
               disabled={saving}
               onClick={handleSave}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#1D6FE8] text-white font-medium"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-action text-white font-medium"
             >
               <Save className="w-3.5 h-3.5" /> Save Gateway URLs
             </button>
@@ -1241,7 +1241,7 @@ export const SettingsPage: React.FC<{
             <button
               type="button"
               onClick={openAuthModal}
-              className="px-3.5 py-1.5 rounded-lg bg-[#1D6FE8] text-white font-medium hover:bg-[#175AC0]"
+              className="px-3.5 py-1.5 rounded-lg bg-action text-white font-medium hover:bg-action-hover"
             >
               {session.authenticated ? 'Switch Account' : 'Sign In'}
             </button>

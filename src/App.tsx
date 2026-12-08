@@ -120,8 +120,8 @@ function systemStatusBadge(status: SystemConnectivityStatus): {
   }
   return {
     label: 'SIMULATED',
-    pillCls: 'border-blue-200 bg-blue-50 text-[#1D6FE8] hover:bg-blue-100',
-    dotCls: 'bg-[#1D6FE8]',
+    pillCls: 'border-accent/25 bg-accent-tint text-accent hover:bg-accent-tint',
+    dotCls: 'bg-accent',
     title: 'Running isolated D5 physics simulation. Click to switch to Live Hardware mode.',
   };
 }
@@ -553,8 +553,8 @@ function AppShell() {
 
   if (!snapshot) {
     return (
-      <div className="min-h-screen bg-[#f3f6fb] flex items-center justify-center p-6">
-        <div className="bg-white border border-slate-200 rounded-xl px-6 py-5 text-center space-y-2 max-w-sm w-full">
+      <div className="min-h-screen bg-canvas flex items-center justify-center p-6">
+        <div className="warehouse-panel px-6 py-5 text-center space-y-2 max-w-sm w-full">
           <div className="text-sm font-semibold text-slate-900">Loading GAO RFID · D5 Fusion</div>
           <p className="text-xs text-slate-600">
             {errorBanner ? `Connection notice: ${errorBanner}` : 'Connecting to UHF RFID & BLE fusion server...'}
@@ -569,7 +569,7 @@ function AppShell() {
   const statusInfo = systemStatusBadge(snapshot.systemStatus);
 
   return (
-    <div className="min-h-screen bg-[#f3f6fb] text-slate-900 flex">
+    <div className="min-h-screen bg-canvas text-slate-900 flex">
       {/* Diagonal Simulated Data Watermark when running in SIMULATION mode */}
       {!isLive && (
         <div
@@ -586,39 +586,39 @@ function AppShell() {
         />
       )}
 
-      {/* Dark Navy Left Sidebar (#0D2144) */}
+      {/* Warehouse navigation */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 w-60 bg-[#0D2144] text-white flex flex-col transition-transform duration-150 lg:translate-x-0 ${
-          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
+        className={`fixed inset-y-0 left-0 z-40 w-60 border-r border-outline bg-white text-ink flex flex-col transition-transform duration-150 motion-reduce:transition-none lg:visible lg:translate-x-0 ${
+          mobileMenuOpen ? 'visible translate-x-0' : 'invisible -translate-x-full'
         }`}
       >
         {/* Brand Header */}
         <div className="px-4 py-5 flex items-center justify-between">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-white flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-action flex items-center justify-center shrink-0">
               <svg viewBox="0 0 28 28" className="w-6 h-6" fill="none" aria-hidden="true">
-                <circle cx="14" cy="14" r="10" stroke="#0D2144" strokeWidth="2.4" strokeDasharray="46 16" />
-                <path d="M14 14 L22 14" stroke="#1D6FE8" strokeWidth="2.4" strokeLinecap="round" />
-                <circle cx="14" cy="14" r="3" fill="#1D6FE8" />
+                <circle cx="14" cy="14" r="10" stroke="white" strokeWidth="2.4" strokeDasharray="46 16" />
+                <path d="M14 14 L22 14" stroke="white" strokeWidth="2.4" strokeLinecap="round" />
+                <circle cx="14" cy="14" r="3" fill="white" />
               </svg>
             </div>
             <div className="min-w-0">
-              <div className="text-base font-bold tracking-tight text-white leading-tight truncate">GAO RFID</div>
-              <div className="text-[11px] text-slate-300 leading-tight truncate">D5 Fusion · Warehouse AIoT</div>
+              <div className="text-base font-bold tracking-tight text-ink leading-tight truncate">GAO RFID</div>
+              <div className="text-[11px] text-slate-600 leading-tight truncate">D5 Fusion · Warehouse AIoT</div>
             </div>
           </div>
           <button
             type="button"
             aria-label="Close navigation"
             onClick={() => setMobileMenuOpen(false)}
-            className="lg:hidden p-1 text-slate-300 hover:text-white"
+            className="lg:hidden rounded-lg p-2 text-slate-600 hover:bg-inset hover:text-ink"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Role-Scoped Navigation Links */}
-        <nav className="flex-1 px-3 py-2 space-y-1.5" aria-label="Sidebar Navigation">
+        <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-2 space-y-1.5" aria-label="Sidebar Navigation">
           {visibleNavItems.map((item) => {
             const Icon = item.icon;
             const active = section === item.id;
@@ -631,10 +631,10 @@ function AppShell() {
                   setSection(item.id);
                   setMobileMenuOpen(false);
                 }}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-[13px] font-medium transition-colors whitespace-nowrap ${
+                className={`relative min-h-11 w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-[#1D6FE8] text-white shadow-xs'
-                    : 'text-slate-300 hover:text-white hover:bg-white/10'
+                    ? 'bg-selected font-semibold text-ink before:absolute before:inset-y-2.5 before:left-0 before:w-0.5 before:rounded-full before:bg-action'
+                    : 'text-slate-600 hover:bg-inset hover:text-ink'
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
@@ -645,21 +645,21 @@ function AppShell() {
         </nav>
 
         {/* Bottom Mode Quick Switcher */}
-        <div className="p-3.5 m-3 rounded-lg bg-white/5 border border-white/10 text-xs space-y-2">
-          <div className="flex items-center justify-between text-slate-300">
+        <div className="m-3 shrink-0 rounded-2xl border border-outline bg-inset p-3.5 text-xs space-y-2">
+          <div className="flex items-center justify-between font-semibold text-ink">
             <span>Telemetry Mode</span>
             <span
               title={wsConnected ? 'WebSocket Connected' : 'Reconnecting'}
               className={`w-2 h-2 rounded-full ${wsConnected ? 'bg-emerald-400' : 'bg-amber-400'}`}
             />
           </div>
-          <div className="grid grid-cols-2 gap-1 p-0.5 bg-[#091833] rounded-md text-[11px]">
+          <div className="grid grid-cols-2 gap-1 p-0.5 bg-selected rounded-md text-[11px]">
             <button
               type="button"
               disabled={switchingMode}
               onClick={() => void handleSwitchMode('LIVE_HARDWARE')}
               className={`py-1 rounded font-medium transition-colors ${
-                isLive ? 'bg-[#1D6FE8] text-white' : 'text-slate-300 hover:text-white'
+                isLive ? 'bg-white text-accent shadow-xs' : 'text-slate-600 hover:text-ink'
               }`}
             >
               Live API
@@ -669,15 +669,15 @@ function AppShell() {
               disabled={switchingMode}
               onClick={() => void handleSwitchMode('SIMULATION')}
               className={`py-1 rounded font-medium transition-colors ${
-                !isLive ? 'bg-slate-200 text-slate-900' : 'text-slate-300 hover:text-white'
+                !isLive ? 'bg-white text-accent shadow-xs' : 'text-slate-600 hover:text-ink'
               }`}
             >
               Simulated
             </button>
           </div>
-          <div className="text-[10px] font-mono text-slate-400 flex items-center justify-between">
+          <div className="text-[10px] font-mono text-slate-600 flex items-center justify-between">
             <span>View Role:</span>
-            <span className="text-slate-200">{effectiveRole}</span>
+            <span className="font-semibold text-ink">{effectiveRole}</span>
           </div>
         </div>
       </aside>
@@ -685,7 +685,7 @@ function AppShell() {
       {/* Main Content Area */}
       <div className="flex-1 lg:pl-60 min-w-0 flex flex-col relative z-20">
         {/* Top Workspace Header */}
-        <header className="sticky top-0 z-30 bg-[#f3f6fb]/95 backdrop-blur-xs border-b border-slate-200/80 px-4 sm:px-6 py-3.5 flex items-center justify-between gap-4">
+        <header className="sticky top-0 z-30 bg-canvas/95 backdrop-blur-xs border-b border-slate-200/80 px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -696,18 +696,18 @@ function AppShell() {
               <Menu className="w-4 h-4" />
             </button>
             <div className="min-w-0">
-              <h1 className="text-xl font-bold text-slate-900 leading-tight truncate">{header.title}</h1>
-              <p className="text-xs text-slate-600 truncate">{header.subtitle}</p>
+              <h1 className="text-2xl font-bold tracking-tight text-ink leading-tight sm:text-[28px]">{header.title}</h1>
+              <p className="text-xs text-slate-600">{header.subtitle}</p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+          <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto sm:gap-3">
             {/* Canonical System Connectivity Status Indicator */}
             <button
               type="button"
               disabled={switchingMode}
               onClick={() => void handleSwitchMode(isLive ? 'SIMULATION' : 'LIVE_HARDWARE')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border text-xs font-mono font-semibold whitespace-nowrap ${statusInfo.pillCls}`}
+              className={`inline-flex items-center gap-1.5 min-h-9 px-3 rounded-full border text-xs font-semibold whitespace-nowrap ${statusInfo.pillCls}`}
               title={statusInfo.title}
             >
               <span className={`w-2 h-2 rounded-full ${statusInfo.dotCls}`} />
@@ -719,7 +719,7 @@ function AppShell() {
               aria-label="Select Warehouse"
               value={warehouseName}
               onChange={(e) => setWarehouseName(e.target.value)}
-              className="hidden sm:block text-xs font-medium border border-slate-300 rounded-lg px-3 py-1.5 bg-white text-slate-800"
+              className="min-h-10 max-w-full rounded-xl border border-control bg-white px-2.5 text-xs font-medium text-ink"
             >
               <option value="Warehouse A">Warehouse A</option>
               <option value="Warehouse B">Warehouse B</option>
@@ -730,7 +730,7 @@ function AppShell() {
               <button
                 type="button"
                 onClick={openAuthModal}
-                className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#1D6FE8] text-white text-xs font-medium hover:bg-[#175AC0]"
+                className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-action text-white text-xs font-medium hover:bg-action-hover"
               >
                 <Lock className="w-3.5 h-3.5" />
                 <span>Sign In</span>
@@ -758,7 +758,7 @@ function AppShell() {
               </button>
 
               {showNotifications && (
-                <div className="absolute right-0 mt-1.5 w-80 bg-white border border-slate-200 rounded-xl shadow-lg z-40 overflow-hidden">
+                <div className="absolute right-0 mt-1.5 w-80 warehouse-panel shadow-lg z-40 overflow-hidden">
                   <div className="px-3.5 py-2.5 border-b border-slate-200 flex items-center justify-between text-xs">
                     <span className="font-semibold text-slate-900">Alerts &amp; Exceptions ({totalNotifs})</span>
                     <button
@@ -767,7 +767,7 @@ function AppShell() {
                         setSection('events');
                         setShowNotifications(false);
                       }}
-                      className="text-[#1D6FE8] font-medium hover:underline"
+                      className="text-accent font-medium hover:underline"
                     >
                       View Events
                     </button>
@@ -783,7 +783,7 @@ function AppShell() {
                         <button
                           type="button"
                           onClick={() => void handleAckNotification(n.id)}
-                          className="text-[11px] font-medium text-[#1D6FE8] hover:underline"
+                          className="text-[11px] font-medium text-accent hover:underline"
                         >
                           Acknowledge Rule Alert
                         </button>
@@ -801,7 +801,7 @@ function AppShell() {
                         <button
                           type="button"
                           onClick={() => void handleAckAnomaly(a.id)}
-                          className="text-[11px] font-medium text-[#1D6FE8] hover:underline"
+                          className="text-[11px] font-medium text-accent hover:underline"
                         >
                           Acknowledge
                         </button>
@@ -821,7 +821,7 @@ function AppShell() {
                             setSection('events');
                             setShowNotifications(false);
                           }}
-                          className="font-medium text-[#1D6FE8] hover:underline"
+                          className="font-medium text-accent hover:underline"
                         >
                           Review
                         </button>
@@ -851,7 +851,7 @@ function AppShell() {
               </button>
 
               {showProfile && (
-                <div className="absolute right-0 mt-1.5 w-72 bg-white border border-slate-200 rounded-xl shadow-lg z-40 p-3.5 text-xs space-y-3">
+                <div className="absolute right-0 mt-1.5 w-72 warehouse-panel shadow-lg z-40 p-3.5 text-xs space-y-3">
                   <div>
                     <div className="font-semibold text-slate-900">
                       {session.operatorName || firebaseUser?.displayName || 'Unauthenticated Viewer'}
@@ -864,7 +864,7 @@ function AppShell() {
                         Role: {session.role}
                       </span>
                       {previewRole && previewRole !== session.role && (
-                        <span className="px-1.5 py-0.5 rounded bg-blue-50 border border-blue-200 text-[#1D6FE8]">
+                        <span className="px-1.5 py-0.5 rounded bg-accent-tint border border-accent/25 text-accent">
                           Preview: {previewRole}
                         </span>
                       )}
@@ -882,7 +882,7 @@ function AppShell() {
                             onClick={() => setPreviewRole(r === 'ADMIN' ? null : r)}
                             className={`py-1 rounded font-mono text-[10px] font-semibold border ${
                               effectiveRole === r
-                                ? 'bg-[#0D2144] text-white border-[#0D2144]'
+                                ? 'bg-ink text-white border-ink'
                                 : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
                             }`}
                           >
@@ -942,7 +942,7 @@ function AppShell() {
                           setShowProfile(false);
                           openAuthModal();
                         }}
-                        className="w-full py-1.5 px-2.5 rounded-md bg-[#1D6FE8] text-white font-medium hover:bg-[#175AC0]"
+                        className="w-full py-1.5 px-2.5 rounded-md bg-action text-white font-medium hover:bg-action-hover"
                       >
                         Sign In (Google / Operator)
                       </button>
@@ -955,10 +955,10 @@ function AppShell() {
         </header>
 
         {/* Main Viewport */}
-        <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto space-y-5">
+        <main className="flex-1 p-4 sm:p-6 min-w-0 max-w-[1440px] w-full mx-auto space-y-5">
           {errorBanner && (
             <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-800 flex items-center justify-between">
-              <span>{errorBanner}</span>
+              <span role="status" className="min-w-0 [overflow-wrap:anywhere]">{errorBanner.trimStart().startsWith("{") ? "Telemetry sync failed. Check your access and try again." : errorBanner}</span>
               <button type="button" onClick={() => setErrorBanner(null)} className="font-medium underline">
                 Dismiss
               </button>
@@ -967,9 +967,9 @@ function AppShell() {
 
           {/* Simulation Mode Isolation Banner */}
           {!isLive && (
-            <div className="rounded-xl border border-blue-200 bg-blue-50/90 px-4 py-2.5 text-xs text-slate-900 flex flex-wrap items-center justify-between gap-2">
+            <div className="rounded-xl border border-accent/25 bg-accent-tint/90 px-4 py-2.5 text-xs text-slate-900 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded bg-[#1D6FE8] text-white font-mono text-[10px] font-semibold">
+                <span className="px-2 py-0.5 rounded bg-action text-white font-mono text-[10px] font-semibold">
                   SIMULATED DATA
                 </span>
                 <span>
@@ -981,7 +981,7 @@ function AppShell() {
                   type="button"
                   disabled={switchingMode}
                   onClick={() => void handleSwitchMode('LIVE_HARDWARE')}
-                  className="text-[#1D6FE8] font-semibold hover:underline"
+                  className="text-accent font-semibold hover:underline"
                 >
                   Switch to Live Hardware →
                 </button>
@@ -1014,7 +1014,7 @@ function AppShell() {
                   type="button"
                   disabled={refreshingLive}
                   onClick={() => void handleRefreshLive()}
-                  className="px-3 py-1.5 rounded-lg bg-[#1D6FE8] text-white font-medium hover:bg-[#175AC0] disabled:opacity-50"
+                  className="px-3 py-1.5 rounded-lg bg-action text-white font-medium hover:bg-action-hover disabled:opacity-50"
                 >
                   {refreshingLive ? 'Checking...' : 'Retry Sync'}
                 </button>
@@ -1034,7 +1034,7 @@ function AppShell() {
                 <button
                   type="button"
                   onClick={() => setSection('devices')}
-                  className="font-medium text-[#1D6FE8] hover:underline"
+                  className="font-medium text-accent hover:underline"
                 >
                   Inspect Endpoints
                 </button>
@@ -1116,10 +1116,10 @@ function AppShell() {
             if (e.target === e.currentTarget) closeAuthModal();
           }}
         >
-          <div className="bg-white border border-slate-200 rounded-xl shadow-xl max-w-md w-full p-5 space-y-4 text-xs">
+          <div className="warehouse-panel shadow-xl max-w-md w-full p-5 space-y-4 text-xs">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-[#0D2144] text-white flex items-center justify-center">
+                <div className="w-8 h-8 rounded-lg bg-ink text-white flex items-center justify-center">
                   <ShieldCheck className="w-4 h-4" />
                 </div>
                 <div>
@@ -1175,7 +1175,7 @@ function AppShell() {
                   type="button"
                   disabled={authBusy}
                   onClick={() => void handleSignInGoogleClick()}
-                  className="w-full py-2.5 px-4 rounded-lg bg-[#1D6FE8] text-white font-semibold hover:bg-[#175AC0] disabled:opacity-50"
+                  className="w-full py-2.5 px-4 rounded-lg bg-action text-white font-semibold hover:bg-action-hover disabled:opacity-50"
                 >
                   {authBusy ? 'Signing in...' : 'Continue with Google'}
                 </button>
@@ -1183,7 +1183,7 @@ function AppShell() {
             ) : (
               <form onSubmit={handleLocalLoginSubmit} className="space-y-2.5">
                 {!hasLocalOperators && (
-                  <div className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-blue-900">
+                  <div className="rounded-lg border border-accent/25 bg-accent-tint px-3 py-2 text-blue-900">
                     First local operator account created automatically receives <strong>ADMIN</strong> privileges.
                   </div>
                 )}
@@ -1222,7 +1222,7 @@ function AppShell() {
                 <button
                   type="submit"
                   disabled={authBusy}
-                  className="w-full py-2.5 px-4 rounded-lg bg-[#0D2144] text-white font-semibold hover:bg-slate-800 disabled:opacity-50"
+                  className="w-full py-2.5 px-4 rounded-lg bg-ink text-white font-semibold hover:bg-slate-800 disabled:opacity-50"
                 >
                   {authBusy ? 'Authenticating...' : hasLocalOperators ? 'Sign In' : 'Create Admin Account'}
                 </button>

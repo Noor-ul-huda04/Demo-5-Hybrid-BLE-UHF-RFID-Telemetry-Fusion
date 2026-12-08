@@ -245,7 +245,7 @@ export const DevicesPage: React.FC<{
         <button
           type="button"
           onClick={() => setShowModal(true)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg bg-[#1D6FE8] text-white hover:bg-[#175AC0]"
+          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg bg-action text-white hover:bg-action-hover"
         >
           <Plus className="w-3.5 h-3.5" />
           Add Device
@@ -254,7 +254,7 @@ export const DevicesPage: React.FC<{
 
       {/* Main Split: Devices Table + Portal Topology */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
-        <div className="xl:col-span-7 bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+        <div className="xl:col-span-7 warehouse-panel p-5 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-slate-900">Hardware Units</h2>
             <span className="text-xs font-mono text-slate-500">
@@ -281,7 +281,7 @@ export const DevicesPage: React.FC<{
                     <tr
                       key={row.id}
                       onClick={() => row.apiKey && void handleSelectApi(row.apiKey)}
-                      className={row.apiKey ? 'cursor-pointer hover:bg-blue-50/50' : 'hover:bg-slate-50'}
+                      className={row.apiKey ? 'cursor-pointer hover:bg-accent-tint/50' : 'hover:bg-slate-50'}
                     >
                       <td className="py-3 pr-3 font-medium text-slate-900 whitespace-nowrap">
                         <span className="inline-flex items-center gap-2">
@@ -317,7 +317,7 @@ export const DevicesPage: React.FC<{
         </div>
 
         {/* Right: 3D Portal Topology */}
-        <div className="xl:col-span-5 bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between">
+        <div className="xl:col-span-5 warehouse-panel p-5 flex flex-col justify-between">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-semibold text-slate-900">3D Portal &amp; Rack Topology</h2>
             <span className="text-xs font-mono text-slate-500">ANT-1..4 · IR-1/2 · 2.5m Rack</span>
@@ -336,7 +336,7 @@ export const DevicesPage: React.FC<{
       </div>
 
       {/* Interactive Live Aperture Gateway REST APIs + Diagnostics & Data Inspector */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+      <div className="warehouse-panel p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-sm font-semibold text-slate-900">Aperture Gateway REST API Endpoints &amp; Diagnostics</h2>
@@ -407,7 +407,7 @@ export const DevicesPage: React.FC<{
                 onClick={() => void handleSelectApi(ep.key)}
                 className={`text-left border rounded-lg p-3.5 transition-colors ${
                   selected
-                    ? 'border-[#1D6FE8] bg-blue-50/70 ring-1 ring-[#1D6FE8]'
+                    ? 'border-accent bg-accent-tint/70 ring-1 ring-accent'
                     : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100/80'
                 }`}
               >
@@ -429,7 +429,7 @@ export const DevicesPage: React.FC<{
                     {ep.recordCount} {ep.key.includes('history') ? 'batches' : 'records'} ·{' '}
                     {ep.freshnessSec !== null ? `${ep.freshnessSec}s` : 'N/A'}
                   </span>
-                  <span className="text-[#1D6FE8] font-medium">
+                  <span className="text-accent font-medium">
                     {selected ? 'Inspecting' : ep.serviceStatus}
                   </span>
                 </div>
@@ -566,7 +566,7 @@ export const DevicesPage: React.FC<{
                       {snapshot.liveGateway.rfidLatest.records.map((r, i) => (
                         <tr key={`${r.epc}-${r.ant}-${r.timestamp}-${i}`} className="hover:bg-slate-50">
                           <td className="py-2 px-3 font-mono font-medium text-slate-900">{r.epc}</td>
-                          <td className="py-2 px-3 font-mono text-[#1D6FE8]">{r.antennaId}</td>
+                          <td className="py-2 px-3 font-mono text-accent">{r.antennaId}</td>
                           <td className="py-2 px-3 text-right font-mono tabular-nums">
                             {r.rssiDbm !== null ? `${r.rssiDbm} dBm` : '—'}
                           </td>
@@ -607,7 +607,7 @@ export const DevicesPage: React.FC<{
                           <td className="py-2 px-3 font-mono text-slate-900">{b.receivedAt}</td>
                           <td className="py-2 px-3 font-mono text-slate-600">{b.serialnos.join(', ') || '—'}</td>
                           <td className="py-2 px-3 text-right font-mono tabular-nums">{b.recordCount}</td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums text-[#1D6FE8]">{b.uniqueEpcs}</td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums text-accent">{b.uniqueEpcs}</td>
                           <td className="py-2 px-3 font-mono text-slate-600">
                             {b.antennas.map((a) => `ANT-${a}`).join(', ')}
                           </td>
@@ -688,7 +688,7 @@ export const DevicesPage: React.FC<{
                           <td className="py-2 px-3 font-mono text-slate-900">{b.receivedAt}</td>
                           <td className="py-2 px-3 font-mono text-slate-600">{b.gmac}</td>
                           <td className="py-2 px-3 text-right font-mono tabular-nums">{b.totalObjects}</td>
-                          <td className="py-2 px-3 text-right font-mono tabular-nums text-[#1D6FE8]">{b.uniqueDmacs}</td>
+                          <td className="py-2 px-3 text-right font-mono tabular-nums text-accent">{b.uniqueDmacs}</td>
                           <td className="py-2 px-3 text-right font-mono tabular-nums">{b.ksensorCount}</td>
                           <td className="py-2 px-3 text-right font-mono tabular-nums">{b.type8Count}</td>
                         </tr>
@@ -712,7 +712,7 @@ export const DevicesPage: React.FC<{
       {/* Add / Configure Device Modal */}
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
-          <div className="bg-white border border-slate-200 rounded-xl max-w-md w-full p-5 space-y-4">
+          <div className="warehouse-panel max-w-md w-full p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <h3 className="text-sm font-semibold text-slate-900">Configure Hardware Device</h3>
               <button type="button" onClick={() => setShowModal(false)} className="text-slate-500">
@@ -772,7 +772,7 @@ export const DevicesPage: React.FC<{
                 <button
                   type="submit"
                   disabled={saving}
-                  className="px-4 py-2 rounded-lg bg-[#1D6FE8] text-white font-medium hover:bg-[#175AC0]"
+                  className="px-4 py-2 rounded-lg bg-action text-white font-medium hover:bg-action-hover"
                 >
                   {saving ? 'Saving...' : 'Save Device'}
                 </button>

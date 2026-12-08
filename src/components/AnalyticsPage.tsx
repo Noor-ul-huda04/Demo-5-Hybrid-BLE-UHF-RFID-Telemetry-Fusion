@@ -244,7 +244,7 @@ export const AnalyticsPage: React.FC<{
       </div>
 
       {totalPreds === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-2 text-xs text-slate-600">
+        <div className="warehouse-panel p-8 text-center space-y-2 text-xs text-slate-600">
           <div className="text-sm font-semibold text-slate-900">No Telemetry Data Available in Selected Scope (n = 0)</div>
           <p>
             KPIs, latency quantiles, and trend lines remain hidden until real gateway telemetry or simulation events are recorded in {snapshot.operatingMode} mode.
@@ -256,12 +256,12 @@ export const AnalyticsPage: React.FC<{
       {/* Row 1: Trend + 3-Class Result Donut + Key Insights */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
         {/* Card 1: Movement Trend */}
-        <div className="xl:col-span-5 bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between">
+        <div className="xl:col-span-5 warehouse-panel p-5 flex flex-col justify-between">
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <h2 className="text-sm font-semibold text-slate-900">Movement Trend</h2>
             <div className="flex items-center gap-3 text-xs text-slate-600">
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#1D6FE8]" />
+                <span className="w-2.5 h-2.5 rounded-full bg-accent" />
                 Verified
               </span>
               <span className="inline-flex items-center gap-1.5">
@@ -280,8 +280,8 @@ export const AnalyticsPage: React.FC<{
               <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-52 overflow-visible">
                 <defs>
                   <linearGradient id="verifiedAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#1D6FE8" stopOpacity="0.18" />
-                    <stop offset="100%" stopColor="#1D6FE8" stopOpacity="0.01" />
+                    <stop offset="0%" stopColor="var(--color-accent)" stopOpacity="0.18" />
+                    <stop offset="100%" stopColor="var(--color-accent)" stopOpacity="0.01" />
                   </linearGradient>
                 </defs>
 
@@ -289,7 +289,7 @@ export const AnalyticsPage: React.FC<{
                   const y = padT + plotH * (1 - t);
                   return (
                     <g key={t}>
-                      <line x1={padL} y1={y} x2={width - padR} y2={y} stroke="#e2e8f0" strokeWidth="1" />
+                      <line x1={padL} y1={y} x2={width - padR} y2={y} stroke="var(--color-outline)" strokeWidth="1" />
                       <text x={padL - 8} y={y + 3} textAnchor="end" className="fill-slate-400 text-[10px] font-mono">
                         {Math.round(maxY * t)}
                       </text>
@@ -298,7 +298,7 @@ export const AnalyticsPage: React.FC<{
                 })}
 
                 {verifiedArea && <path d={verifiedArea} fill="url(#verifiedAreaGrad)" />}
-                <path d={verifiedPath} fill="none" stroke="#1D6FE8" strokeWidth="2.5" strokeLinecap="round" />
+                <path d={verifiedPath} fill="none" stroke="var(--color-accent)" strokeWidth="2.5" strokeLinecap="round" />
                 <path d={rejectedPath} fill="none" stroke="#ef4444" strokeWidth="2" strokeLinecap="round" />
                 <path d={uncertainPath} fill="none" stroke="#d97706" strokeWidth="2" strokeDasharray="4 3" strokeLinecap="round" />
 
@@ -323,7 +323,7 @@ export const AnalyticsPage: React.FC<{
                           cx={verifiedPts[i].x}
                           cy={verifiedPts[i].y}
                           r={active ? 4.5 : 3}
-                          fill="#1D6FE8"
+                          fill="var(--color-accent)"
                           stroke="#ffffff"
                           strokeWidth="1.2"
                         />
@@ -376,7 +376,7 @@ export const AnalyticsPage: React.FC<{
         </div>
 
         {/* Card 2: 3-Class Event Result Donut */}
-        <div className="xl:col-span-3 bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between">
+        <div className="xl:col-span-3 warehouse-panel p-5 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-slate-900">Event Result</h2>
             <span className="text-[11px] font-mono text-slate-500 tabular-nums">{totalPreds} total</span>
@@ -385,7 +385,7 @@ export const AnalyticsPage: React.FC<{
           <div className="flex flex-col items-center justify-center my-4">
             <div className="relative w-36 h-36 flex items-center justify-center">
               <svg viewBox="0 0 140 140" className="w-full h-full -rotate-90">
-                <circle cx="70" cy="70" r={radius} fill="none" stroke="#e2e8f0" strokeWidth="14" />
+                <circle cx="70" cy="70" r={radius} fill="none" stroke="var(--color-outline)" strokeWidth="14" />
                 {totalPreds > 0 && verifiedArc > 0 && (
                   <circle
                     cx="70"
@@ -467,7 +467,7 @@ export const AnalyticsPage: React.FC<{
         </div>
 
         {/* Card 3: Key Insights */}
-        <div className="xl:col-span-4 bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between">
+        <div className="xl:col-span-4 warehouse-panel p-5 flex flex-col justify-between">
           <h2 className="text-sm font-semibold text-slate-900 mb-3">Key Insights</h2>
 
           <div className="divide-y divide-slate-100 text-xs flex-1 flex flex-col justify-around">
@@ -501,7 +501,7 @@ export const AnalyticsPage: React.FC<{
 
             <div className="py-3 flex items-center justify-between">
               <span className="inline-flex items-center gap-2.5 text-slate-700 font-medium">
-                <span className="w-7 h-7 rounded-full bg-blue-50 text-[#1D6FE8] flex items-center justify-center">
+                <span className="w-7 h-7 rounded-full bg-accent-tint text-accent flex items-center justify-center">
                   <ShieldCheck className="w-4 h-4" />
                 </span>
                 {analytics.sampleCount > 0 ? 'False Read Reduction' : 'Sensor Reliability'}
@@ -535,7 +535,7 @@ export const AnalyticsPage: React.FC<{
       {/* Row 2: Latency & Confidence Visuals + Antenna Read Chart */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
         {/* Latency & Confidence Distribution */}
-        <div className="xl:col-span-6 bg-white border border-slate-200 rounded-xl p-5 space-y-5">
+        <div className="xl:col-span-6 warehouse-panel p-5 space-y-5">
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-slate-900">Processing Latency Breakdown</h2>
@@ -543,7 +543,7 @@ export const AnalyticsPage: React.FC<{
             </div>
             <div className="space-y-2 text-xs">
               {[
-                { label: 'AI Fusion p50 (Median)', value: analytics.latencyMs.p50, color: 'bg-[#1D6FE8]' },
+                { label: 'AI Fusion p50 (Median)', value: analytics.latencyMs.p50, color: 'bg-accent' },
                 { label: 'AI Fusion p95', value: analytics.latencyMs.p95, color: 'bg-sky-500' },
                 { label: 'AI Fusion p99', value: analytics.latencyMs.p99, color: 'bg-indigo-500' },
                 { label: 'End-to-End Avg (Incl. Gateway)', value: analytics.latencyMs.endToEndAvg, color: 'bg-emerald-600' },
@@ -593,7 +593,7 @@ export const AnalyticsPage: React.FC<{
                     <div className="space-y-1">
                       <div className="h-1.5 rounded-sm bg-slate-100 overflow-hidden">
                         <div
-                          className="h-full bg-[#1D6FE8]"
+                          className="h-full bg-accent"
                           style={{ width: `${bin.meanPredictedConf * 100}%` }}
                         />
                       </div>
@@ -613,7 +613,7 @@ export const AnalyticsPage: React.FC<{
                   <div key={b.label} className="flex flex-col items-center gap-1.5">
                     <div className="w-full h-24 bg-slate-100 rounded-md flex items-end p-1 overflow-hidden">
                       <div
-                        className="w-full bg-[#1D6FE8] rounded-sm transition-all duration-300"
+                        className="w-full bg-accent rounded-sm transition-all duration-300"
                         style={{ height: `${b.sharePct}%` }}
                       />
                     </div>
@@ -629,7 +629,7 @@ export const AnalyticsPage: React.FC<{
         </div>
 
         {/* Antenna Activity & RSSI Visuals */}
-        <div className="xl:col-span-6 bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between gap-4">
+        <div className="xl:col-span-6 warehouse-panel p-5 flex flex-col justify-between gap-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-semibold text-slate-900">Portal Antenna Read Breakdown</h2>
@@ -639,7 +639,7 @@ export const AnalyticsPage: React.FC<{
             </div>
             <div className="flex items-center gap-3 text-[11px] text-slate-600">
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-sm bg-[#1D6FE8]" />
+                <span className="w-2.5 h-2.5 rounded-sm bg-accent" />
                 Moving
               </span>
               <span className="inline-flex items-center gap-1.5">
@@ -658,7 +658,7 @@ export const AnalyticsPage: React.FC<{
                 <div key={ant.antennaId} className="space-y-1.5 text-xs">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-medium text-slate-800">
-                      <span className="font-mono font-semibold text-[#1D6FE8]">{ant.antennaId}</span> · {ant.label}
+                      <span className="font-mono font-semibold text-accent">{ant.antennaId}</span> · {ant.label}
                     </span>
                     <span className="font-mono tabular-nums text-[11px] text-slate-700">
                       {total} reads · {ant.avgRssiDbm !== null ? `${ant.avgRssiDbm} dBm` : '—'}
@@ -667,7 +667,7 @@ export const AnalyticsPage: React.FC<{
                   <div className="h-3 w-full rounded bg-slate-100 overflow-hidden flex">
                     {ant.movingReads > 0 && (
                       <div
-                        className="h-full bg-[#1D6FE8] transition-all duration-300"
+                        className="h-full bg-accent transition-all duration-300"
                         style={{ width: `${movingW}%` }}
                       />
                     )}
@@ -690,10 +690,10 @@ export const AnalyticsPage: React.FC<{
       </div>
 
       {/* Method Comparison Visual Bars + Table */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+      <div className="warehouse-panel p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Activity className="w-4 h-4 text-[#1D6FE8]" />
+            <Activity className="w-4 h-4 text-accent" />
             <h2 className="text-sm font-semibold text-slate-900">AI Sensor Fusion vs Baseline Benchmarks</h2>
           </div>
           <span className="text-xs font-mono text-slate-500">
@@ -710,7 +710,7 @@ export const AnalyticsPage: React.FC<{
                 key={row.method}
                 className={`p-3.5 rounded-lg border space-y-2 text-xs ${
                   row.method === 'AI_GBDT_FUSION'
-                    ? 'border-blue-200 bg-blue-50/40'
+                    ? 'border-accent/25 bg-accent-tint/40'
                     : 'border-slate-200 bg-slate-50/40'
                 }`}
               >
@@ -721,7 +721,7 @@ export const AnalyticsPage: React.FC<{
                     <span className="font-semibold text-slate-900">{(row.precision * 100).toFixed(1)}%</span>
                   </div>
                   <div className="h-1.5 rounded-sm bg-slate-200/70 overflow-hidden">
-                    <div className="h-full bg-[#1D6FE8]" style={{ width: `${row.precision * 100}%` }} />
+                    <div className="h-full bg-accent" style={{ width: `${row.precision * 100}%` }} />
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-slate-600">Recall</span>
@@ -756,7 +756,7 @@ export const AnalyticsPage: React.FC<{
             </thead>
             <tbody className="divide-y divide-slate-100">
               {analytics.methodComparison.map((row) => (
-                <tr key={row.method} className={row.method === 'AI_GBDT_FUSION' ? 'bg-blue-50/40 font-medium' : ''}>
+                <tr key={row.method} className={row.method === 'AI_GBDT_FUSION' ? 'bg-accent-tint/40 font-medium' : ''}>
                   <td className="py-2.5 pr-4 text-slate-900">{row.label}</td>
                   <td className="py-2.5 pr-4 text-right font-mono tabular-nums">
                     {analytics.sampleCount > 0 ? `${(row.precision * 100).toFixed(1)}%` : '—'}

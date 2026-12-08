@@ -136,8 +136,8 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
     const height = Math.max(220, container.clientHeight);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xeef3f9);
-    scene.fog = new THREE.Fog(0xeef3f9, 14, 34);
+    scene.background = new THREE.Color(0xf7f6f2);
+    scene.fog = new THREE.Fog(0xf7f6f2, 14, 34);
 
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 60);
     const initPreset = CAMERA_PRESETS[showTopologyLabels ? 'ISO' : 'PORTAL'];
@@ -648,7 +648,7 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
 
   return (
     <div
-      className="relative w-full rounded-xl border border-slate-200 bg-[#eef3f9] overflow-hidden select-none"
+      className="relative w-full rounded-xl border border-slate-200 bg-inset overflow-hidden select-none"
       style={{ height: `${compactHeightPx}px` }}
       role="region"
       aria-label="Interactive 3D Warehouse Dock-Door Portal and 2.5m Rack Topology"
@@ -659,7 +659,7 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
       {/* Minimal Top-Left Spec Badge (Zero side-panel clutter) */}
       <div className="pointer-events-none absolute top-2.5 left-3 right-3 flex items-center justify-between gap-2">
         <div className="bg-white/95 border border-slate-200 rounded-lg px-2.5 py-1 text-[11px] font-mono text-slate-800 shadow-xs truncate">
-          <span className="font-semibold text-[#0D2144]">{inspected.id}</span> · {inspected.label}
+          <span className="font-semibold text-ink">{inspected.id}</span> · {inspected.label}
         </div>
         <button
           type="button"
@@ -694,7 +694,7 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
                   onClick={() => handleSelectPreset(key)}
                   className={`px-2 py-1 rounded-md font-medium transition-colors ${
                     preset === key
-                      ? 'bg-[#1D6FE8] text-white'
+                      ? 'bg-action text-white'
                       : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
                 >
@@ -703,7 +703,7 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
               ))}
             </div>
             <div className="inline-flex items-center gap-1.5 text-[10px] font-mono text-slate-600 truncate max-w-[230px]">
-              <Eye className="w-3 h-3 text-[#1D6FE8] shrink-0" />
+              <Eye className="w-3 h-3 text-accent shrink-0" />
               <span className="truncate" title={inspected.detail}>
                 {inspected.detail}
               </span>

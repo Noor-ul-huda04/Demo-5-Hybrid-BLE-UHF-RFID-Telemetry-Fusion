@@ -204,7 +204,7 @@ export const InventoryPage: React.FC<{
           <button
             type="button"
             onClick={() => setShowAddModal(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg bg-[#1D6FE8] text-white hover:bg-[#175AC0] whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg bg-action text-white hover:bg-action-hover whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
             Add Tote
@@ -230,8 +230,8 @@ export const InventoryPage: React.FC<{
 
       {/* 5 Summary KPI Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
-        <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-blue-50 text-[#1D6FE8] flex items-center justify-center shrink-0">
+        <div className="warehouse-panel p-4 flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-accent-tint text-accent flex items-center justify-center shrink-0">
             <Box className="w-4 h-4" />
           </div>
           <div>
@@ -240,7 +240,7 @@ export const InventoryPage: React.FC<{
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center gap-3">
+        <div className="warehouse-panel p-4 flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
             <PlayCircle className="w-4 h-4" />
           </div>
@@ -250,7 +250,7 @@ export const InventoryPage: React.FC<{
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center gap-3">
+        <div className="warehouse-panel p-4 flex items-center gap-3">
           <div className="w-9 h-9 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
             <PauseCircle className="w-4 h-4" />
           </div>
@@ -260,8 +260,8 @@ export const InventoryPage: React.FC<{
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-sky-50 text-[#1D6FE8] flex items-center justify-center shrink-0">
+        <div className="warehouse-panel p-4 flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-sky-50 text-accent flex items-center justify-center shrink-0">
             <MapPin className="w-4 h-4" />
           </div>
           <div>
@@ -270,8 +270,8 @@ export const InventoryPage: React.FC<{
           </div>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-4 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-slate-100 text-[#1D6FE8] flex items-center justify-center shrink-0">
+        <div className="warehouse-panel p-4 flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-slate-100 text-accent flex items-center justify-center shrink-0">
             <Server className="w-4 h-4" />
           </div>
           <div>
@@ -282,7 +282,7 @@ export const InventoryPage: React.FC<{
       </div>
 
       {/* Inventory Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      <div className="warehouse-panel overflow-hidden">
         <div className="overflow-x-auto max-h-[540px] overflow-y-auto">
           <table className="w-full text-xs text-left border-collapse">
             <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
@@ -366,7 +366,7 @@ export const InventoryPage: React.FC<{
                           type="button"
                           aria-label={`View events for ${item.toteId}`}
                           onClick={() => onInspectEvents(item.toteId)}
-                          className="p-1 text-slate-500 hover:text-[#1D6FE8]"
+                          className="p-1 text-slate-500 hover:text-accent"
                         >
                           <MoreHorizontal className="w-3.5 h-3.5" />
                         </button>
@@ -391,7 +391,7 @@ export const InventoryPage: React.FC<{
       {/* Add Tote Modal */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
-          <div className="bg-white border border-slate-200 rounded-xl max-w-md w-full p-5 space-y-4">
+          <div className="warehouse-panel max-w-md w-full p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <h3 className="text-sm font-semibold text-slate-900">Add Tote / Tagged Asset</h3>
               <button type="button" onClick={() => setShowAddModal(false)} className="text-slate-500 hover:text-slate-900">
@@ -470,7 +470,7 @@ export const InventoryPage: React.FC<{
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-4 py-2 rounded-lg bg-[#1D6FE8] text-white font-medium hover:bg-[#175AC0] disabled:opacity-50"
+                  className="px-4 py-2 rounded-lg bg-action text-white font-medium hover:bg-action-hover disabled:opacity-50"
                 >
                   {submitting ? 'Saving...' : 'Save Tote'}
                 </button>
@@ -483,7 +483,7 @@ export const InventoryPage: React.FC<{
       {/* Import Modal */}
       {showImportModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
-          <div className="bg-white border border-slate-200 rounded-xl max-w-lg w-full p-5 space-y-4">
+          <div className="warehouse-panel max-w-lg w-full p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <h3 className="text-sm font-semibold text-slate-900">Import Totes (CSV Lines)</h3>
               <button type="button" onClick={() => setShowImportModal(false)} className="text-slate-500">
@@ -510,7 +510,7 @@ export const InventoryPage: React.FC<{
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-4 py-2 rounded-lg bg-[#1D6FE8] text-white font-medium"
+                  className="px-4 py-2 rounded-lg bg-action text-white font-medium"
                 >
                   Import Rows
                 </button>
@@ -523,7 +523,7 @@ export const InventoryPage: React.FC<{
       {/* Tote Detail Drawer Modal */}
       {detailTote && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
-          <div className="bg-white border border-slate-200 rounded-xl max-w-md w-full p-5 space-y-4">
+          <div className="warehouse-panel max-w-md w-full p-5 space-y-4">
             <div className="flex items-center justify-between border-b border-slate-200 pb-3">
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">{detailTote.toteId}</h3>
@@ -561,7 +561,7 @@ export const InventoryPage: React.FC<{
                   setDetailTote(null);
                   onInspectEvents(id);
                 }}
-                className="px-4 py-2 text-xs font-medium rounded-lg bg-[#1D6FE8] text-white hover:bg-[#175AC0]"
+                className="px-4 py-2 text-xs font-medium rounded-lg bg-action text-white hover:bg-action-hover"
               >
                 View Events for {detailTote.toteId}
               </button>
