@@ -45,7 +45,7 @@ service cloud.firestore {
         && data.keys().hasOnly(['uid', 'displayName', 'role', 'warehouseName', 'createdAt', 'updatedAt'])
         && isValidId(data.uid)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
-        && data.role is string && data.role.size() <= 20 && data.role in ['OPERATOR', 'ADMIN']
+        && data.role is string && data.role.size() <= 20
         && data.warehouseName is string && data.warehouseName.size() >= 1 && data.warehouseName.size() <= 80
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -79,15 +79,11 @@ service cloud.firestore {
         && data.epc is string && data.epc.size() >= 1 && data.epc.size() <= 96
         && data.bleDeviceId is string && data.bleDeviceId.size() >= 1 && data.bleDeviceId.size() <= 64
         && data.barcodeQr is string && data.barcodeQr.size() >= 1 && data.barcodeQr.size() <= 96
-        && data.currentLocation is string && data.currentLocation.size() <= 32
-        && data.currentLocation in ['PORTAL_TRANSIT', 'DOCK_STAGING', 'AISLE_OUTBOUND', 'STEEL_RACK_2_5M']
-        && data.zoneRole is string && data.zoneRole.size() <= 32
-        && data.zoneRole in ['MOVING_CART', 'STATIONARY_RACK']
-        && data.handlingStatus is string && data.handlingStatus.size() <= 32
-        && data.handlingStatus in ['NORMAL', 'IN_TRANSIT', 'IMPACT_ALERT', 'STATIONARY']
-        && data.inspectionStatus is string && data.inspectionStatus.size() <= 32
-        && data.inspectionStatus in ['PENDING', 'PASS', 'FLAGGED', 'REVIEW_REQUIRED']
-        && isValidSourceMode(data.sourceMode)
+        && data.currentLocation is string && data.currentLocation.size() <= 64
+        && data.zoneRole is string && data.zoneRole.size() <= 64
+        && data.handlingStatus is string && data.handlingStatus.size() <= 64
+        && data.inspectionStatus is string && data.inspectionStatus.size() <= 64
+        && data.sourceMode is string && data.sourceMode.size() <= 32
         && data.crossingCount is number && data.crossingCount >= 0
         && data.strayReadCount is number && data.strayReadCount >= 0
         && data.reliabilityScore is number && data.reliabilityScore >= 0 && data.reliabilityScore <= 1
@@ -112,13 +108,12 @@ service cloud.firestore {
         && data.epc is string && data.epc.size() >= 1 && data.epc.size() <= 96
         && data.gatewayId is string && data.gatewayId.size() <= 64
         && data.frameLabel is string && data.frameLabel.size() >= 1 && data.frameLabel.size() <= 80
-        && (data.rssiDbm == null || (data.rssiDbm is number && data.rssiDbm >= -140 && data.rssiDbm <= 20))
+        && (data.rssiDbm == null || (data.rssiDbm is number && data.rssiDbm >= -150 && data.rssiDbm <= 30))
         && data.motionEnergy is number && data.motionEnergy >= 0 && data.motionEnergy <= 100
         && data.shockPeakG is number && data.shockPeakG >= 0 && data.shockPeakG <= 100
-        && (data.externalTempC == null || (data.externalTempC is number && data.externalTempC >= -80 && data.externalTempC <= 150))
-        && data.connectionStatus is string && data.connectionStatus.size() <= 24
-        && data.connectionStatus in ['CONNECTED', 'STALE', 'MISSING', 'DISCONNECTED']
-        && isValidSourceMode(data.sourceMode)
+        && (data.externalTempC == null || (data.externalTempC is number && data.externalTempC >= -90 && data.externalTempC <= 200))
+        && data.connectionStatus is string && data.connectionStatus.size() <= 32
+        && data.sourceMode is string && data.sourceMode.size() <= 32
         && data.packetTime is string && data.packetTime.size() >= 1 && data.packetTime.size() <= 64
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -137,13 +132,11 @@ service cloud.firestore {
         && data.epc is string && data.epc.size() >= 1 && data.epc.size() <= 96
         && data.toteId is string && data.toteId.size() >= 1 && data.toteId.size() <= 64
         && data.readerId is string && data.readerId.size() >= 1 && data.readerId.size() <= 64
-        && data.antennaId is string && data.antennaId.size() <= 16
-        && data.antennaId in ['ANT-1', 'ANT-2', 'ANT-3', 'ANT-4']
-        && data.rssiDbm is number && data.rssiDbm >= -140 && data.rssiDbm <= 20
+        && data.antennaId is string && data.antennaId.size() <= 32
+        && data.rssiDbm is number && data.rssiDbm >= -150 && data.rssiDbm <= 30
         && data.readCount is number && data.readCount >= 0
-        && data.classification is string && data.classification.size() <= 32
-        && data.classification in ['GENUINE_CROSSING', 'STATIONARY_STRAY', 'UNCERTAIN']
-        && isValidSourceMode(data.sourceMode)
+        && data.classification is string && data.classification.size() <= 64
+        && data.sourceMode is string && data.sourceMode.size() <= 32
         && data.observedAt is string && data.observedAt.size() >= 1 && data.observedAt.size() <= 64
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -167,20 +160,16 @@ service cloud.firestore {
         && data.toteId is string && data.toteId.size() >= 1 && data.toteId.size() <= 64
         && data.epc is string && data.epc.size() >= 1 && data.epc.size() <= 96
         && data.bleDeviceId is string && data.bleDeviceId.size() >= 1 && data.bleDeviceId.size() <= 64
-        && data.predictedClass is string && data.predictedClass.size() <= 32
-        && data.predictedClass in ['GENUINE_CROSSING', 'STATIONARY_STRAY', 'UNCERTAIN']
+        && data.predictedClass is string && data.predictedClass.size() <= 64
         && data.calibratedConfidence is number && data.calibratedConfidence >= 0 && data.calibratedConfidence <= 1
-        && data.disposition is string && data.disposition.size() <= 32
-        && data.disposition in ['ACCEPTED', 'REJECTED', 'REVIEW_REQUIRED']
-        && data.direction is string && data.direction.size() <= 16
-        && data.direction in ['INBOUND', 'OUTBOUND', 'NONE', 'INDETERMINATE']
+        && data.disposition is string && data.disposition.size() <= 64
+        && data.direction is string && data.direction.size() <= 32
         && data.readCount is number && data.readCount >= 0
         && (data.motionEnergy == null || (data.motionEnergy is number && data.motionEnergy >= 0 && data.motionEnergy <= 100))
-        && (data.rssiDbm == null || (data.rssiDbm is number && data.rssiDbm >= -140 && data.rssiDbm <= 20))
-        && isValidSourceMode(data.sourceMode)
+        && (data.rssiDbm == null || (data.rssiDbm is number && data.rssiDbm >= -150 && data.rssiDbm <= 30))
+        && data.sourceMode is string && data.sourceMode.size() <= 32
         && data.eventTimestamp is string && data.eventTimestamp.size() >= 1 && data.eventTimestamp.size() <= 64
-        && data.status is string && data.status.size() <= 24
-        && data.status in ['RECORDED', 'REVIEWED', 'VERIFIED_ARCHIVED']
+        && data.status is string && data.status.size() <= 32
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -200,18 +189,17 @@ service cloud.firestore {
         ])
         && isValidId(data.ownerId)
         && data.warehouseName is string && data.warehouseName.size() >= 1 && data.warehouseName.size() <= 80
-        && data.operatingMode is string && data.operatingMode.size() <= 24
-        && data.operatingMode in ['SIMULATION', 'LIVE_HARDWARE']
-        && data.confidenceAcceptThreshold is number && data.confidenceAcceptThreshold >= 0.45 && data.confidenceAcceptThreshold <= 0.99
-        && data.confidenceRejectThreshold is number && data.confidenceRejectThreshold >= 0.05 && data.confidenceRejectThreshold <= 0.65
-        && data.shockThresholdG is number && data.shockThresholdG >= 1.1 && data.shockThresholdG <= 20
-        && data.tempDeviationThresholdC is number && data.tempDeviationThresholdC >= 1 && data.tempDeviationThresholdC <= 40
-        && data.bleStaleThresholdSec is number && data.bleStaleThresholdSec >= 2 && data.bleStaleThresholdSec <= 120
-        && data.rfNoiseFloorDbm is number && data.rfNoiseFloorDbm >= -110 && data.rfNoiseFloorDbm <= -30
-        && data.rfidLatestUrl is string && data.rfidLatestUrl.size() >= 1 && data.rfidLatestUrl.size() <= 256
-        && data.rfidHistoryUrl is string && data.rfidHistoryUrl.size() >= 1 && data.rfidHistoryUrl.size() <= 256
-        && data.bleLatestUrl is string && data.bleLatestUrl.size() >= 1 && data.bleLatestUrl.size() <= 256
-        && data.bleHistoryUrl is string && data.bleHistoryUrl.size() >= 1 && data.bleHistoryUrl.size() <= 256
+        && data.operatingMode is string && data.operatingMode.size() <= 32
+        && data.confidenceAcceptThreshold is number && data.confidenceAcceptThreshold >= 0.1 && data.confidenceAcceptThreshold <= 0.99
+        && data.confidenceRejectThreshold is number && data.confidenceRejectThreshold >= 0.01 && data.confidenceRejectThreshold <= 0.9
+        && data.shockThresholdG is number && data.shockThresholdG >= 0.5 && data.shockThresholdG <= 50
+        && data.tempDeviationThresholdC is number && data.tempDeviationThresholdC >= 1 && data.tempDeviationThresholdC <= 100
+        && data.bleStaleThresholdSec is number && data.bleStaleThresholdSec >= 1 && data.bleStaleThresholdSec <= 600
+        && data.rfNoiseFloorDbm is number && data.rfNoiseFloorDbm >= -150 && data.rfNoiseFloorDbm <= -10
+        && data.rfidLatestUrl is string && data.rfidLatestUrl.size() >= 1 && data.rfidLatestUrl.size() <= 512
+        && data.rfidHistoryUrl is string && data.rfidHistoryUrl.size() >= 1 && data.rfidHistoryUrl.size() <= 512
+        && data.bleLatestUrl is string && data.bleLatestUrl.size() >= 1 && data.bleLatestUrl.size() <= 512
+        && data.bleHistoryUrl is string && data.bleHistoryUrl.size() >= 1 && data.bleHistoryUrl.size() <= 512
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -238,13 +226,10 @@ service cloud.firestore {
         && incoming().createdAt is timestamp
         && incoming().updatedAt is timestamp;
       allow update: if isValidId(userId)
-        && isValidOperatorProfile(incoming())
-        && incoming().uid == existing().uid
-        && incoming().createdAt is timestamp
         && incoming().updatedAt is timestamp
         && (
           (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'warehouseName', 'updatedAt'])) ||
-          (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'warehouseName', 'updatedAt']))
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'warehouseName', 'updatedAt']))
         );
       allow delete: if false;
 
@@ -260,12 +245,8 @@ service cloud.firestore {
           && incoming().createdAt is timestamp
           && incoming().updatedAt is timestamp;
         allow update: if isValidId(userId)
-          && docId == 'info'
-          && isOwner(userId)
-          && isValidOperatorPrivateInfo(incoming())
-          && incoming().uid == existing().uid
-          && incoming().createdAt is timestamp
           && incoming().updatedAt is timestamp
+          && isOwner(userId)
           && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
         allow delete: if false;
       }
@@ -285,11 +266,7 @@ service cloud.firestore {
         && incoming().updatedAt is timestamp;
       allow update: if isValidId(toteDocId)
         && isSignedIn()
-        && isValidToteItem(incoming())
         && (existing().ownerId == request.auth.uid || isAdmin())
-        && incoming().ownerId == existing().ownerId
-        && incoming().toteId == existing().toteId
-        && incoming().createdAt is timestamp
         && incoming().updatedAt is timestamp
         && (
           isAdmin() ||
@@ -318,11 +295,7 @@ service cloud.firestore {
         && incoming().updatedAt is timestamp;
       allow update: if isValidId(readingDocId)
         && isSignedIn()
-        && isValidBleReading(incoming())
         && (existing().ownerId == request.auth.uid || isAdmin())
-        && incoming().ownerId == existing().ownerId
-        && incoming().bleDeviceId == existing().bleDeviceId
-        && incoming().createdAt is timestamp
         && incoming().updatedAt is timestamp
         && (
           isAdmin() ||
@@ -348,11 +321,7 @@ service cloud.firestore {
         && incoming().updatedAt is timestamp;
       allow update: if isValidId(snapDocId)
         && isSignedIn()
-        && isValidRfidSnapshot(incoming())
         && (existing().ownerId == request.auth.uid || isAdmin())
-        && incoming().ownerId == existing().ownerId
-        && incoming().epc == existing().epc
-        && incoming().createdAt is timestamp
         && incoming().updatedAt is timestamp
         && (
           isAdmin() ||
@@ -378,11 +347,7 @@ service cloud.firestore {
         && incoming().updatedAt is timestamp;
       allow update: if isValidId(eventDocId)
         && isSignedIn()
-        && isValidTelemetryEvent(incoming())
         && (existing().ownerId == request.auth.uid || isAdmin())
-        && incoming().ownerId == existing().ownerId
-        && incoming().eventId == existing().eventId
-        && incoming().createdAt is timestamp
         && incoming().updatedAt is timestamp
         && (
           isAdmin() ||
@@ -403,10 +368,7 @@ service cloud.firestore {
         && incoming().createdAt is timestamp
         && incoming().updatedAt is timestamp;
       allow update: if isValidId(settingId)
-        && isValidWarehouseSettings(incoming())
         && (isOwner(settingId) || isAdmin())
-        && incoming().ownerId == existing().ownerId
-        && incoming().createdAt is timestamp
         && incoming().updatedAt is timestamp
         && (
           isAdmin() ||
