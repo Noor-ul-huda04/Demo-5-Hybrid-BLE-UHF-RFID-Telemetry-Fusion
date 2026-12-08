@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import http from 'node:http';
 import path from 'node:path';
 import express from 'express';
@@ -12,6 +13,7 @@ import {
   getExceptions,
   getHardwareConfig,
   getInspections,
+  getNotificationRules,
   getRecentAnomalies,
   getRecentIrEvents,
   getRecentPredictions,
@@ -21,13 +23,16 @@ import {
   logOperatorAction,
   logSystemEvent,
   saveHardwareConfig,
+  updateNotificationRule,
 } from './server/db.ts';
 import { bleAdapter, irAdapter, probeLiveHardwareDevices, rfidAdapter } from './server/hardware/adapters.ts';
 import {
   assignGroundTruthLabel,
   authenticateBearerToken,
+  computeDriftAndOverrideSummary,
   createLocalOperatorSession,
   exportObservationsToCsv,
+  generateWeeklyModelCard,
   getLabelAuditHistory,
   getTrainingOverview,
   hasLocalOperatorsConfigured,
@@ -43,7 +48,9 @@ import {
 } from './server/ml/trainingDb.ts';
 import {
   approveAndDeployModel,
+  ensureBackendModelTrainedAndDeployed,
   executeModelTrainingPipeline,
+  retrainAndDeployActiveModel,
   revertToBaselineEngine,
 } from './server/ml/trainingService.ts';
 import { telemetryEngine } from './server/simulation/engine.ts';
@@ -52,12 +59,52 @@ import type {
   GroundTruthClassLabel,
   HardwareConfig,
   InspectionResultStatus,
+  MlAuthSessionInfo,
   MlOperatorRole,
   PassageDirection,
   ToteRecord,
 } from './src/types/telemetry.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
+
+async function requireAuthSession(
+  req: express.Request,
+  res: express.Response,
+  requiredCapability?: 'canLabel' | 'canManage' | 'canTrain' | 'canDeploy'
+): Promise<MlAuthSessionInfo | null> {
+  const session = await authenticateBearerToken(req.headers.authorization);
+  if (!session.authenticated) {
+    res.status(401).json({ error: 'Authentication required. Sign in to perform this action.' });
+    return null;
+  }
+  if (requiredCapability && !session[requiredCapability]) {
+    res.status(403).json({
+      error: `Insufficient permissions for role ${session.role} (${requiredCapability} required).`,
+    });
+    return null;
+  }
+  return session;
+}
+
+async function requireIngestAccess(req: express.Request, res: express.Response): Promise<boolean> {
+  const expectedKey = process.env.INGEST_API_KEY?.trim() || '';
+  const providedKey = typeof req.headers['x-ingest-key'] === 'string' ? req.headers['x-ingest-key'].trim() : '';
+  if (expectedKey && providedKey) {
+    const a = crypto.createHash('sha256').update(expectedKey).digest();
+    const b = crypto.createHash('sha256').update(providedKey).digest();
+    if (crypto.timingSafeEqual(a, b)) {
+      return true;
+    }
+  }
+  const session = await authenticateBearerToken(req.headers.authorization);
+  if (session.authenticated && session.canLabel) {
+    return true;
+  }
+  res.status(401).json({
+    error: 'Unauthorized ingest request. Provide valid x-ingest-key header or signed-in Bearer token.',
+  });
+  return false;
+}
 
 function toCsv(rows: Array<Record<string, unknown>>): string {
   if (rows.length === 0) return '';
@@ -75,6 +122,11 @@ function toCsv(rows: Array<Record<string, unknown>>): string {
 async function startServer(): Promise<void> {
   initSchema();
   initTrainingSchema();
+  try {
+    await ensureBackendModelTrainedAndDeployed();
+  } catch (err) {
+    console.error('Startup GBDT auto-training check failed (falling back safely):', err);
+  }
   telemetryEngine.initialize();
 
   const app = express();
@@ -114,19 +166,24 @@ async function startServer(): Promise<void> {
     res.json(telemetryEngine.getSnapshot());
   });
 
-  // Operating mode switch
+  // Operating mode switch (Operator+)
   app.post('/api/mode', async (req, res) => {
+    const session = await requireAuthSession(req, res, 'canLabel');
+    if (!session) return;
     const mode = req.body?.operatingMode;
     if (mode !== 'SIMULATION' && mode !== 'LIVE_HARDWARE') {
       res.status(400).json({ error: 'operatingMode must be SIMULATION or LIVE_HARDWARE' });
       return;
     }
     await telemetryEngine.switchOperatingMode(mode);
+    logOperatorAction('SWITCH_MODE', mode, `Mode switched by ${session.operatorName ?? session.operatorId}`, session.operatorName ?? 'Operator');
     res.json({ ok: true, snapshot: telemetryEngine.getSnapshot() });
   });
 
-  // Demo simulation controls
-  app.post('/api/demo/action', (req, res) => {
+  // Demo simulation controls (Operator+)
+  app.post('/api/demo/action', async (req, res) => {
+    const session = await requireAuthSession(req, res, 'canLabel');
+    if (!session) return;
     const { action, direction, speedMps, toteId, angleDeg, gatewayId, enabled, deltaC, peakG } = req.body ?? {};
     const cfg = getHardwareConfig();
     if (cfg.operatingMode !== 'SIMULATION' && action !== 'reset') {
@@ -186,13 +243,17 @@ async function startServer(): Promise<void> {
     res.json(telemetryEngine.getSnapshot().liveGateway);
   });
 
-  app.post('/api/gateway/refresh', async (_req, res) => {
+  app.post('/api/gateway/refresh', async (req, res) => {
+    const session = await requireAuthSession(req, res, 'canLabel');
+    if (!session) return;
     await telemetryEngine.syncGatewayAll(false);
     res.json({ ok: true, snapshot: telemetryEngine.getSnapshot() });
   });
 
-  // Hardware configuration & probe
-  app.put('/api/hardware/config', (req, res) => {
+  // Hardware configuration & probe (Admin)
+  app.put('/api/hardware/config', async (req, res) => {
+    const session = await requireAuthSession(req, res, 'canDeploy');
+    if (!session) return;
     const incoming = req.body as Partial<HardwareConfig>;
     const current = getHardwareConfig();
     const numOr = (val: unknown, fallback: number, min: number, max: number) => {
@@ -250,20 +311,28 @@ async function startServer(): Promise<void> {
       systemSettings: nextSys,
     };
     saveHardwareConfig(updated);
-    logOperatorAction('UPDATE_CONFIG', 'HARDWARE_SETTINGS', 'Saved hardware adapter & threshold configuration');
+    logOperatorAction(
+      'UPDATE_CONFIG',
+      'HARDWARE_SETTINGS',
+      'Saved hardware adapter & threshold configuration',
+      session.operatorName ?? 'Admin'
+    );
     broadcastSnapshot(telemetryEngine.getSnapshot());
     res.json({ ok: true, config: updated });
   });
 
-  app.post('/api/hardware/probe', async (_req, res) => {
+  app.post('/api/hardware/probe', async (req, res) => {
+    const session = await requireAuthSession(req, res, 'canDeploy');
+    if (!session) return;
     const devices = await probeLiveHardwareDevices();
     await telemetryEngine.syncGatewayAll(false);
     broadcastSnapshot(telemetryEngine.getSnapshot());
     res.json({ ok: true, devices, snapshot: telemetryEngine.getSnapshot() });
   });
 
-  // Live hardware ingestion endpoints
-  app.post('/api/ingest/rfid', (req, res) => {
+  // Live hardware ingestion endpoints (requires x-ingest-key OR authenticated Operator+ Bearer token)
+  app.post('/api/ingest/rfid', async (req, res) => {
+    if (!(await requireIngestAccess(req, res))) return;
     const cfg = getHardwareConfig();
     const validation = rfidAdapter.validateIncomingPayload(req.body ?? {}, cfg.rfidReader);
     if (!validation.valid || !validation.normalized) {
@@ -278,7 +347,8 @@ async function startServer(): Promise<void> {
     res.json(result);
   });
 
-  app.post('/api/ingest/ble', (req, res) => {
+  app.post('/api/ingest/ble', async (req, res) => {
+    if (!(await requireIngestAccess(req, res))) return;
     const validation = bleAdapter.validateIncomingPayload(req.body ?? {});
     if (!validation.valid || !validation.normalized) {
       res.status(400).json({ error: validation.error });
@@ -292,7 +362,8 @@ async function startServer(): Promise<void> {
     res.json(result);
   });
 
-  app.post('/api/ingest/ir', (req, res) => {
+  app.post('/api/ingest/ir', async (req, res) => {
+    if (!(await requireIngestAccess(req, res))) return;
     const validation = irAdapter.validateIncomingPayload(req.body ?? {});
     if (!validation.valid || !validation.normalized) {
       res.status(400).json({ error: validation.error });
@@ -301,24 +372,85 @@ async function startServer(): Promise<void> {
     res.json(telemetryEngine.ingestLiveIr(validation.normalized));
   });
 
-  // Exception & anomaly resolution
-  app.post('/api/exceptions/:id/resolve', (req, res) => {
+  // Exception, anomaly & notification resolution (Operator+)
+  app.post('/api/exceptions/:id/resolve', async (req, res) => {
+    const session = await requireAuthSession(req, res, 'canLabel');
+    if (!session) return;
     const { action } = req.body ?? {};
     if (!['VERIFIED_CROSSING', 'CONFIRMED_STRAY', 'RESCAN_DISPATCHED'].includes(action)) {
       res.status(400).json({ error: 'Invalid exception resolution action' });
       return;
     }
-    telemetryEngine.resolveException(req.params.id, action);
+    telemetryEngine.resolveException(
+      req.params.id,
+      action,
+      session.operatorName || session.email || session.operatorId || 'Operator'
+    );
     res.json({ ok: true, snapshot: telemetryEngine.getSnapshot() });
   });
 
-  app.post('/api/anomalies/:id/ack', (req, res) => {
-    telemetryEngine.acknowledgeAnomaly(req.params.id);
+  app.post('/api/anomalies/:id/ack', async (req, res) => {
+    const session = await requireAuthSession(req, res, 'canLabel');
+    if (!session) return;
+    telemetryEngine.acknowledgeAnomaly(
+      req.params.id,
+      session.operatorName || session.email || session.operatorId || 'Operator'
+    );
     res.json({ ok: true, snapshot: telemetryEngine.getSnapshot() });
   });
 
-  // Register a new aerospace component into SQLite
-  app.post('/api/components', (req, res) => {
+  app.get('/api/notifications/rules', (_req, res) => {
+    res.json({ rules: getNotificationRules() });
+  });
+
+  app.put('/api/notifications/rules', async (req, res) => {
+    const session = await requireAuthSession(req, res, 'canDeploy');
+    if (!session) return;
+    const body = req.body ?? {};
+    const ruleId = String(body.ruleId ?? '').trim();
+    const severity = ['MEDIUM', 'HIGH', 'CRITICAL'].includes(body.severity) ? body.severity : 'HIGH';
+    const thresholdValue = Number(body.thresholdValue);
+    const windowMinutes = Number(body.windowMinutes ?? 15);
+    if (!ruleId || !Number.isFinite(thresholdValue) || !Number.isFinite(windowMinutes)) {
+      res.status(400).json({ error: 'ruleId, numeric thresholdValue, and windowMinutes are required.' });
+      return;
+    }
+    try {
+      const rules = updateNotificationRule({
+        ruleId,
+        enabled: Boolean(body.enabled),
+        thresholdValue,
+        windowMinutes,
+        severity,
+      });
+      logOperatorAction(
+        'UPDATE_NOTIFICATION_RULE',
+        ruleId,
+        `Updated alert trigger threshold=${thresholdValue}, enabled=${Boolean(body.enabled)}`,
+        session.operatorName ?? 'Admin'
+      );
+      const snapshot = telemetryEngine.getSnapshot();
+      broadcastSnapshot(snapshot);
+      res.json({ ok: true, rules, snapshot });
+    } catch (err) {
+      res.status(404).json({ error: err instanceof Error ? err.message : 'Notification rule not found' });
+    }
+  });
+
+  app.post('/api/notifications/:id/ack', async (req, res) => {
+    const session = await requireAuthSession(req, res, 'canLabel');
+    if (!session) return;
+    telemetryEngine.acknowledgeNotification(
+      req.params.id,
+      session.operatorName || session.email || session.operatorId || 'Operator'
+    );
+    res.json({ ok: true, snapshot: telemetryEngine.getSnapshot() });
+  });
+
+  // Register a new aerospace component into SQLite (Operator+)
+  app.post('/api/components', async (req, res) => {
+    const session = await requireAuthSession(req, res, 'canLabel');
+    if (!session) return;
     const body = req.body ?? {};
     const componentId = String(body.componentId ?? '').trim();
     const componentName = String(body.componentName ?? '').trim();
@@ -351,7 +483,12 @@ async function startServer(): Promise<void> {
         location,
         sourceMode: activeSource,
       });
-      logOperatorAction('ADD_COMPONENT', componentId, `Registered aerospace component ${componentName} (${epc})`);
+      logOperatorAction(
+        'ADD_COMPONENT',
+        componentId,
+        `Registered aerospace component ${componentName} (${epc})`,
+        session.operatorName ?? 'Operator'
+      );
       const snapshot = telemetryEngine.getSnapshot();
       broadcastSnapshot(snapshot);
       res.json({ ok: true, snapshot });
@@ -368,6 +505,8 @@ async function startServer(): Promise<void> {
   });
 
   app.post('/api/inspections', async (req, res) => {
+    const session = await requireAuthSession(req, res, 'canLabel');
+    if (!session) return;
     const body = req.body ?? {};
     const componentId = String(body.componentId ?? '').trim();
     const runAiVision = Boolean(body.runAiVision);
@@ -448,8 +587,10 @@ async function startServer(): Promise<void> {
     res.json({ ok: true, snapshot });
   });
 
-  // CSV & JSON Exports with timestamps, date/time filtering, and historical gateway batches
-  app.get('/api/export', (req, res) => {
+  // CSV & JSON Exports (Manager or Admin required)
+  app.get('/api/export', async (req, res) => {
+    const session = await requireAuthSession(req, res, 'canManage');
+    if (!session) return;
     const format = req.query.format === 'csv' ? 'csv' : 'json';
     const dataset = String(req.query.dataset ?? 'predictions');
     const fromMs = typeof req.query.from === 'string' && req.query.from ? Date.parse(req.query.from) : NaN;
@@ -571,18 +712,20 @@ async function startServer(): Promise<void> {
   });
 
   // ============================================================================
-  // D5 Real AI Model Training & Sensor Dataset Management APIs (with RBAC)
+  // Unified Auth, Model Performance, Weekly Cards & ML Training APIs
   // ============================================================================
 
-  app.get('/api/training/auth/me', async (req, res) => {
+  const handleAuthMe: express.RequestHandler = async (req, res) => {
     const session = await authenticateBearerToken(req.headers.authorization);
     res.json({
       session,
       hasLocalOperators: hasLocalOperatorsConfigured(),
     });
-  });
+  };
+  app.get('/api/auth/me', handleAuthMe);
+  app.get('/api/training/auth/me', handleAuthMe);
 
-  app.post('/api/training/auth/session', (req, res) => {
+  const handleAuthSession: express.RequestHandler = (req, res) => {
     try {
       const body = req.body ?? {};
       const result = createLocalOperatorSession({
@@ -595,42 +738,34 @@ async function startServer(): Promise<void> {
     } catch (err) {
       res.status(401).json({ error: err instanceof Error ? err.message : 'Authentication failed' });
     }
-  });
+  };
+  app.post('/api/auth/session', handleAuthSession);
+  app.post('/api/training/auth/session', handleAuthSession);
 
-  app.post('/api/training/auth/logout', (req, res) => {
+  const handleAuthLogout: express.RequestHandler = (req, res) => {
     const authHdr = req.headers.authorization;
     if (authHdr && authHdr.startsWith('Bearer ')) {
       revokeLocalSession(authHdr.slice('Bearer '.length).trim());
     }
     res.json({ ok: true });
-  });
+  };
+  app.post('/api/auth/logout', handleAuthLogout);
+  app.post('/api/training/auth/logout', handleAuthLogout);
 
-  app.get('/api/training/auth/operators', async (req, res) => {
-    const session = await authenticateBearerToken(req.headers.authorization);
-    if (!session.authenticated) {
-      res.status(401).json({ error: 'Authentication required.' });
-      return;
-    }
-    if (session.role !== 'ADMIN') {
-      res.status(403).json({ error: 'Admin role required to list ML operators.' });
-      return;
-    }
+  const handleListOperators: express.RequestHandler = async (req, res) => {
+    const session = await requireAuthSession(req, res, 'canDeploy');
+    if (!session) return;
     res.json({ operators: listMlOperators() });
-  });
+  };
+  app.get('/api/auth/operators', handleListOperators);
+  app.get('/api/training/auth/operators', handleListOperators);
 
-  app.put('/api/training/auth/operators/:operatorId/role', async (req, res) => {
-    const session = await authenticateBearerToken(req.headers.authorization);
-    if (!session.authenticated) {
-      res.status(401).json({ error: 'Authentication required.' });
-      return;
-    }
-    if (session.role !== 'ADMIN') {
-      res.status(403).json({ error: 'Admin role required to change operator roles.' });
-      return;
-    }
+  const handleUpdateRole: express.RequestHandler = async (req, res) => {
+    const session = await requireAuthSession(req, res, 'canDeploy');
+    if (!session) return;
     const role = String(req.body?.role ?? '') as MlOperatorRole;
-    if (!['ADMIN', 'ML_ENGINEER', 'OPERATOR', 'VIEWER'].includes(role)) {
-      res.status(400).json({ error: 'Invalid role. Must be ADMIN, ML_ENGINEER, OPERATOR, or VIEWER.' });
+    if (!['ADMIN', 'MANAGER', 'OPERATOR', 'ML_ENGINEER', 'VIEWER'].includes(role)) {
+      res.status(400).json({ error: 'Invalid role. Must be ADMIN, MANAGER, or OPERATOR.' });
       return;
     }
     try {
@@ -639,6 +774,40 @@ async function startServer(): Promise<void> {
     } catch (err) {
       res.status(404).json({ error: err instanceof Error ? err.message : 'Operator not found' });
     }
+  };
+  app.put('/api/auth/operators/:operatorId/role', handleUpdateRole);
+  app.put('/api/training/auth/operators/:operatorId/role', handleUpdateRole);
+
+  app.get('/api/models/performance', (_req, res) => {
+    const overview = getTrainingOverview();
+    const activeInfo = getActiveModelInfo();
+    const activeSource = getHardwareConfig().operatingMode === 'SIMULATION' ? 'SIMULATED' : 'LIVE_HARDWARE';
+    const driftSummary = computeDriftAndOverrideSummary({
+      baselineModelVersion: activeInfo.isTrainedModel ? activeInfo.modelVersion : null,
+      rssiBaseline: activeInfo.rssiStats,
+      sourceMode: activeSource,
+    });
+    res.json({ overview, driftSummary });
+  });
+
+  app.get('/api/models/weekly-card', async (req, res) => {
+    const session = await requireAuthSession(req, res, 'canManage');
+    if (!session) return;
+    const activeInfo = getActiveModelInfo();
+    const activeSource = getHardwareConfig().operatingMode === 'SIMULATION' ? 'SIMULATED' : 'LIVE_HARDWARE';
+    const driftSummary = computeDriftAndOverrideSummary({
+      baselineModelVersion: activeInfo.isTrainedModel ? activeInfo.modelVersion : null,
+      rssiBaseline: activeInfo.rssiStats,
+      sourceMode: activeSource,
+    });
+    const card = generateWeeklyModelCard(driftSummary);
+    if (req.query.format === 'md') {
+      res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="d5_weekly_model_card_${Date.now()}.md"`);
+      res.send(card.markdownReport);
+      return;
+    }
+    res.json(card);
   });
 
   app.get('/api/training/overview', (_req, res) => {
@@ -864,7 +1033,9 @@ async function startServer(): Promise<void> {
     res.json({ auditHistory: getLabelAuditHistory(eventId, limit) });
   });
 
-  app.get('/api/training/datasets/export', (req, res) => {
+  app.get('/api/training/datasets/export', async (req, res) => {
+    const session = await requireAuthSession(req, res, 'canManage');
+    if (!session) return;
     const { csv } = exportObservationsToCsv({
       toteId: typeof req.query.toteId === 'string' ? req.query.toteId : undefined,
       eventId: typeof req.query.eventId === 'string' ? req.query.eventId : undefined,
@@ -1043,6 +1214,19 @@ async function startServer(): Promise<void> {
     const snapshot = telemetryEngine.getSnapshot();
     broadcastSnapshot(snapshot);
     res.json({ ok: true, deployment, overview: getTrainingOverview(), snapshot });
+  });
+
+  app.post('/api/settings/ai-retrain', async (req, res) => {
+    const session = await requireAuthSession(req, res, 'canDeploy');
+    if (!session) return;
+    try {
+      const result = await retrainAndDeployActiveModel(session.operatorName || session.email || session.operatorId!);
+      const snapshot = telemetryEngine.getSnapshot();
+      broadcastSnapshot(snapshot);
+      res.json({ ok: true, ...result, overview: getTrainingOverview(), snapshot });
+    } catch (err) {
+      res.status(400).json({ error: err instanceof Error ? err.message : 'Failed to retrain and deploy model' });
+    }
   });
 
   // Catch unknown /api routes cleanly in both development and production modes

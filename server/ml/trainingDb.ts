@@ -3,8 +3,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { db } from '../db.ts';
 import type {
+  AbstentionPoint,
+  BaselineComparisonMetric,
+  BusinessErrorMetrics,
   ClassMetricBreakdown,
+  DriftAndOverrideSummary,
   FusionClassification,
+  FusionPrediction,
   GroundTruthClassLabel,
   GroundTruthLabelRecord,
   LabelAuditRecord,
@@ -14,6 +19,7 @@ import type {
   ModelEvaluationMetrics,
   ModelLifecycleStatus,
   ModelVersionRecord,
+  RobustnessScenarioMetric,
   SensorObservationFeatures,
   SensorObservationRecord,
   SourceTag,
@@ -21,7 +27,10 @@ import type {
   TrainingHyperparameters,
   TrainingOverviewSnapshot,
   TrainingRunRecord,
+  UserRole,
   ValidationStatus,
+  WeeklyModelCard,
+  WilsonConfidenceInterval,
 } from '../../src/types/telemetry.ts';
 
 export const DATA_DIR = process.env.DATA_DIR
@@ -260,6 +269,12 @@ export function initTrainingSchema(): void {
     CREATE INDEX IF NOT EXISTS idx_runs_started ON training_runs(started_at DESC);
   `);
 
+  try {
+    db.exec('ALTER TABLE model_evaluations ADD COLUMN extended_eval_json TEXT;');
+  } catch {
+    // Column already exists
+  }
+
   // Bootstrap default project owner email as ADMIN for Firebase sign-in
   const nowIso = new Date().toISOString();
   db.prepare(`
@@ -370,9 +385,20 @@ function hashSessionToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
 }
 
-function rolePermissions(role: MlOperatorRole): Pick<MlAuthSessionInfo, 'canLabel' | 'canTrain' | 'canDeploy'> {
+function effectiveUserRole(role: MlOperatorRole): UserRole {
+  if (role === 'ADMIN' || role === 'ML_ENGINEER') return 'ADMIN';
+  if (role === 'MANAGER') return 'MANAGER';
+  return 'OPERATOR';
+}
+
+function rolePermissions(
+  role: MlOperatorRole
+): Pick<MlAuthSessionInfo, 'effectiveViewRole' | 'canLabel' | 'canManage' | 'canTrain' | 'canDeploy'> {
+  const viewRole = effectiveUserRole(role);
   return {
-    canLabel: role === 'ADMIN' || role === 'ML_ENGINEER' || role === 'OPERATOR',
+    effectiveViewRole: viewRole,
+    canLabel: role === 'ADMIN' || role === 'ML_ENGINEER' || role === 'MANAGER' || role === 'OPERATOR',
+    canManage: role === 'ADMIN' || role === 'ML_ENGINEER' || role === 'MANAGER',
     canTrain: role === 'ADMIN' || role === 'ML_ENGINEER',
     canDeploy: role === 'ADMIN' || role === 'ML_ENGINEER',
   };
@@ -468,8 +494,10 @@ export async function authenticateBearerToken(authHeader: string | undefined): P
     operatorName: null,
     email: null,
     role: 'VIEWER',
+    effectiveViewRole: 'OPERATOR',
     authProvider: 'ANONYMOUS',
     canLabel: false,
+    canManage: false,
     canTrain: false,
     canDeploy: false,
   };
@@ -1721,8 +1749,8 @@ export function completeTrainingRunSuccess(params: {
         id, model_version, run_id, split_name, sample_count,
         accuracy, macro_precision, macro_recall, macro_f1,
         false_acceptance_rate, false_rejection_rate,
-        confusion_matrix_json, per_class_json, evaluated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        confusion_matrix_json, per_class_json, extended_eval_json, evaluated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `
     );
 
@@ -1730,6 +1758,15 @@ export function completeTrainingRunSuccess(params: {
       [valId, params.validationMetrics],
       [testId, params.testMetrics],
     ] as const) {
+      const extendedPayload = {
+        confidenceIntervals: m.confidenceIntervals ?? undefined,
+        brierScore: m.brierScore ?? undefined,
+        ece: m.ece ?? undefined,
+        calibrationBins: m.calibrationBins ?? undefined,
+        baselines: m.baselines ?? undefined,
+        abstentionCurve: m.abstentionCurve ?? undefined,
+        robustnessScenarios: m.robustnessScenarios ?? undefined,
+      };
       insertEval.run(
         evalId,
         params.modelVersion,
@@ -1744,6 +1781,7 @@ export function completeTrainingRunSuccess(params: {
         m.falseRejectionRate,
         JSON.stringify(m.confusionMatrix),
         JSON.stringify(m.perClass),
+        JSON.stringify(extendedPayload),
         m.evaluatedAt
       );
     }
@@ -1840,7 +1878,7 @@ export function undeployToBaseline(params: { deployedBy: string; reason: string 
     db.prepare(
       `
       INSERT INTO model_deployments (id, model_version, action, previous_model_version, deployed_by, deployed_at, reason)
-      VALUES (?, 'gbdt-fusion-v1.4.0', 'UNDEPLOY', ?, ?, ?, ?)
+      VALUES (?, 'untrained-abstain-safe', 'UNDEPLOY', ?, ?, ?, ?)
     `
     ).run(depId, prevVersion, params.deployedBy, nowIso, params.reason);
     db.exec('COMMIT');
@@ -1855,7 +1893,7 @@ export function undeployToBaseline(params: { deployedBy: string; reason: string 
 
   return {
     id: depId,
-    modelVersion: 'gbdt-fusion-v1.4.0',
+    modelVersion: 'untrained-abstain-safe',
     action: 'UNDEPLOY',
     previousModelVersion: prevVersion,
     deployedBy: params.deployedBy,
@@ -1887,6 +1925,14 @@ export function getActiveDeployedModelRecord(): {
 }
 
 function mapEvalRow(r: Record<string, unknown>): ModelEvaluationMetrics {
+  let ext: Record<string, unknown> = {};
+  if (r.extended_eval_json) {
+    try {
+      ext = JSON.parse(String(r.extended_eval_json)) as Record<string, unknown>;
+    } catch {
+      ext = {};
+    }
+  }
   return {
     id: String(r.id),
     modelVersion: String(r.model_version),
@@ -1904,6 +1950,13 @@ function mapEvalRow(r: Record<string, unknown>): ModelEvaluationMetrics {
       matrix: number[][];
     },
     perClass: JSON.parse(String(r.per_class_json)) as ClassMetricBreakdown[],
+    confidenceIntervals: ext.confidenceIntervals as ModelEvaluationMetrics['confidenceIntervals'],
+    brierScore: typeof ext.brierScore === 'number' ? ext.brierScore : undefined,
+    ece: typeof ext.ece === 'number' ? ext.ece : undefined,
+    calibrationBins: ext.calibrationBins as ModelEvaluationMetrics['calibrationBins'],
+    baselines: ext.baselines as BaselineComparisonMetric[] | undefined,
+    abstentionCurve: ext.abstentionCurve as AbstentionPoint[] | undefined,
+    robustnessScenarios: ext.robustnessScenarios as RobustnessScenarioMetric[] | undefined,
     evaluatedAt: String(r.evaluated_at),
   };
 }
@@ -2108,8 +2161,8 @@ export function getTrainingOverview(): TrainingOverviewSnapshot {
         : 'NOT_EVALUATED';
 
   return {
-    currentModelName: deployedModel?.modelName ?? latestTrainedModel?.modelName ?? 'D5 GBDT Fusion Baseline',
-    currentModelVersion: deployedModel?.modelVersion ?? 'gbdt-fusion-v1.4.0',
+    currentModelName: deployedModel?.modelName ?? latestTrainedModel?.modelName ?? 'No Trained GBDT Deployed',
+    currentModelVersion: deployedModel?.modelVersion ?? 'untrained-abstain-safe',
     deployedModelVersion: deployedModel?.modelVersion ?? null,
     isBaselineModel: !deployedModel,
     modelStatus,
@@ -2142,3 +2195,277 @@ export function getTrainingOverview(): TrainingOverviewSnapshot {
     deployments,
   };
 }
+
+export function computeWilsonCi(successes: number, total: number, z = 1.96): WilsonConfidenceInterval {
+  if (total <= 0) {
+    return { estimate: 0, lower: 0, upper: 0, sampleCount: 0 };
+  }
+  const p = successes / total;
+  const denom = 1 + (z * z) / total;
+  const center = (p + (z * z) / (2 * total)) / denom;
+  const half = (z * Math.sqrt((p * (1 - p) + (z * z) / (4 * total)) / total)) / denom;
+  return {
+    estimate: Number(p.toFixed(4)),
+    lower: Number(Math.max(0, center - half).toFixed(4)),
+    upper: Number(Math.min(1, center + half).toFixed(4)),
+    sampleCount: total,
+  };
+}
+
+export function computeBusinessErrorMetrics(
+  predictions: FusionPrediction[],
+  sourceMode: SourceTag | 'MIXED'
+): BusinessErrorMetrics {
+  const sampleCount = predictions.length;
+  const reviewRequiredCount = predictions.filter((p) => p.disposition === 'REVIEW_REQUIRED').length;
+  const labeled = predictions.filter((p) => p.groundTruthLabel !== 'UNKNOWN');
+  const stationaryEvents = labeled.filter((p) => p.groundTruthLabel === 'STATIONARY');
+  const crossingEvents = labeled.filter((p) => p.groundTruthLabel === 'CROSSING');
+
+  const phantomCount = stationaryEvents.filter((p) => p.predictedClass === 'GENUINE_CROSSING').length;
+  const missedCount = crossingEvents.filter((p) => p.predictedClass !== 'GENUINE_CROSSING').length;
+
+  const phantomCrossingRate =
+    stationaryEvents.length > 0 ? Number((phantomCount / stationaryEvents.length).toFixed(4)) : null;
+  const missedCrossingRate =
+    crossingEvents.length > 0 ? Number((missedCount / crossingEvents.length).toFixed(4)) : null;
+  const reviewQueueBurdenPct =
+    sampleCount > 0 ? Number(((reviewRequiredCount / sampleCount) * 100).toFixed(2)) : null;
+
+  let strayLeakagePerStationaryHour: number | null = null;
+  if (stationaryEvents.length > 0 && predictions.length >= 2) {
+    const times = predictions.map((p) => Date.parse(p.timestamp)).filter((t) => Number.isFinite(t));
+    const spanHours =
+      times.length >= 2 ? Math.max(1 / 60, (Math.max(...times) - Math.min(...times)) / 3600000) : 1 / 60;
+    strayLeakagePerStationaryHour = Number((phantomCount / spanHours).toFixed(2));
+  }
+
+  return {
+    sampleCount,
+    labelledCount: labeled.length,
+    computedAt: new Date().toISOString(),
+    sourceMode,
+    phantomCrossingRate,
+    missedCrossingRate,
+    reviewQueueBurdenPct,
+    strayLeakagePerStationaryHour,
+    reviewRequiredCount,
+    phantomCount,
+    missedCount,
+  };
+}
+
+export function computeDriftAndOverrideSummary(params: {
+  baselineModelVersion: string | null;
+  rssiBaseline: {
+    count?: number;
+    mean?: number | null;
+    std?: number | null;
+    bins?: Array<{ label: string; count: number; share: number }>;
+  } | null;
+  sourceMode: SourceTag;
+}): DriftAndOverrideSummary {
+  const { baselineModelVersion, rssiBaseline, sourceMode } = params;
+
+  const rssiRows = db
+    .prepare('SELECT rssi_dbm FROM rfid_observations WHERE source_mode = ? ORDER BY timestamp DESC LIMIT 400')
+    .all(sourceMode) as Array<{ rssi_dbm: number }>;
+  const rssiValues = rssiRows.map((r) => Number(r.rssi_dbm)).filter((v) => Number.isFinite(v));
+
+  const liveSampleCount = rssiValues.length;
+  const liveMeanDbm =
+    liveSampleCount > 0 ? Number((rssiValues.reduce((a, b) => a + b, 0) / liveSampleCount).toFixed(2)) : null;
+
+  const binLabels: Array<{ label: string; match: (v: number) => boolean }> = [
+    { label: '<-72 dBm', match: (v) => v < -72 },
+    { label: '-72..-65 dBm', match: (v) => v >= -72 && v < -65 },
+    { label: '-65..-58 dBm', match: (v) => v >= -65 && v < -58 },
+    { label: '>-58 dBm', match: (v) => v >= -58 },
+  ];
+
+  const trainMeanDbm =
+    rssiBaseline?.mean !== undefined && rssiBaseline?.mean !== null ? Number(rssiBaseline.mean.toFixed(2)) : null;
+  const trainStdDbm =
+    rssiBaseline?.std !== undefined && rssiBaseline?.std !== null ? Number(rssiBaseline.std.toFixed(2)) : null;
+  const shiftDbm =
+    liveMeanDbm !== null && trainMeanDbm !== null ? Number((liveMeanDbm - trainMeanDbm).toFixed(2)) : null;
+  const zScore =
+    shiftDbm !== null && trainStdDbm !== null && trainStdDbm > 0.1
+      ? Number((shiftDbm / trainStdDbm).toFixed(2))
+      : null;
+
+  let psi: number | null = null;
+  const bins = binLabels.map((b, idx) => {
+    const trainShare = rssiBaseline?.bins?.[idx]?.share ?? 0;
+    const liveShare =
+      liveSampleCount > 0 ? Number((rssiValues.filter(b.match).length / liveSampleCount).toFixed(4)) : 0;
+    return { label: b.label, trainShare, liveShare };
+  });
+
+  if (rssiBaseline?.bins && rssiBaseline.bins.length === binLabels.length && liveSampleCount >= 8) {
+    let psiAcc = 0;
+    for (const bin of bins) {
+      const pTrain = Math.max(0.01, bin.trainShare);
+      const pLive = Math.max(0.01, bin.liveShare);
+      psiAcc += (pLive - pTrain) * Math.log(pLive / pTrain);
+    }
+    psi = Number(psiAcc.toFixed(4));
+  }
+
+  let status: DriftAndOverrideSummary['rssiDrift']['status'] = 'NO_BASELINE';
+  if (baselineModelVersion && rssiBaseline) {
+    if (liveSampleCount < 8 || psi === null) {
+      status = 'INSUFFICIENT_LIVE_DATA';
+    } else if (psi >= 0.25) {
+      status = 'SEVERE_DRIFT';
+    } else if (psi >= 0.1) {
+      status = 'MODERATE_SHIFT';
+    } else {
+      status = 'NOMINAL';
+    }
+  }
+
+  const overrideRows = db
+    .prepare('SELECT * FROM operator_overrides WHERE source_mode = ? ORDER BY timestamp DESC LIMIT 100')
+    .all(sourceMode) as Array<Record<string, unknown>>;
+
+  const totalResolutions = overrideRows.length;
+  const disagreementCount = overrideRows.filter((r) => Boolean(r.is_disagreement)).length;
+  const overrideRatePct =
+    totalResolutions > 0 ? Number(((disagreementCount / totalResolutions) * 100).toFixed(1)) : null;
+  const verifiedCrossingsByOperator = overrideRows.filter(
+    (r) => String(r.operator_decision) === 'VERIFIED_CROSSING'
+  ).length;
+  const confirmedStraysByOperator = overrideRows.filter(
+    (r) => String(r.operator_decision) === 'CONFIRMED_STRAY'
+  ).length;
+  const rescanDispatchedCount = overrideRows.filter(
+    (r) => String(r.operator_decision) === 'RESCAN_DISPATCHED'
+  ).length;
+
+  return {
+    computedAt: new Date().toISOString(),
+    baselineModelVersion,
+    rssiDrift: {
+      liveSampleCount,
+      liveMeanDbm,
+      trainMeanDbm,
+      trainStdDbm,
+      shiftDbm,
+      zScore,
+      psi,
+      status,
+      bins,
+    },
+    overrides: {
+      totalResolutions,
+      disagreementCount,
+      overrideRatePct,
+      verifiedCrossingsByOperator,
+      confirmedStraysByOperator,
+      rescanDispatchedCount,
+      recentOverrides: overrideRows.slice(0, 12).map((r) => ({
+        id: String(r.id),
+        timestamp: String(r.timestamp),
+        toteId: String(r.tote_id),
+        aiPredictedClass: String(r.ai_predicted_class),
+        aiConfidence: Number(r.ai_confidence),
+        operatorDecision: String(r.operator_decision),
+        operatorName: String(r.operator_name),
+      })),
+    },
+  };
+}
+
+export function generateWeeklyModelCard(driftSummary: DriftAndOverrideSummary): WeeklyModelCard {
+  const overview = getTrainingOverview();
+  const activeModel =
+    overview.models.find((m) => m.status === 'DEPLOYED') ?? overview.models[0] ?? null;
+  const test = activeModel?.testMetrics ?? null;
+  const now = new Date();
+  const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+  const weekWindow = `${sevenDaysAgo.toISOString().slice(0, 10)} to ${now.toISOString().slice(0, 10)}`;
+
+  const limitations: string[] = [];
+  if (!activeModel) {
+    limitations.push('No trained Python GBDT model artifact has been trained or deployed yet; safety abstention is active.');
+  }
+  if (overview.counts.missingBleCount > 0) {
+    limitations.push(`${overview.counts.missingBleCount} real hardware records lacked BLE IMU telemetry.`);
+  }
+  if (overview.counts.missingIrCount > 0) {
+    limitations.push(`${overview.counts.missingIrCount} real hardware records lacked IR optical gate confirmation.`);
+  }
+  if (driftSummary.rssiDrift.status === 'SEVERE_DRIFT' || driftSummary.rssiDrift.status === 'MODERATE_SHIFT') {
+    limitations.push(`UHF RSSI drift status is ${driftSummary.rssiDrift.status} (PSI ${driftSummary.rssiDrift.psi ?? 'N/A'}).`);
+  }
+  if (limitations.length === 0) {
+    limitations.push('Evaluated on leakage-free grouped test split with live drift and override telemetry monitored.');
+  }
+
+  const accStr = test ? `${(test.accuracy * 100).toFixed(1)}%` : 'N/A (No Model Evaluated)';
+  const ciStr = test?.confidenceIntervals?.accuracy
+    ? `[${(test.confidenceIntervals.accuracy.lower * 100).toFixed(1)}%, ${(test.confidenceIntervals.accuracy.upper * 100).toFixed(1)}%]`
+    : 'N/A';
+
+  const markdownLines = [
+    `# D5 Hybrid BLE + UHF RFID Fusion — Weekly Model Card`,
+    `- **Report Window:** ${weekWindow}`,
+    `- **Generated At:** ${now.toISOString()}`,
+    `- **Model Name:** ${activeModel?.modelName ?? overview.currentModelName}`,
+    `- **Model Version:** ${activeModel?.modelVersion ?? 'None Deployed (Safety Abstention)'}`,
+    `- **Lifecycle Status:** ${overview.modelStatus}`,
+    `- **Evaluation Date:** ${test?.evaluatedAt ?? 'Not Evaluated'}`,
+    `- **Unseen Test Sample Size:** n = ${test?.sampleCount ?? 0}`,
+    `- **Grouped Split Strategy:** ${overview.latestDatasetManifest?.groupSplitBy ?? 'Pending Dataset Snapshot'}`,
+    ``,
+    `## Test Performance & Calibration`,
+    `- **Accuracy (95% Wilson CI):** ${accStr} ${ciStr}`,
+    `- **Macro F1:** ${test ? `${(test.macroF1 * 100).toFixed(1)}%` : 'N/A'}`,
+    `- **False Acceptance Rate (Phantom Crossing):** ${test ? `${(test.falseAcceptanceRate * 100).toFixed(1)}%` : 'N/A'}`,
+    `- **False Rejection Rate (Missed Crossing):** ${test ? `${(test.falseRejectionRate * 100).toFixed(1)}%` : 'N/A'}`,
+    `- **ECE / Brier Score:** ${test?.ece ?? 'N/A'} / ${test?.brierScore ?? 'N/A'}`,
+    ``,
+    `## Baseline Comparisons`,
+    ...(test?.baselines?.length
+      ? test.baselines.map(
+          (b) =>
+            `- **${b.label}**: Acc ${(b.accuracy * 100).toFixed(1)}% [${(b.accuracyCi95.lower * 100).toFixed(1)}%, ${(b.accuracyCi95.upper * 100).toFixed(1)}%], Macro F1 ${(b.macroF1 * 100).toFixed(1)}% (n=${b.sampleCount})`
+        )
+      : ['- No baseline comparison available until a model is trained on real labelled data.']),
+    ``,
+    `## Drift & Operator Overrides`,
+    `- **RSSI Drift Status:** ${driftSummary.rssiDrift.status} (Live mean ${driftSummary.rssiDrift.liveMeanDbm ?? 'N/A'} dBm vs Train mean ${driftSummary.rssiDrift.trainMeanDbm ?? 'N/A'} dBm, PSI ${driftSummary.rssiDrift.psi ?? 'N/A'}, live n=${driftSummary.rssiDrift.liveSampleCount})`,
+    `- **Operator Resolutions / Disagreements:** ${driftSummary.overrides.totalResolutions} total, ${driftSummary.overrides.disagreementCount} overrides (${driftSummary.overrides.overrideRatePct ?? 0}%)`,
+    ``,
+    `## Known Limitations & Operational Notes`,
+    ...limitations.map((l) => `- ${l}`),
+  ];
+
+  return {
+    generatedAt: now.toISOString(),
+    weekWindow,
+    modelVersion: activeModel?.modelVersion ?? null,
+    modelName: activeModel?.modelName ?? overview.currentModelName,
+    modelStatus: overview.modelStatus,
+    evaluationDate: test?.evaluatedAt ?? null,
+    testSampleCount: test?.sampleCount ?? 0,
+    datasetVersionId: overview.latestDatasetManifest?.datasetVersionId ?? null,
+    groupSplitBy: overview.latestDatasetManifest?.groupSplitBy ?? null,
+    metricsSummary: {
+      accuracy: test?.accuracy ?? null,
+      accuracyCi95: test?.confidenceIntervals?.accuracy ?? null,
+      macroF1: test?.macroF1 ?? null,
+      far: test?.falseAcceptanceRate ?? null,
+      frr: test?.falseRejectionRate ?? null,
+      ece: test?.ece ?? null,
+      brierScore: test?.brierScore ?? null,
+    },
+    baselineSummary: test?.baselines ?? [],
+    robustnessSummary: test?.robustnessScenarios ?? [],
+    driftAndOverrides: driftSummary,
+    limitationsAndNotes: limitations,
+    markdownReport: markdownLines.join('\n'),
+  };
+}
+

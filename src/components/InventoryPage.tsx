@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import type { DashboardSnapshot, ToteRecord } from '../types/telemetry.ts';
+import { useAuth } from '../lib/authContext.tsx';
 
 function fmtTime(iso: string | null): string {
   if (!iso) return '—';
@@ -46,6 +47,7 @@ export const InventoryPage: React.FC<{
   }) => Promise<void>;
   onInspectEvents: (toteId: string) => void;
 }> = ({ snapshot, initialSearch = '', onAddComponent, onInspectEvents }) => {
+  const { downloadWithAuth } = useAuth();
   const [search, setSearch] = useState(initialSearch);
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({});
   const [detailTote, setDetailTote] = useState<ToteRecord | null>(null);
@@ -69,6 +71,18 @@ export const InventoryPage: React.FC<{
   useEffect(() => {
     if (initialSearch) setSearch(initialSearch);
   }, [initialSearch]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowAddModal(false);
+        setShowImportModal(false);
+        setDetailTote(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const movingCount = useMemo(() => {
     return snapshot.totes.filter((t) => {
@@ -203,13 +217,14 @@ export const InventoryPage: React.FC<{
             <Upload className="w-3.5 h-3.5" />
             Import
           </button>
-          <a
-            href="/api/export?dataset=totes&format=csv"
+          <button
+            type="button"
+            onClick={() => void downloadWithAuth('/api/export?dataset=totes&format=csv', 'demo5_totes.csv')}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
             Export
-          </a>
+          </button>
         </div>
       </div>
 

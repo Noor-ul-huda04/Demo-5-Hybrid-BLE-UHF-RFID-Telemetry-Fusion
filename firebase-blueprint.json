@@ -387,10 +387,10 @@
           "type": "number"
         },
         "motionEnergy": {
-          "type": "number"
+          "type": ["number", "null"]
         },
         "rssiDbm": {
-          "type": "number"
+          "type": ["number", "null"]
         },
         "sourceMode": {
           "type": "string",

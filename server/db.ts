@@ -13,11 +13,15 @@ import type {
   InspectionRecord,
   InspectionResultStatus,
   IrGateEvent,
+  NotificationRuleConfig,
+  NotificationRuleType,
   OperatorActionLog,
   RfidObservation,
+  SourceTag,
   SystemLogEntry,
   TempShockAnomaly,
   ToteRecord,
+  TriggeredNotification,
 } from '../src/types/telemetry.ts';
 
 const DATA_DIR = process.env.DATA_DIR
@@ -295,16 +299,129 @@ export function initSchema(): void {
       source_mode TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS notification_rules (
+      rule_id TEXT PRIMARY KEY,
+      rule_type TEXT UNIQUE NOT NULL,
+      label TEXT NOT NULL,
+      description TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      threshold_value REAL NOT NULL,
+      window_minutes INTEGER NOT NULL DEFAULT 15,
+      severity TEXT NOT NULL DEFAULT 'HIGH',
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS triggered_notifications (
+      id TEXT PRIMARY KEY,
+      rule_id TEXT NOT NULL,
+      rule_type TEXT NOT NULL,
+      severity TEXT NOT NULL,
+      title TEXT NOT NULL,
+      message TEXT NOT NULL,
+      measured_value REAL NOT NULL,
+      threshold_value REAL NOT NULL,
+      source_mode TEXT NOT NULL,
+      acknowledged INTEGER NOT NULL DEFAULT 0,
+      acknowledged_by TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS operator_overrides (
+      id TEXT PRIMARY KEY,
+      timestamp TEXT NOT NULL,
+      prediction_id TEXT,
+      exception_id TEXT,
+      tote_id TEXT NOT NULL,
+      ai_predicted_class TEXT NOT NULL,
+      ai_confidence REAL NOT NULL,
+      operator_decision TEXT NOT NULL,
+      is_disagreement INTEGER NOT NULL,
+      operator_name TEXT NOT NULL,
+      source_mode TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_rfid_ts ON rfid_observations(timestamp DESC);
     CREATE INDEX IF NOT EXISTS idx_pred_ts ON fusion_predictions(timestamp DESC);
     CREATE INDEX IF NOT EXISTS idx_ble_hist_ts ON ble_telemetry_history(timestamp DESC);
     CREATE INDEX IF NOT EXISTS idx_inspections_ts ON inspections(timestamp DESC);
+    CREATE INDEX IF NOT EXISTS idx_notif_ts ON triggered_notifications(created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_override_ts ON operator_overrides(timestamp DESC);
   `);
 
   try {
     db.exec('ALTER TABLE ble_beacons ADD COLUMN has_imu INTEGER NOT NULL DEFAULT 1;');
   } catch {
     // Column already exists
+  }
+
+  seedDefaultNotificationRules();
+}
+
+export function seedDefaultNotificationRules(): void {
+  const nowIso = new Date().toISOString();
+  const stmt = db.prepare(`
+    INSERT OR IGNORE INTO notification_rules (
+      rule_id, rule_type, label, description, enabled, threshold_value, window_minutes, severity, updated_at
+    ) VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?)
+  `);
+  const defaults: Array<[string, NotificationRuleType, string, string, number, number, 'MEDIUM' | 'HIGH' | 'CRITICAL']> = [
+    [
+      'RULE-UNCERTAIN-BURST',
+      'UNCERTAIN_BURST',
+      'Uncertain Review Burst',
+      'Trigger alert when UNCERTAIN / REVIEW_REQUIRED predictions within window reach threshold count.',
+      3,
+      15,
+      'HIGH',
+    ],
+    [
+      'RULE-STRAY-SPIKE',
+      'STRAY_SPIKE',
+      'Stationary Stray Surge',
+      'Trigger alert when rejected stray RF bursts within window exceed threshold count.',
+      8,
+      15,
+      'MEDIUM',
+    ],
+    [
+      'RULE-RSSI-DRIFT',
+      'RSSI_DRIFT',
+      'UHF RSSI Drift (PSI)',
+      'Trigger alert when live UHF RSSI Population Stability Index vs deployed model exceeds threshold.',
+      0.25,
+      60,
+      'HIGH',
+    ],
+    [
+      'RULE-GATEWAY-OFFLINE',
+      'GATEWAY_OFFLINE',
+      'Hardware Gateway Offline',
+      'Trigger critical alert in Live Hardware mode when RFID reader or BLE gateway drops offline.',
+      1,
+      5,
+      'CRITICAL',
+    ],
+    [
+      'RULE-OVERRIDE-RATE',
+      'OVERRIDE_RATE_HIGH',
+      'Operator Override Rate High (%)',
+      'Trigger alert when operator exception disagreements vs AI predictions exceed threshold percentage.',
+      20,
+      1440,
+      'HIGH',
+    ],
+    [
+      'RULE-SHOCK-IMPACT',
+      'SHOCK_IMPACT',
+      'Handling Shock Excursion (g)',
+      'Trigger critical alert when BLE IMU 3-axis impact peak exceeds configured g-force.',
+      2.35,
+      5,
+      'CRITICAL',
+    ],
+  ];
+  for (const d of defaults) {
+    stmt.run(d[0], d[1], d[2], d[3], d[4], d[5], d[6], nowIso);
   }
 }
 
@@ -1235,3 +1352,136 @@ export function getSystemLogs(limit = 60): SystemLogEntry[] {
     message: String(r.message),
   }));
 }
+
+export function getNotificationRules(): NotificationRuleConfig[] {
+  const rows = db.prepare('SELECT * FROM notification_rules ORDER BY rule_id ASC').all() as Array<Record<string, unknown>>;
+  return rows.map((r) => ({
+    ruleId: String(r.rule_id),
+    ruleType: String(r.rule_type) as NotificationRuleType,
+    label: String(r.label),
+    description: String(r.description),
+    enabled: Boolean(r.enabled),
+    thresholdValue: Number(r.threshold_value),
+    windowMinutes: Number(r.window_minutes),
+    severity: String(r.severity) as NotificationRuleConfig['severity'],
+    updatedAt: String(r.updated_at),
+  }));
+}
+
+export function updateNotificationRule(input: {
+  ruleId: string;
+  enabled: boolean;
+  thresholdValue: number;
+  windowMinutes: number;
+  severity: 'MEDIUM' | 'HIGH' | 'CRITICAL';
+}): NotificationRuleConfig[] {
+  const res = db
+    .prepare(
+      `
+      UPDATE notification_rules
+      SET enabled = ?, threshold_value = ?, window_minutes = ?, severity = ?, updated_at = ?
+      WHERE rule_id = ?
+    `
+    )
+    .run(
+      input.enabled ? 1 : 0,
+      input.thresholdValue,
+      Math.max(1, Math.round(input.windowMinutes)),
+      input.severity,
+      new Date().toISOString(),
+      input.ruleId
+    );
+  if (res.changes === 0) {
+    throw new Error(`Notification rule ${input.ruleId} not found.`);
+  }
+  return getNotificationRules();
+}
+
+export function insertTriggeredNotification(n: TriggeredNotification): void {
+  db.prepare(
+    `
+    INSERT INTO triggered_notifications (
+      id, rule_id, rule_type, severity, title, message, measured_value, threshold_value,
+      source_mode, acknowledged, acknowledged_by, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `
+  ).run(
+    n.id,
+    n.ruleId,
+    n.ruleType,
+    n.severity,
+    n.title,
+    n.message,
+    n.measuredValue,
+    n.thresholdValue,
+    n.sourceMode,
+    n.acknowledged ? 1 : 0,
+    n.acknowledgedBy,
+    n.createdAt
+  );
+}
+
+export function getTriggeredNotifications(limit = 50, sourceMode?: SourceTag): TriggeredNotification[] {
+  const rows = sourceMode
+    ? (db
+        .prepare('SELECT * FROM triggered_notifications WHERE source_mode = ? ORDER BY created_at DESC LIMIT ?')
+        .all(sourceMode, limit) as Array<Record<string, unknown>>)
+    : (db
+        .prepare('SELECT * FROM triggered_notifications ORDER BY created_at DESC LIMIT ?')
+        .all(limit) as Array<Record<string, unknown>>);
+  return rows.map((r) => ({
+    id: String(r.id),
+    ruleId: String(r.rule_id),
+    ruleType: String(r.rule_type) as NotificationRuleType,
+    severity: String(r.severity) as TriggeredNotification['severity'],
+    title: String(r.title),
+    message: String(r.message),
+    measuredValue: Number(r.measured_value),
+    thresholdValue: Number(r.threshold_value),
+    sourceMode: String(r.source_mode) as SourceTag,
+    acknowledged: Boolean(r.acknowledged),
+    acknowledgedBy: r.acknowledged_by ? String(r.acknowledged_by) : null,
+    createdAt: String(r.created_at),
+  }));
+}
+
+export function acknowledgeTriggeredNotification(id: string, operatorName: string): void {
+  db.prepare('UPDATE triggered_notifications SET acknowledged = 1, acknowledged_by = ? WHERE id = ?').run(
+    operatorName,
+    id
+  );
+}
+
+export function insertOperatorOverride(entry: {
+  predictionId: string | null;
+  exceptionId: string | null;
+  toteId: string;
+  aiPredictedClass: string;
+  aiConfidence: number;
+  operatorDecision: string;
+  isDisagreement: boolean;
+  operatorName: string;
+  sourceMode: SourceTag;
+}): void {
+  db.prepare(
+    `
+    INSERT INTO operator_overrides (
+      id, timestamp, prediction_id, exception_id, tote_id, ai_predicted_class,
+      ai_confidence, operator_decision, is_disagreement, operator_name, source_mode
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `
+  ).run(
+    `OVR-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+    new Date().toISOString(),
+    entry.predictionId,
+    entry.exceptionId,
+    entry.toteId,
+    entry.aiPredictedClass,
+    entry.aiConfidence,
+    entry.operatorDecision,
+    entry.isDisagreement ? 1 : 0,
+    entry.operatorName,
+    entry.sourceMode
+  );
+}
+

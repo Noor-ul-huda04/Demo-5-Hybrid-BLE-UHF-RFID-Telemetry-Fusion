@@ -7,8 +7,13 @@ import {
   evaluateTempAndShockAnomalies,
   getActiveModelInfo,
 } from '../ai/gbdtFusionEngine.ts';
-import { recordSensorObservation } from '../ml/trainingDb.ts';
 import {
+  computeBusinessErrorMetrics,
+  computeDriftAndOverrideSummary,
+  recordSensorObservation,
+} from '../ml/trainingDb.ts';
+import {
+  acknowledgeTriggeredNotification,
   db,
   getAllBleBeacons,
   getAllTotes,
@@ -16,17 +21,21 @@ import {
   getHardwareConfig,
   getHardwareDevices,
   getInspections,
+  getNotificationRules,
   getOperatorActions,
   getRecentAnomalies,
   getRecentIrEvents,
   getRecentPredictions,
   getRecentRfidObservations,
   getSystemLogs,
+  getTriggeredNotifications,
   insertAnomaly,
   insertException,
   insertFusionPrediction,
   insertIrEvent,
+  insertOperatorOverride,
   insertRfidObservation,
+  insertTriggeredNotification,
   logOperatorAction,
   logSystemEvent,
   saveHardwareConfig,
@@ -45,6 +54,7 @@ import type {
   RfidObservation,
   SimulationControlsState,
   SourceTag,
+  SystemConnectivityStatus,
 } from '../../src/types/telemetry.ts';
 
 export class TelemetryEngine {
@@ -506,6 +516,14 @@ export class TelemetryEngine {
         WHERE tote_id = ?
       `);
 
+      const gwEndpoints = apertureGatewayClient.getState().endpoints;
+      const rfidLat = gwEndpoints.find((e) => e.key === 'rfid_latest')?.latencyMs ?? null;
+      const bleLat = gwEndpoints.find((e) => e.key === 'ble_latest')?.latencyMs ?? null;
+      const measuredGatewayFetchMs =
+        !params.isHistoryHydration && (rfidLat !== null || bleLat !== null)
+          ? Math.max(rfidLat ?? 0, bleLat ?? 0)
+          : null;
+
       const existingExCount = getExceptions(200, 'LIVE_HARDWARE').length;
       let exOffset = 0;
 
@@ -564,6 +582,7 @@ export class TelemetryEngine {
           groundTruthLabel: 'UNKNOWN',
           sourceMode: 'LIVE_HARDWARE',
           bleMappingSource,
+          gatewayFetchLatencyMs: measuredGatewayFetchMs,
         });
 
         for (const o of obsList) {
@@ -1220,21 +1239,58 @@ export class TelemetryEngine {
     this.emitSnapshot();
   }
 
-  resolveException(exceptionId: string, action: 'VERIFIED_CROSSING' | 'CONFIRMED_STRAY' | 'RESCAN_DISPATCHED'): void {
+  resolveException(
+    exceptionId: string,
+    action: 'VERIFIED_CROSSING' | 'CONFIRMED_STRAY' | 'RESCAN_DISPATCHED',
+    operatorName = 'Control Room Operator'
+  ): void {
     const nowIso = new Date().toISOString();
+    const excRow = db
+      .prepare('SELECT tote_id, prediction_id, source_mode FROM exceptions WHERE id = ?')
+      .get(exceptionId) as { tote_id: string; prediction_id: string; source_mode: SourceTag } | undefined;
+
+    if (excRow) {
+      const predRow = db
+        .prepare('SELECT predicted_class, calibrated_confidence FROM fusion_predictions WHERE id = ?')
+        .get(excRow.prediction_id) as { predicted_class: string; calibrated_confidence: number } | undefined;
+      const aiClass = predRow?.predicted_class ?? 'UNCERTAIN';
+      const aiConf = Number(predRow?.calibrated_confidence ?? 0);
+      const isDisagreement =
+        (action === 'VERIFIED_CROSSING' && aiClass !== 'GENUINE_CROSSING') ||
+        (action === 'CONFIRMED_STRAY' && aiClass !== 'STATIONARY_STRAY');
+
+      insertOperatorOverride({
+        predictionId: excRow.prediction_id,
+        exceptionId,
+        toteId: excRow.tote_id,
+        aiPredictedClass: aiClass,
+        aiConfidence: aiConf,
+        operatorDecision: action,
+        isDisagreement,
+        operatorName,
+        sourceMode: excRow.source_mode,
+      });
+    }
+
     db.prepare('UPDATE exceptions SET status = ?, resolved_by = ?, resolved_at = ? WHERE id = ?').run(
       action,
-      'Control Room Operator',
+      operatorName,
       nowIso,
       exceptionId
     );
-    logOperatorAction('RESOLVE_EXCEPTION', exceptionId, `Marked exception as ${action}`);
+    logOperatorAction('RESOLVE_EXCEPTION', exceptionId, `Marked exception as ${action}`, operatorName);
     this.emitSnapshot();
   }
 
-  acknowledgeAnomaly(anomalyId: string): void {
+  acknowledgeAnomaly(anomalyId: string, operatorName = 'Operator'): void {
     db.prepare('UPDATE anomalies SET acknowledged = 1 WHERE id = ?').run(anomalyId);
-    logOperatorAction('ACK_ANOMALY', anomalyId, 'Operator acknowledged temperature/shock anomaly');
+    logOperatorAction('ACK_ANOMALY', anomalyId, 'Operator acknowledged temperature/shock anomaly', operatorName);
+    this.emitSnapshot();
+  }
+
+  acknowledgeNotification(notificationId: string, operatorName = 'Operator'): void {
+    acknowledgeTriggeredNotification(notificationId, operatorName);
+    logOperatorAction('ACK_NOTIFICATION', notificationId, 'Acknowledged triggered notification alert', operatorName);
     this.emitSnapshot();
   }
 
@@ -1642,9 +1698,127 @@ export class TelemetryEngine {
       }
     );
 
+    const activeModelInfo = getActiveModelInfo();
+    const liveGateway = apertureGatewayClient.getState();
+
+    let systemStatus: SystemConnectivityStatus = 'SIMULATED';
+    if (config.operatingMode === 'LIVE_HARDWARE') {
+      const rfidOk = liveGateway.rfidServiceStatus === 'CONNECTED' && !liveGateway.liveUnavailable;
+      const bleOk = liveGateway.bleServiceStatus === 'CONNECTED' && !liveGateway.liveUnavailable;
+      if (rfidOk && bleOk) systemStatus = 'LIVE';
+      else if (rfidOk || bleOk || liveGateway.rfidServiceStatus === 'EMPTY' || liveGateway.bleServiceStatus === 'EMPTY') {
+        systemStatus = 'DEGRADED';
+      } else {
+        systemStatus = 'OFFLINE';
+      }
+    }
+
+    const businessMetrics = computeBusinessErrorMetrics(predictions, activeSource);
+    const driftSummary = computeDriftAndOverrideSummary({
+      baselineModelVersion: activeModelInfo.isTrainedModel ? activeModelInfo.modelVersion : null,
+      rssiBaseline: activeModelInfo.rssiStats,
+      sourceMode: activeSource,
+    });
+
+    const notificationRules = getNotificationRules();
+    const existingNotifications = getTriggeredNotifications(50, activeSource);
+    const nowMs = Date.now();
+    for (const rule of notificationRules) {
+      if (!rule.enabled) continue;
+      const windowMs = Math.max(1, rule.windowMinutes) * 60 * 1000;
+      const recentlyFired = existingNotifications.some(
+        (n) => n.ruleId === rule.ruleId && nowMs - Date.parse(n.createdAt) < Math.max(windowMs, 120000)
+      );
+      if (recentlyFired) continue;
+
+      let measuredValue: number | null = null;
+      let title = '';
+      let message = '';
+
+      if (rule.ruleType === 'UNCERTAIN_BURST') {
+        const recentUnc = predictions.filter(
+          (p) =>
+            (p.predictedClass === 'UNCERTAIN' || p.disposition === 'REVIEW_REQUIRED') &&
+            nowMs - Date.parse(p.timestamp) <= windowMs
+        ).length;
+        if (recentUnc >= rule.thresholdValue) {
+          measuredValue = recentUnc;
+          title = `${rule.label} (${recentUnc} events)`;
+          message = `${recentUnc} events queued for review in the past ${rule.windowMinutes}m (threshold ${rule.thresholdValue}).`;
+        }
+      } else if (rule.ruleType === 'STRAY_SPIKE') {
+        const recentStrays = predictions.filter(
+          (p) => p.predictedClass === 'STATIONARY_STRAY' && nowMs - Date.parse(p.timestamp) <= windowMs
+        ).length;
+        if (recentStrays >= rule.thresholdValue) {
+          measuredValue = recentStrays;
+          title = `${rule.label} (${recentStrays} reads)`;
+          message = `${recentStrays} stationary rack stray bursts detected in ${rule.windowMinutes}m (threshold ${rule.thresholdValue}).`;
+        }
+      } else if (rule.ruleType === 'RSSI_DRIFT') {
+        if (driftSummary.rssiDrift.psi !== null && driftSummary.rssiDrift.psi >= rule.thresholdValue) {
+          measuredValue = driftSummary.rssiDrift.psi;
+          title = `${rule.label} (PSI ${driftSummary.rssiDrift.psi})`;
+          message = `Live UHF RSSI distribution shifted (PSI ${driftSummary.rssiDrift.psi} >= ${rule.thresholdValue}, shift ${driftSummary.rssiDrift.shiftDbm ?? 0} dBm).`;
+        }
+      } else if (rule.ruleType === 'GATEWAY_OFFLINE') {
+        if (config.operatingMode === 'LIVE_HARDWARE' && (systemStatus === 'OFFLINE' || systemStatus === 'DEGRADED')) {
+          measuredValue = systemStatus === 'OFFLINE' ? 2 : 1;
+          title = `Live Gateway ${systemStatus}`;
+          message = `Hardware connectivity is ${systemStatus} (RFID: ${liveGateway.rfidServiceStatus}, BLE: ${liveGateway.bleServiceStatus}).`;
+        }
+      } else if (rule.ruleType === 'OVERRIDE_RATE_HIGH') {
+        if (
+          driftSummary.overrides.totalResolutions >= 3 &&
+          driftSummary.overrides.overrideRatePct !== null &&
+          driftSummary.overrides.overrideRatePct >= rule.thresholdValue
+        ) {
+          measuredValue = driftSummary.overrides.overrideRatePct;
+          title = `${rule.label} (${measuredValue}%)`;
+          message = `Operator override rate reached ${measuredValue}% across ${driftSummary.overrides.totalResolutions} resolved exceptions.`;
+        }
+      } else if (rule.ruleType === 'SHOCK_IMPACT') {
+        const maxShock = bleBeacons
+          .filter((b) => b.hasImu !== false && b.connectionStatus === 'CONNECTED')
+          .reduce((mx, b) => Math.max(mx, b.shockPeakG), 0);
+        if (maxShock >= rule.thresholdValue) {
+          measuredValue = Number(maxShock.toFixed(2));
+          title = `${rule.label} (${measuredValue} g)`;
+          message = `Beacon impact impulse ${measuredValue} g exceeded rule threshold ${rule.thresholdValue} g.`;
+        }
+      }
+
+      if (measuredValue !== null) {
+        insertTriggeredNotification({
+          id: `NOTIF-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+          ruleId: rule.ruleId,
+          ruleType: rule.ruleType,
+          severity: rule.severity,
+          title,
+          message,
+          measuredValue,
+          thresholdValue: rule.thresholdValue,
+          sourceMode: activeSource,
+          acknowledged: false,
+          acknowledgedBy: null,
+          createdAt: new Date().toISOString(),
+        });
+      }
+    }
+    const notifications = getTriggeredNotifications(50, activeSource);
+
     return {
       operatingMode: config.operatingMode,
-      modelVersion: getActiveModelInfo().modelVersion,
+      systemStatus,
+      modelVersion: activeModelInfo.modelVersion,
+      activeModelStatus: {
+        modelVersion: activeModelInfo.modelVersion,
+        modelName: activeModelInfo.modelName,
+        isTrainedModel: activeModelInfo.isTrainedModel,
+        algorithm: activeModelInfo.algorithm,
+        trainedAt: activeModelInfo.trainedAt,
+        warning: activeModelInfo.warning,
+      },
       generatedAt: new Date().toISOString(),
       kpis: {
         totalRegisteredTotes: totes.length,
@@ -1674,11 +1848,15 @@ export class TelemetryEngine {
       hardwareConfig: config,
       simulationState: { ...this.simState },
       analytics,
+      businessMetrics,
+      driftSummary,
+      notificationRules,
+      notifications,
       timelineSeries,
       antennaDistribution,
       operatorActions,
       systemLogs,
-      liveGateway: apertureGatewayClient.getState(),
+      liveGateway,
     };
   }
 }

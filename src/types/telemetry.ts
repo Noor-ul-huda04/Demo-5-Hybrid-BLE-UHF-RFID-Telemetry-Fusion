@@ -1,5 +1,8 @@
 export type OperatingMode = 'SIMULATION' | 'LIVE_HARDWARE';
 export type SourceTag = 'SIMULATED' | 'LIVE_HARDWARE';
+export type SystemConnectivityStatus = 'LIVE' | 'DEGRADED' | 'OFFLINE' | 'SIMULATED';
+export type ConfidenceBand = 'HIGH' | 'MEDIUM' | 'NEEDS_CHECK';
+export type UserRole = 'OPERATOR' | 'MANAGER' | 'ADMIN';
 
 export type ToteZoneRole = 'MOVING_CART' | 'STATIONARY_RACK';
 export type ToteLocationState =
@@ -156,11 +159,14 @@ export interface FusionPrediction {
   id: string;
   timestamp: string;
   modelVersion: string;
+  predictionBasis?: 'TRAINED_GBDT' | 'ABSTAIN_NO_MODEL';
   toteId: string;
   epc: string;
   bleDeviceId: string;
   predictedClass: FusionClassification;
   calibratedConfidence: number;
+  confidenceBand?: ConfidenceBand;
+  confidenceReasons?: string[];
   classProbabilities: {
     GENUINE_CROSSING: number;
     STATIONARY_STRAY: number;
@@ -507,9 +513,101 @@ export interface SystemLogEntry {
   message: string;
 }
 
+export type NotificationRuleType =
+  | 'UNCERTAIN_BURST'
+  | 'STRAY_SPIKE'
+  | 'RSSI_DRIFT'
+  | 'GATEWAY_OFFLINE'
+  | 'OVERRIDE_RATE_HIGH'
+  | 'SHOCK_IMPACT'
+  | 'TEMP_EXCURSION';
+
+export interface NotificationRuleConfig {
+  ruleId: string;
+  ruleType: NotificationRuleType;
+  label: string;
+  description: string;
+  enabled: boolean;
+  thresholdValue: number;
+  windowMinutes: number;
+  severity: 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  updatedAt: string;
+}
+
+export interface TriggeredNotification {
+  id: string;
+  ruleId: string;
+  ruleType: NotificationRuleType;
+  severity: 'MEDIUM' | 'HIGH' | 'CRITICAL';
+  title: string;
+  message: string;
+  measuredValue: number;
+  thresholdValue: number;
+  sourceMode: SourceTag;
+  acknowledged: boolean;
+  acknowledgedBy: string | null;
+  createdAt: string;
+}
+
+export interface BusinessErrorMetrics {
+  sampleCount: number;
+  labelledCount: number;
+  computedAt: string;
+  sourceMode: SourceTag | 'MIXED';
+  phantomCrossingRate: number | null;
+  missedCrossingRate: number | null;
+  reviewQueueBurdenPct: number | null;
+  strayLeakagePerStationaryHour: number | null;
+  reviewRequiredCount: number;
+  phantomCount: number;
+  missedCount: number;
+}
+
+export interface DriftAndOverrideSummary {
+  computedAt: string;
+  baselineModelVersion: string | null;
+  rssiDrift: {
+    liveSampleCount: number;
+    liveMeanDbm: number | null;
+    trainMeanDbm: number | null;
+    trainStdDbm: number | null;
+    shiftDbm: number | null;
+    zScore: number | null;
+    psi: number | null;
+    status: 'NO_BASELINE' | 'INSUFFICIENT_LIVE_DATA' | 'NOMINAL' | 'MODERATE_SHIFT' | 'SEVERE_DRIFT';
+    bins: Array<{ label: string; trainShare: number; liveShare: number }>;
+  };
+  overrides: {
+    totalResolutions: number;
+    disagreementCount: number;
+    overrideRatePct: number | null;
+    verifiedCrossingsByOperator: number;
+    confirmedStraysByOperator: number;
+    rescanDispatchedCount: number;
+    recentOverrides: Array<{
+      id: string;
+      timestamp: string;
+      toteId: string;
+      aiPredictedClass: string;
+      aiConfidence: number;
+      operatorDecision: string;
+      operatorName: string;
+    }>;
+  };
+}
+
 export interface DashboardSnapshot {
   operatingMode: OperatingMode;
+  systemStatus: SystemConnectivityStatus;
   modelVersion: string;
+  activeModelStatus: {
+    modelVersion: string;
+    modelName: string;
+    isTrainedModel: boolean;
+    algorithm: string;
+    trainedAt: string | null;
+    warning: string | null;
+  };
   generatedAt: string;
   kpis: {
     totalRegisteredTotes: number;
@@ -539,6 +637,10 @@ export interface DashboardSnapshot {
   hardwareConfig: HardwareConfig;
   simulationState: SimulationControlsState;
   analytics: AnalyticsSummary;
+  businessMetrics: BusinessErrorMetrics;
+  driftSummary: DriftAndOverrideSummary;
+  notificationRules: NotificationRuleConfig[];
+  notifications: TriggeredNotification[];
   timelineSeries: Array<{
     bucketLabel: string;
     timestampIso?: string;
@@ -562,7 +664,7 @@ export interface DashboardSnapshot {
 export type GroundTruthClassLabel = 'GENUINE_CROSSING' | 'STATIONARY_STRAY' | 'UNCERTAIN';
 export type ModelLifecycleStatus = 'NOT_TRAINED' | 'TRAINING' | 'TRAINED' | 'FAILED';
 export type ValidationStatus = 'VALID' | 'INCOMPLETE_SENSORS' | 'INVALID';
-export type MlOperatorRole = 'ADMIN' | 'ML_ENGINEER' | 'OPERATOR' | 'VIEWER';
+export type MlOperatorRole = 'ADMIN' | 'MANAGER' | 'OPERATOR' | 'ML_ENGINEER' | 'VIEWER';
 
 export interface SensorObservationFeatures {
   rssiMeanDbm: number | null;
@@ -683,6 +785,70 @@ export interface ClassMetricBreakdown {
   f1Score: number;
 }
 
+export interface WilsonConfidenceInterval {
+  estimate: number;
+  lower: number;
+  upper: number;
+  sampleCount: number;
+}
+
+export interface BaselineComparisonMetric {
+  baselineId: 'MAJORITY_CLASS' | 'RAW_UHF_RFID' | 'DETERMINISTIC_RF_IR' | 'TRAINED_GBDT';
+  label: string;
+  sampleCount: number;
+  accuracy: number;
+  accuracyCi95: WilsonConfidenceInterval;
+  macroF1: number;
+  far: number;
+  frr: number;
+}
+
+export interface AbstentionPoint {
+  confidenceThreshold: number;
+  coverage: number;
+  acceptedCount: number;
+  totalCount: number;
+  accuracyOnAccepted: number | null;
+  macroF1OnAccepted: number | null;
+}
+
+export interface RobustnessScenarioMetric {
+  scenarioId: 'CLEAN' | 'RSSI_NOISE_4DB' | 'BLE_DROPOUT' | 'IR_DROPOUT';
+  label: string;
+  sampleCount: number;
+  accuracy: number;
+  macroF1: number;
+  far: number;
+  frr: number;
+  accuracyDelta: number;
+}
+
+export interface WeeklyModelCard {
+  generatedAt: string;
+  weekWindow: string;
+  modelVersion: string | null;
+  modelName: string;
+  modelStatus: ModelLifecycleStatus;
+  evaluationDate: string | null;
+  testSampleCount: number;
+  datasetVersionId: string | null;
+  groupSplitBy: string | null;
+  metricsSummary: {
+    accuracy: number | null;
+    accuracyCi95: WilsonConfidenceInterval | null;
+    macroF1: number | null;
+    far: number | null;
+    frr: number | null;
+    ece: number | null;
+    brierScore: number | null;
+  };
+  baselineSummary: BaselineComparisonMetric[];
+  robustnessSummary: RobustnessScenarioMetric[];
+  driftAndOverrides: DriftAndOverrideSummary;
+  limitationsAndNotes: string[];
+  markdownReport: string;
+}
+
 export interface ModelEvaluationMetrics {
   id: string;
   modelVersion: string;
@@ -700,6 +866,22 @@ export interface ModelEvaluationMetrics {
     matrix: number[][];
   };
   perClass: ClassMetricBreakdown[];
+  confidenceIntervals?: {
+    accuracy: WilsonConfidenceInterval;
+    far: WilsonConfidenceInterval;
+    frr: WilsonConfidenceInterval;
+  };
+  brierScore?: number;
+  ece?: number;
+  calibrationBins?: Array<{
+    binLabel: string;
+    meanPredictedConf: number;
+    empiricalAccuracy: number;
+    count: number;
+  }>;
+  baselines?: BaselineComparisonMetric[];
+  abstentionCurve?: AbstentionPoint[];
+  robustnessScenarios?: RobustnessScenarioMetric[];
   evaluatedAt: string;
 }
 
@@ -768,8 +950,10 @@ export interface MlAuthSessionInfo {
   operatorName: string | null;
   email: string | null;
   role: MlOperatorRole;
+  effectiveViewRole?: UserRole;
   authProvider: 'FIREBASE' | 'LOCAL_OPERATOR' | 'ANONYMOUS';
   canLabel: boolean;
+  canManage: boolean;
   canTrain: boolean;
   canDeploy: boolean;
 }

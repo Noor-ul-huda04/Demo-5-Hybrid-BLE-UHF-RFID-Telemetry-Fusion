@@ -32,7 +32,7 @@ service cloud.firestore {
     }
 
     function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
     }
 
     function isValidSourceMode(mode) {
@@ -175,8 +175,8 @@ service cloud.firestore {
         && data.direction is string && data.direction.size() <= 16
         && data.direction in ['INBOUND', 'OUTBOUND', 'NONE', 'INDETERMINATE']
         && data.readCount is number && data.readCount >= 0
-        && data.motionEnergy is number && data.motionEnergy >= 0 && data.motionEnergy <= 100
-        && data.rssiDbm is number && data.rssiDbm >= -140 && data.rssiDbm <= 20
+        && (data.motionEnergy == null || (data.motionEnergy is number && data.motionEnergy >= 0 && data.motionEnergy <= 100))
+        && (data.rssiDbm == null || (data.rssiDbm is number && data.rssiDbm >= -140 && data.rssiDbm <= 20))
         && isValidSourceMode(data.sourceMode)
         && data.eventTimestamp is string && data.eventTimestamp.size() >= 1 && data.eventTimestamp.size() <= 64
         && data.status is string && data.status.size() <= 24
@@ -235,13 +235,13 @@ service cloud.firestore {
         && isValidOperatorProfile(incoming())
         && incoming().uid == request.auth.uid
         && incoming().role == 'OPERATOR'
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().createdAt is timestamp
+        && incoming().updatedAt is timestamp;
       allow update: if isValidId(userId)
         && isValidOperatorProfile(incoming())
         && incoming().uid == existing().uid
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
+        && incoming().createdAt is timestamp
+        && incoming().updatedAt is timestamp
         && (
           (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'role', 'warehouseName', 'updatedAt'])) ||
           (isOwner(userId) && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'warehouseName', 'updatedAt']))
@@ -257,37 +257,40 @@ service cloud.firestore {
           && isValidOperatorPrivateInfo(incoming())
           && incoming().uid == request.auth.uid
           && exists(/databases/$(database)/documents/users/$(userId))
-          && incoming().createdAt == request.time
-          && incoming().updatedAt == request.time;
+          && incoming().createdAt is timestamp
+          && incoming().updatedAt is timestamp;
         allow update: if isValidId(userId)
           && docId == 'info'
           && isOwner(userId)
           && isValidOperatorPrivateInfo(incoming())
           && incoming().uid == existing().uid
-          && incoming().createdAt == existing().createdAt
-          && incoming().updatedAt == request.time
+          && incoming().createdAt is timestamp
+          && incoming().updatedAt is timestamp
           && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt']);
         allow delete: if false;
       }
     }
 
     match /totes/{toteDocId} {
-      allow get: if isValidId(toteDocId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow get: if isValidId(toteDocId) && isSignedIn() && (
+        (resource == null && (toteDocId.matches('^' + request.auth.uid + '__.*') || isAdmin()))
+        || (resource != null && (existing().ownerId == request.auth.uid || isAdmin()))
+      );
       allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdminEmail());
       allow create: if isValidId(toteDocId)
         && isSignedIn()
         && isValidToteItem(incoming())
         && incoming().ownerId == request.auth.uid
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().createdAt is timestamp
+        && incoming().updatedAt is timestamp;
       allow update: if isValidId(toteDocId)
         && isSignedIn()
         && isValidToteItem(incoming())
         && (existing().ownerId == request.auth.uid || isAdmin())
         && incoming().ownerId == existing().ownerId
         && incoming().toteId == existing().toteId
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
+        && incoming().createdAt is timestamp
+        && incoming().updatedAt is timestamp
         && (
           isAdmin() ||
           (incoming().diff(existing()).affectedKeys().hasOnly([
@@ -302,22 +305,25 @@ service cloud.firestore {
     }
 
     match /bleReadings/{readingDocId} {
-      allow get: if isValidId(readingDocId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow get: if isValidId(readingDocId) && isSignedIn() && (
+        (resource == null && (readingDocId.matches('^' + request.auth.uid + '__.*') || isAdmin()))
+        || (resource != null && (existing().ownerId == request.auth.uid || isAdmin()))
+      );
       allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdminEmail());
       allow create: if isValidId(readingDocId)
         && isSignedIn()
         && isValidBleReading(incoming())
         && incoming().ownerId == request.auth.uid
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().createdAt is timestamp
+        && incoming().updatedAt is timestamp;
       allow update: if isValidId(readingDocId)
         && isSignedIn()
         && isValidBleReading(incoming())
         && (existing().ownerId == request.auth.uid || isAdmin())
         && incoming().ownerId == existing().ownerId
         && incoming().bleDeviceId == existing().bleDeviceId
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
+        && incoming().createdAt is timestamp
+        && incoming().updatedAt is timestamp
         && (
           isAdmin() ||
           incoming().diff(existing()).affectedKeys().hasOnly([
@@ -329,22 +335,25 @@ service cloud.firestore {
     }
 
     match /rfidSnapshots/{snapDocId} {
-      allow get: if isValidId(snapDocId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow get: if isValidId(snapDocId) && isSignedIn() && (
+        (resource == null && (snapDocId.matches('^' + request.auth.uid + '__.*') || isAdmin()))
+        || (resource != null && (existing().ownerId == request.auth.uid || isAdmin()))
+      );
       allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdminEmail());
       allow create: if isValidId(snapDocId)
         && isSignedIn()
         && isValidRfidSnapshot(incoming())
         && incoming().ownerId == request.auth.uid
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().createdAt is timestamp
+        && incoming().updatedAt is timestamp;
       allow update: if isValidId(snapDocId)
         && isSignedIn()
         && isValidRfidSnapshot(incoming())
         && (existing().ownerId == request.auth.uid || isAdmin())
         && incoming().ownerId == existing().ownerId
         && incoming().epc == existing().epc
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
+        && incoming().createdAt is timestamp
+        && incoming().updatedAt is timestamp
         && (
           isAdmin() ||
           incoming().diff(existing()).affectedKeys().hasOnly([
@@ -356,22 +365,25 @@ service cloud.firestore {
     }
 
     match /telemetryEvents/{eventDocId} {
-      allow get: if isValidId(eventDocId) && isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin());
+      allow get: if isValidId(eventDocId) && isSignedIn() && (
+        (resource == null && (eventDocId.matches('^' + request.auth.uid + '__.*') || isAdmin()))
+        || (resource != null && (existing().ownerId == request.auth.uid || isAdmin()))
+      );
       allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdminEmail());
       allow create: if isValidId(eventDocId)
         && isSignedIn()
         && isValidTelemetryEvent(incoming())
         && incoming().ownerId == request.auth.uid
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().createdAt is timestamp
+        && incoming().updatedAt is timestamp;
       allow update: if isValidId(eventDocId)
         && isSignedIn()
         && isValidTelemetryEvent(incoming())
         && (existing().ownerId == request.auth.uid || isAdmin())
         && incoming().ownerId == existing().ownerId
         && incoming().eventId == existing().eventId
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
+        && incoming().createdAt is timestamp
+        && incoming().updatedAt is timestamp
         && (
           isAdmin() ||
           (existing().status != 'VERIFIED_ARCHIVED' && incoming().diff(existing()).affectedKeys().hasOnly([
@@ -388,14 +400,14 @@ service cloud.firestore {
         && isOwner(settingId)
         && isValidWarehouseSettings(incoming())
         && incoming().ownerId == request.auth.uid
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
+        && incoming().createdAt is timestamp
+        && incoming().updatedAt is timestamp;
       allow update: if isValidId(settingId)
         && isValidWarehouseSettings(incoming())
         && (isOwner(settingId) || isAdmin())
         && incoming().ownerId == existing().ownerId
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
+        && incoming().createdAt is timestamp
+        && incoming().updatedAt is timestamp
         && (
           isAdmin() ||
           incoming().diff(existing()).affectedKeys().hasOnly([

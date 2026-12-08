@@ -13,7 +13,8 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { DashboardSnapshot, GatewayEndpointStatus, HardwareConfig } from '../types/telemetry.ts';
-import { PortalVisual } from './PortalVisual.tsx';
+import { useAuth } from '../lib/authContext.tsx';
+import { Warehouse3DScene } from './Warehouse3DScene.tsx';
 
 export type GatewayApiKey = GatewayEndpointStatus['key'];
 
@@ -43,6 +44,7 @@ export const DevicesPage: React.FC<{
   onProbeHardware,
   onSaveConfig,
 }) => {
+  const { downloadWithAuth } = useAuth();
   const [probing, setProbing] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [deviceType, setDeviceType] = useState<'RFID' | 'BLE'>('RFID');
@@ -314,17 +316,20 @@ export const DevicesPage: React.FC<{
           </div>
         </div>
 
-        {/* Right: Portal Topology */}
+        {/* Right: 3D Portal Topology */}
         <div className="xl:col-span-5 bg-white border border-slate-200 rounded-xl p-5 flex flex-col justify-between">
           <div className="flex items-center justify-between mb-3">
-            <h2 className="text-sm font-semibold text-slate-900">Portal Topology</h2>
-            <span className="text-xs font-mono text-slate-500">A1/A2 UHF · IR1/IR2 Optical</span>
+            <h2 className="text-sm font-semibold text-slate-900">3D Portal &amp; Rack Topology</h2>
+            <span className="text-xs font-mono text-slate-500">ANT-1..4 · IR-1/2 · 2.5m Rack</span>
           </div>
-          <div className="flex-1 flex items-center justify-center">
-            <PortalVisual
+          <div className="flex-1">
+            <Warehouse3DScene
               showTopologyLabels={true}
+              cartProgressPct={isLive ? 50 : snapshot.simulationState.activeCartProgressPct}
               rfidActive={isLive ? Boolean(rfidEp?.ok && rfidEp.serviceStatus === 'CONNECTED') : true}
               irActive={isLive ? false : snapshot.simulationState.irSensorsOperational}
+              bleOnline={isLive ? Boolean(bleEp?.ok && bleEp.serviceStatus === 'CONNECTED') : snapshot.simulationState.gw1Connected}
+              compactHeightPx={285}
             />
           </div>
         </div>
@@ -494,12 +499,13 @@ export const DevicesPage: React.FC<{
                         />
                       </div>
                     )}
-                    <a
-                      href={exportHistoryQuery}
+                    <button
+                      type="button"
+                      onClick={() => void downloadWithAuth(exportHistoryQuery, `demo5_${activeApi}.csv`)}
                       className="px-2.5 py-1 text-xs font-medium rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
                     >
                       Export CSV
-                    </a>
+                    </button>
                   </>
                 )}
 

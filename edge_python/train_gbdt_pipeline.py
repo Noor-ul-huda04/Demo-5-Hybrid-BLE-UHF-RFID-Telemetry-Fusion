@@ -254,6 +254,244 @@ def predict_batch(model: Dict[str, Any], samples: List[Dict[str, Optional[float]
     return out
 
 
+def wilson_ci(successes: int, total: int, z: float = 1.96) -> Dict[str, Any]:
+    if total <= 0:
+        return {"estimate": 0.0, "lower": 0.0, "upper": 0.0, "sampleCount": 0}
+    p = successes / total
+    denom = 1.0 + (z * z) / total
+    center = (p + (z * z) / (2.0 * total)) / denom
+    half = (z * math.sqrt((p * (1.0 - p) + (z * z) / (4.0 * total)) / total)) / denom
+    return {
+        "estimate": round(p, 4),
+        "lower": round(max(0.0, center - half), 4),
+        "upper": round(min(1.0, center + half), 4),
+        "sampleCount": total,
+    }
+
+
+def eval_discrete_predictions(
+    truths: List[int],
+    pred_indices: List[int],
+) -> Tuple[float, float, float, float, int, int, int, int, int]:
+    k = len(CLASS_LABELS)
+    matrix = [[0 for _ in range(k)] for _ in range(k)]
+    correct = 0
+    for truth, pred in zip(truths, pred_indices):
+        matrix[truth][pred] += 1
+        if truth == pred:
+            correct += 1
+    total = len(truths)
+    acc = correct / max(1, total)
+
+    macro_f1_sum = 0.0
+    active = 0
+    for c_idx in range(k):
+        tp = matrix[c_idx][c_idx]
+        fp = sum(matrix[r][c_idx] for r in range(k) if r != c_idx)
+        fn = sum(matrix[c_idx][col] for col in range(k) if col != c_idx)
+        support = sum(matrix[c_idx])
+        prec = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+        rec = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+        f1 = (2 * prec * rec) / (prec + rec) if (prec + rec) > 0 else 0.0
+        if support > 0:
+            macro_f1_sum += f1
+            active += 1
+
+    non_cross = sum(sum(matrix[r]) for r in range(k) if r != 0)
+    fa = sum(matrix[r][0] for r in range(k) if r != 0)
+    far = fa / non_cross if non_cross > 0 else 0.0
+
+    cross_total = sum(matrix[0])
+    fr = sum(matrix[0][c] for c in range(k) if c != 0)
+    frr = fr / cross_total if cross_total > 0 else 0.0
+
+    return (
+        round(acc, 4),
+        round(macro_f1_sum / max(1, active), 4),
+        round(far, 4),
+        round(frr, 4),
+        correct,
+        fa,
+        non_cross,
+        fr,
+        cross_total,
+    )
+
+
+def compute_baselines(
+    samples: List[Dict[str, Optional[float]]],
+    labels: List[int],
+    majority_class_idx: int,
+    gbdt_preds: List[Tuple[int, List[float]]],
+) -> List[Dict[str, Any]]:
+    total = len(labels)
+    baseline_defs: List[Tuple[str, str, List[int]]] = [
+        ("MAJORITY_CLASS", "Majority Class Baseline", [majority_class_idx for _ in samples]),
+        (
+            "RAW_UHF_RFID",
+            "Raw UHF RFID Presence",
+            [0 if (s.get("readCount") or 0) >= 1 else 1 for s in samples],
+        ),
+        (
+            "DETERMINISTIC_RF_IR",
+            "Deterministic RF + IR Rule",
+            [
+                0
+                if (
+                    (s.get("rssiMaxDbm") is not None and float(s["rssiMaxDbm"]) >= -62.0)
+                    and (s.get("readCount") is not None and float(s["readCount"]) >= 4.0)
+                    and (s.get("irGateConfirmed") is not None and float(s["irGateConfirmed"]) >= 0.5)
+                )
+                else 1
+                for s in samples
+            ],
+        ),
+        ("TRAINED_GBDT", "Trained GBDT Fusion", [idx for idx, _ in gbdt_preds]),
+    ]
+
+    out: List[Dict[str, Any]] = []
+    for bid, lbl, pred_list in baseline_defs:
+        acc, macro_f1, far, frr, correct, _, _, _, _ = eval_discrete_predictions(labels, pred_list)
+        out.append({
+            "baselineId": bid,
+            "label": lbl,
+            "sampleCount": total,
+            "accuracy": acc,
+            "accuracyCi95": wilson_ci(correct, total),
+            "macroF1": macro_f1,
+            "far": far,
+            "frr": frr,
+        })
+    return out
+
+
+def compute_calibration_and_abstention(
+    labels: List[int],
+    preds: List[Tuple[int, List[float]]],
+) -> Tuple[float, float, List[Dict[str, Any]], List[Dict[str, Any]]]:
+    total = max(1, len(labels))
+    brier_sum = 0.0
+    for truth, (_pred_idx, probs) in zip(labels, preds):
+        for c in range(len(CLASS_LABELS)):
+            y_c = 1.0 if truth == c else 0.0
+            brier_sum += (probs[c] - y_c) ** 2
+    brier = round(brier_sum / (total * len(CLASS_LABELS)), 4)
+
+    bin_defs = [
+        ("0.00-0.55", 0.0, 0.55),
+        ("0.55-0.75", 0.55, 0.75),
+        ("0.75-0.90", 0.75, 0.90),
+        ("0.90-1.00", 0.90, 1.01),
+    ]
+    ece = 0.0
+    cal_bins: List[Dict[str, Any]] = []
+    for label, bmin, bmax in bin_defs:
+        bucket = [
+            (truth, pred_idx, probs[pred_idx])
+            for truth, (pred_idx, probs) in zip(labels, preds)
+            if bmin <= probs[pred_idx] < bmax
+        ]
+        if not bucket:
+            cal_bins.append({
+                "binLabel": label,
+                "meanPredictedConf": 0.0,
+                "empiricalAccuracy": 0.0,
+                "count": 0,
+            })
+            continue
+        mean_conf = sum(x[2] for x in bucket) / len(bucket)
+        emp_acc = sum(1 for t, p, _ in bucket if t == p) / len(bucket)
+        ece += (len(bucket) / total) * abs(emp_acc - mean_conf)
+        cal_bins.append({
+            "binLabel": label,
+            "meanPredictedConf": round(mean_conf, 4),
+            "empiricalAccuracy": round(emp_acc, 4),
+            "count": len(bucket),
+        })
+
+    thresholds = [0.4, 0.55, 0.65, 0.75, 0.85, 0.92]
+    abstention_curve: List[Dict[str, Any]] = []
+    for thr in thresholds:
+        accepted_truths: List[int] = []
+        accepted_preds: List[int] = []
+        for truth, (pred_idx, probs) in zip(labels, preds):
+            if probs[pred_idx] >= thr:
+                accepted_truths.append(truth)
+                accepted_preds.append(pred_idx)
+        n_acc = len(accepted_truths)
+        if n_acc > 0:
+            acc, f1, _, _, _, _, _, _, _ = eval_discrete_predictions(accepted_truths, accepted_preds)
+        else:
+            acc, f1 = None, None
+        abstention_curve.append({
+            "confidenceThreshold": thr,
+            "coverage": round(n_acc / total, 4),
+            "acceptedCount": n_acc,
+            "totalCount": len(labels),
+            "accuracyOnAccepted": acc,
+            "macroF1OnAccepted": f1,
+        })
+
+    return brier, round(ece, 4), cal_bins, abstention_curve
+
+
+def compute_robustness_scenarios(
+    model: Dict[str, Any],
+    test_x: List[Dict[str, Optional[float]]],
+    test_y: List[int],
+    clean_acc: float,
+) -> List[Dict[str, Any]]:
+    import random
+
+    rng = random.Random(42)
+    noisy_samples: List[Dict[str, Optional[float]]] = []
+    ble_drop_samples: List[Dict[str, Optional[float]]] = []
+    ir_drop_samples: List[Dict[str, Optional[float]]] = []
+
+    for vec in test_x:
+        noisy = dict(vec)
+        noise = rng.gauss(0.0, 4.0)
+        if noisy.get("rssiMeanDbm") is not None:
+            noisy["rssiMeanDbm"] = round(float(noisy["rssiMeanDbm"]) + noise, 3)
+        if noisy.get("rssiMaxDbm") is not None:
+            noisy["rssiMaxDbm"] = round(float(noisy["rssiMaxDbm"]) + noise, 3)
+        noisy_samples.append(noisy)
+
+        ble_drop = dict(vec)
+        ble_drop["bleMotionEnergy"] = None
+        ble_drop["blePacketFreshnessSec"] = None
+        ble_drop["epcBleMappingConfidence"] = None
+        ble_drop_samples.append(ble_drop)
+
+        ir_drop = dict(vec)
+        ir_drop["irGateConfirmed"] = None
+        ir_drop["irDirectionScore"] = None
+        ir_drop_samples.append(ir_drop)
+
+    scenario_specs = [
+        ("CLEAN", "Clean Unseen Test Split", test_x),
+        ("RSSI_NOISE_4DB", "Gaussian RSSI Perturbation (±4 dB)", noisy_samples),
+        ("BLE_DROPOUT", "BLE IMU Dropout (100% Missing)", ble_drop_samples),
+        ("IR_DROPOUT", "IR Optical Gate Dropout (100% Missing)", ir_drop_samples),
+    ]
+
+    results: List[Dict[str, Any]] = []
+    for sid, label, s_vecs in scenario_specs:
+        s_preds = [idx for idx, _ in predict_batch(model, s_vecs)]
+        acc, macro_f1, far, frr, _, _, _, _, _ = eval_discrete_predictions(test_y, s_preds)
+        results.append({
+            "scenarioId": sid,
+            "label": label,
+            "sampleCount": len(test_y),
+            "accuracy": acc,
+            "macroF1": macro_f1,
+            "far": far,
+            "frr": frr,
+            "accuracyDelta": round(acc - clean_acc, 4),
+        })
+    return results
+
+
 def compute_evaluation_metrics(
     model: Dict[str, Any],
     samples: List[Dict[str, Optional[float]]],
@@ -261,6 +499,8 @@ def compute_evaluation_metrics(
     split_name: str,
     model_version: str,
     run_id: str,
+    majority_class_idx: int = 0,
+    include_test_diagnostics: bool = False,
 ) -> Dict[str, Any]:
     k = len(CLASS_LABELS)
     matrix = [[0 for _ in range(k)] for _ in range(k)]
@@ -306,7 +546,6 @@ def compute_evaluation_metrics(
         })
 
     denom_classes = max(1, active_classes)
-    # GENUINE_CROSSING is index 0
     non_crossing_total = sum(sum(matrix[r]) for r in range(k) if r != 0)
     false_accepts = sum(matrix[r][0] for r in range(k) if r != 0)
     far = round(false_accepts / non_crossing_total, 4) if non_crossing_total > 0 else 0.0
@@ -315,7 +554,9 @@ def compute_evaluation_metrics(
     false_rejects = sum(matrix[0][c] for c in range(k) if c != 0)
     frr = round(false_rejects / crossing_total, 4) if crossing_total > 0 else 0.0
 
-    return {
+    brier, ece, cal_bins, abstention_curve = compute_calibration_and_abstention(labels, preds)
+
+    out: Dict[str, Any] = {
         "modelVersion": model_version,
         "runId": run_id,
         "splitName": split_name,
@@ -331,22 +572,72 @@ def compute_evaluation_metrics(
             "matrix": matrix,
         },
         "perClass": per_class,
+        "confidenceIntervals": {
+            "accuracy": wilson_ci(correct, len(labels)),
+            "far": wilson_ci(false_accepts, non_crossing_total),
+            "frr": wilson_ci(false_rejects, crossing_total),
+        },
+        "brierScore": brier,
+        "ece": ece,
+        "calibrationBins": cal_bins,
+        "abstentionCurve": abstention_curve,
         "evaluatedAt": datetime.now(timezone.utc).isoformat(),
     }
 
+    if include_test_diagnostics:
+        out["baselines"] = compute_baselines(samples, labels, majority_class_idx, preds)
+        out["robustnessScenarios"] = compute_robustness_scenarios(model, samples, labels, accuracy)
 
-def compute_missing_stats(samples: List[Dict[str, Optional[float]]]) -> Dict[str, Dict[str, Any]]:
+    return out
+
+
+def compute_missing_stats(samples: List[Dict[str, Optional[float]]]) -> Dict[str, Any]:
     n = max(1, len(samples))
-    stats: Dict[str, Dict[str, Any]] = {}
+    stats: Dict[str, Any] = {}
     for feat in FEATURE_NAMES:
-        vals = sorted([s[feat] for s in samples if s.get(feat) is not None])  # type: ignore[type-var]
+        vals = sorted([float(s[feat]) for s in samples if s.get(feat) is not None])
         missing_count = len(samples) - len(vals)
         median = vals[len(vals) // 2] if vals else None
+        mean = (sum(vals) / len(vals)) if vals else None
+        std = (
+            math.sqrt(sum((v - mean) ** 2 for v in vals) / len(vals))
+            if (vals and mean is not None)
+            else None
+        )
         stats[feat] = {
             "missing_count": missing_count,
             "missing_rate": round(missing_count / n, 4),
-            "observed_median": round(float(median), 4) if median is not None else None,
+            "observed_median": round(median, 4) if median is not None else None,
+            "observed_mean": round(mean, 4) if mean is not None else None,
+            "observed_std": round(std, 4) if std is not None else None,
         }
+
+    rssi_vals = [float(s["rssiMeanDbm"]) for s in samples if s.get("rssiMeanDbm") is not None]
+    hist_bins = [
+        ("<-72 dBm", lambda v: v < -72.0),
+        ("-72..-65 dBm", lambda v: -72.0 <= v < -65.0),
+        ("-65..-58 dBm", lambda v: -65.0 <= v < -58.0),
+        (">-58 dBm", lambda v: v >= -58.0),
+    ]
+    rssi_n = max(1, len(rssi_vals))
+    stats["_rssi_distribution"] = {
+        "count": len(rssi_vals),
+        "mean": round(sum(rssi_vals) / rssi_n, 4) if rssi_vals else None,
+        "std": round(
+            math.sqrt(sum((v - (sum(rssi_vals) / rssi_n)) ** 2 for v in rssi_vals) / rssi_n),
+            4,
+        )
+        if rssi_vals
+        else None,
+        "bins": [
+            {
+                "label": lbl,
+                "count": sum(1 for v in rssi_vals if pred(v)),
+                "share": round(sum(1 for v in rssi_vals if pred(v)) / rssi_n, 4),
+            }
+            for lbl, pred in hist_bins
+        ],
+    }
     return stats
 
 
@@ -421,6 +712,9 @@ def main() -> int:
         )
         return 5
 
+    train_class_counts = [train_y.count(c) for c in range(len(CLASS_LABELS))]
+    majority_class_idx = max(range(len(CLASS_LABELS)), key=lambda idx: train_class_counts[idx])
+
     base_n = max(4, min(80, args.n_estimators))
     base_lr = max(0.02, min(0.5, args.learning_rate))
     base_depth = max(1, min(6, args.max_depth))
@@ -443,7 +737,16 @@ def main() -> int:
     for cand in candidates:
         c_n, c_lr, c_depth, c_l2, c_leaf = cand
         model = train_gbdt_model(train_x, train_y, c_n, c_lr, c_depth, c_leaf, c_l2)
-        val_m = compute_evaluation_metrics(model, val_x, val_y, "VALIDATION", args.model_version, args.run_id)
+        val_m = compute_evaluation_metrics(
+            model,
+            val_x,
+            val_y,
+            "VALIDATION",
+            args.model_version,
+            args.run_id,
+            majority_class_idx=majority_class_idx,
+            include_test_diagnostics=False,
+        )
         score = 0.65 * float(val_m["macroF1"]) + 0.35 * float(val_m["accuracy"])
         if score > best_score:
             best_score = score
@@ -452,7 +755,16 @@ def main() -> int:
             best_params = cand
 
     assert best_model is not None and best_val_metrics is not None
-    test_metrics = compute_evaluation_metrics(best_model, test_x, test_y, "TEST", args.model_version, args.run_id)
+    test_metrics = compute_evaluation_metrics(
+        best_model,
+        test_x,
+        test_y,
+        "TEST",
+        args.model_version,
+        args.run_id,
+        majority_class_idx=majority_class_idx,
+        include_test_diagnostics=True,
+    )
 
     artifact = {
         "model_version": args.model_version,

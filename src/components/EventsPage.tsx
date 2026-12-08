@@ -11,7 +11,21 @@ import {
   Search,
   XCircle,
 } from 'lucide-react';
-import type { DashboardSnapshot, FusionPrediction } from '../types/telemetry.ts';
+import type { ConfidenceBand, DashboardSnapshot, FusionPrediction } from '../types/telemetry.ts';
+import { useAuth } from '../lib/authContext.tsx';
+
+function formatConfidenceBand(band?: ConfidenceBand): { label: string; cls: string } {
+  if (band === 'HIGH') return { label: 'High', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
+  if (band === 'MEDIUM') return { label: 'Medium', cls: 'bg-blue-50 text-blue-800 border-blue-200' };
+  return { label: 'Needs Check', cls: 'bg-amber-50 text-amber-900 border-amber-200' };
+}
+
+function getFallbackBand(p: FusionPrediction): ConfidenceBand {
+  if (p.confidenceBand) return p.confidenceBand;
+  if (p.predictedClass === 'UNCERTAIN' || p.calibratedConfidence < 0.72) return 'NEEDS_CHECK';
+  if (p.calibratedConfidence >= 0.88) return 'HIGH';
+  return 'MEDIUM';
+}
 
 function fmtTime(iso: string): string {
   const d = new Date(iso);
@@ -46,6 +60,7 @@ export const EventsPage: React.FC<{
   initialSearch?: string;
   onResolveException: (id: string, action: 'VERIFIED_CROSSING' | 'CONFIRMED_STRAY' | 'RESCAN_DISPATCHED') => Promise<void>;
 }> = ({ snapshot, initialSearch = '', onResolveException }) => {
+  const { downloadWithAuth } = useAuth();
   const [tab, setTab] = useState<'ALL' | 'VERIFIED' | 'REJECTED' | 'UNCERTAIN' | 'HISTORY_RFID'>('ALL');
   const [timeScope, setTimeScope] = useState<'LAST_15M' | 'LAST_1H' | 'TODAY' | 'ALL' | 'CUSTOM'>('TODAY');
   const [customFrom, setCustomFrom] = useState('');
@@ -55,6 +70,7 @@ export const EventsPage: React.FC<{
   const [search, setSearch] = useState(initialSearch);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [resolving, setResolving] = useState(false);
+  const [exportErr, setExportErr] = useState<string | null>(null);
 
   useEffect(() => {
     if (initialSearch) setSearch(initialSearch);
@@ -285,13 +301,32 @@ export const EventsPage: React.FC<{
             </div>
           </div>
 
-          <a
-            href={exportUrl}
+          <button
+            type="button"
+            onClick={async () => {
+              setExportErr(null);
+              try {
+                await downloadWithAuth(
+                  exportUrl,
+                  `demo5_${tab === 'HISTORY_RFID' ? 'rfid_history' : 'predictions'}.csv`
+                );
+              } catch (err) {
+                setExportErr(err instanceof Error ? err.message : 'Export failed');
+              }
+            }}
             className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-medium rounded-lg bg-[#1D6FE8] text-white hover:bg-[#175AC0] whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
             Export
-          </a>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-slate-500">
+          <span>
+            Showing n = {tab === 'HISTORY_RFID' ? historicalRfidRows.length : filtered.length} · Source:{' '}
+            {snapshot.operatingMode} · Updated {fmtTime(snapshot.generatedAt)}
+          </span>
+          {exportErr && <span className="text-red-700 font-sans font-medium">{exportErr}</span>}
         </div>
 
         {/* Table Content */}
@@ -390,7 +425,17 @@ export const EventsPage: React.FC<{
                         </span>
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono tabular-nums text-slate-900 whitespace-nowrap">
-                        {(ev.calibratedConfidence * 100).toFixed(1)}%
+                        {(() => {
+                          const bandMeta = formatConfidenceBand(getFallbackBand(ev));
+                          return (
+                            <div className="inline-flex items-center gap-2 justify-end">
+                              <span className={`px-1.5 py-0.5 rounded border text-[10px] font-sans font-semibold ${bandMeta.cls}`}>
+                                {bandMeta.label}
+                              </span>
+                              <span>{(ev.calibratedConfidence * 100).toFixed(1)}%</span>
+                            </div>
+                          );
+                        })()}
                       </td>
                       <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">
                         {fmtEvidenceSource(ev)}
@@ -428,32 +473,139 @@ export const EventsPage: React.FC<{
 
         {/* Bottom Event Evidence Strip */}
         {tab !== 'HISTORY_RFID' && selectedEvent && (
-          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-3.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs font-semibold text-slate-900">
                 Event Evidence – <span className="font-mono">{selectedEvent.toteId}</span>
                 <span className="font-normal text-slate-500 ml-2">({selectedEvent.explanation})</span>
               </div>
-              {matchingException && (
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={resolving}
-                    onClick={() => handleResolve('VERIFIED_CROSSING')}
-                    className="px-2.5 py-1 text-[11px] font-medium rounded bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
-                  >
-                    Verify Crossing
-                  </button>
-                  <button
-                    type="button"
-                    disabled={resolving}
-                    onClick={() => handleResolve('CONFIRMED_STRAY')}
-                    className="px-2.5 py-1 text-[11px] font-medium rounded border border-red-300 text-red-700 bg-white hover:bg-red-50 disabled:opacity-50"
-                  >
-                    Confirm Stray
-                  </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="px-2 py-0.5 rounded border border-slate-200 bg-white font-mono text-[10px] text-slate-700">
+                  {selectedEvent.predictionBasis === 'TRAINED_GBDT' ? 'Automated Fusion' : 'Needs Review'}
+                </span>
+                <span className="text-[11px] font-mono tabular-nums text-slate-500">
+                  Processing {selectedEvent.inferenceLatencyMs.toFixed(2)} ms · E2E{' '}
+                  {selectedEvent.endToEndLatencyMs.toFixed(1)} ms
+                </span>
+                {matchingException && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={resolving}
+                      onClick={() => handleResolve('VERIFIED_CROSSING')}
+                      className="px-2.5 py-1 text-[11px] font-medium rounded bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
+                    >
+                      Verify Crossing
+                    </button>
+                    <button
+                      type="button"
+                      disabled={resolving}
+                      onClick={() => handleResolve('CONFIRMED_STRAY')}
+                      className="px-2.5 py-1 text-[11px] font-medium rounded border border-red-300 text-red-700 bg-white hover:bg-red-50 disabled:opacity-50"
+                    >
+                      Confirm Stray
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {selectedEvent.confidenceReasons && selectedEvent.confidenceReasons.length > 0 && (
+              <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] text-slate-700">
+                <span className="font-semibold text-slate-900">Confidence Assessment ({formatConfidenceBand(getFallbackBand(selectedEvent)).label}): </span>
+                {selectedEvent.confidenceReasons.join(' · ')}
+              </div>
+            )}
+
+            {/* Visual Class Probabilities + Sensor Reliability Bars */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
+              <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-slate-800">Class Probability Distribution</span>
+                  <span className="font-mono tabular-nums text-[11px] text-slate-500">
+                    Disposition: {selectedEvent.disposition}
+                  </span>
                 </div>
-              )}
+                <div className="h-2.5 w-full rounded-sm bg-slate-100 overflow-hidden flex">
+                  <div
+                    className="h-full bg-emerald-600"
+                    style={{ width: `${selectedEvent.classProbabilities.GENUINE_CROSSING * 100}%` }}
+                  />
+                  <div
+                    className="h-full bg-red-500"
+                    style={{ width: `${selectedEvent.classProbabilities.STATIONARY_STRAY * 100}%` }}
+                  />
+                  <div
+                    className="h-full bg-amber-500"
+                    style={{ width: `${selectedEvent.classProbabilities.UNCERTAIN * 100}%` }}
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-[11px] font-mono tabular-nums">
+                  <div className="text-emerald-700">
+                    Verified {(selectedEvent.classProbabilities.GENUINE_CROSSING * 100).toFixed(1)}%
+                  </div>
+                  <div className="text-red-700">
+                    Stationary {(selectedEvent.classProbabilities.STATIONARY_STRAY * 100).toFixed(1)}%
+                  </div>
+                  <div className="text-amber-700">
+                    Uncertain {(selectedEvent.classProbabilities.UNCERTAIN * 100).toFixed(1)}%
+                  </div>
+                </div>
+              </div>
+
+              <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-slate-800">Sensor Evidence Reliability</span>
+                  <span className="font-mono tabular-nums text-[11px] font-semibold text-slate-900">
+                    Overall {(selectedEvent.reliability.overallScore * 100).toFixed(0)}%
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                  {[
+                    {
+                      label: 'RF Signal',
+                      score: selectedEvent.reliability.rssiStability,
+                      available: true,
+                      color: 'bg-[#1D6FE8]',
+                    },
+                    {
+                      label: 'BLE Motion',
+                      score: selectedEvent.reliability.bleFreshnessScore,
+                      available:
+                        selectedEvent.reliability.bleMotionAvailable !== false &&
+                        selectedEvent.features.blePacketFreshnessSec < 999,
+                      color: 'bg-sky-500',
+                    },
+                    {
+                      label: 'EPC–BLE Map',
+                      score: selectedEvent.reliability.epcBleMappingScore,
+                      available: selectedEvent.reliability.epcBleMappingScore > 0,
+                      color: 'bg-indigo-500',
+                    },
+                    {
+                      label: 'IR Gate',
+                      score: selectedEvent.reliability.irAvailabilityScore,
+                      available: selectedEvent.reliability.irAvailabilityScore > 0,
+                      color: 'bg-emerald-600',
+                    },
+                  ].map((item) => (
+                    <div key={item.label} className="space-y-1">
+                      <div className="flex items-center justify-between font-mono tabular-nums">
+                        <span className="text-slate-600">{item.label}</span>
+                        <span className="text-slate-900 font-semibold">
+                          {item.available ? `${Math.round(item.score * 100)}%` : 'N/A'}
+                        </span>
+                      </div>
+                      <div className="h-1.5 rounded-sm bg-slate-100 overflow-hidden">
+                        <div
+                          className={`h-full ${item.available ? item.color : 'bg-slate-300'}`}
+                          style={{ width: item.available ? `${Math.round(item.score * 100)}%` : '0%' }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">

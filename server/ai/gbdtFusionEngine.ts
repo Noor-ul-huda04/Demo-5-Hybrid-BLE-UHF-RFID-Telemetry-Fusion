@@ -4,6 +4,7 @@ import { getActiveDeployedModelRecord } from '../ml/trainingDb.ts';
 import type {
   AnalyticsSummary,
   BleBeaconState,
+  ConfidenceBand,
   ExceptionItem,
   FusionClassification,
   FusionFeatureVector,
@@ -19,7 +20,7 @@ import type {
   ToteRecord,
 } from '../../src/types/telemetry.ts';
 
-export const MODEL_VERSION = 'gbdt-fusion-v1.4.0';
+export const MODEL_VERSION = 'untrained-abstain-safe';
 
 interface SerializedTrainedTreeNode {
   feature?: string;
@@ -28,6 +29,13 @@ interface SerializedTrainedTreeNode {
   left?: SerializedTrainedTreeNode;
   right?: SerializedTrainedTreeNode;
   leaf_value?: number;
+}
+
+interface ArtifactRssiStats {
+  count?: number;
+  mean?: number | null;
+  std?: number | null;
+  bins?: Array<{ label: string; count: number; share: number }>;
 }
 
 interface LoadedTrainedArtifact {
@@ -39,6 +47,7 @@ interface LoadedTrainedArtifact {
   learningRate: number;
   classLabels: FusionClassification[];
   treesPerRound: SerializedTrainedTreeNode[][];
+  rssiStats: ArtifactRssiStats | null;
 }
 
 let cachedDeployedArtifact: LoadedTrainedArtifact | null | undefined = undefined;
@@ -77,6 +86,7 @@ export function reloadDeployedModel(): LoadedTrainedArtifact | null {
       learning_rate: number;
       class_labels: FusionClassification[];
       trees_per_round: SerializedTrainedTreeNode[][];
+      training_stats?: { _rssi_distribution?: ArtifactRssiStats };
     };
     cachedDeployedArtifact = {
       modelVersion: raw.model_version,
@@ -91,6 +101,7 @@ export function reloadDeployedModel(): LoadedTrainedArtifact | null {
       learningRate: Number(raw.learning_rate),
       classLabels: raw.class_labels,
       treesPerRound: raw.trees_per_round,
+      rssiStats: raw.training_stats?._rssi_distribution ?? null,
     };
     return cachedDeployedArtifact;
   } catch {
@@ -103,8 +114,11 @@ export function getActiveModelInfo(): {
   modelVersion: string;
   modelName: string;
   isBaseline: boolean;
+  isTrainedModel: boolean;
   algorithm: string;
   trainedAt: string | null;
+  warning: string | null;
+  rssiStats: ArtifactRssiStats | null;
 } {
   if (cachedDeployedArtifact === undefined) {
     reloadDeployedModel();
@@ -114,190 +128,85 @@ export function getActiveModelInfo(): {
       modelVersion: cachedDeployedArtifact.modelVersion,
       modelName: cachedDeployedArtifact.modelName,
       isBaseline: false,
+      isTrainedModel: true,
       algorithm: cachedDeployedArtifact.algorithm,
       trainedAt: cachedDeployedArtifact.trainedAt,
+      warning: null,
+      rssiStats: cachedDeployedArtifact.rssiStats,
     };
   }
   return {
     modelVersion: MODEL_VERSION,
-    modelName: 'D5 GBDT Fusion Baseline',
+    modelName: 'No Trained GBDT Deployed',
     isBaseline: true,
-    algorithm: 'Predefined GBDT Cross-Modal Reference Rules (gbdt-fusion-v1.4.0)',
+    isTrainedModel: false,
+    algorithm: 'Safety Abstention Policy (enable active GBDT model in Settings -> AI Model)',
     trainedAt: null,
+    warning: 'Safety abstention policy active — events queued for manual verification until active GBDT inference is enabled in Settings.',
+    rssiStats: null,
   };
 }
 
-interface TreeNode {
-  feature?: keyof FusionFeatureVector;
-  threshold?: number;
-  left?: TreeNode;
-  right?: TreeNode;
-  leafValue?: number;
-}
+export function computeConfidenceBand(params: {
+  predictedClass: FusionClassification;
+  calibratedConfidence: number;
+  reliability: SensorReliabilityReport;
+  acceptThreshold: number;
+  hasTrainedModel: boolean;
+}): { band: ConfidenceBand; reasons: string[] } {
+  const { predictedClass, calibratedConfidence, reliability, acceptThreshold, hasTrainedModel } = params;
+  const reasons: string[] = [];
 
-function evalTree(node: TreeNode, f: FusionFeatureVector): number {
-  if (node.leafValue !== undefined) {
-    return node.leafValue;
+  if (!hasTrainedModel) {
+    reasons.push('No trained Python GBDT model artifact is deployed; event held in safety abstention');
+    return { band: 'NEEDS_CHECK', reasons };
   }
-  const feat = node.feature!;
-  const raw = f[feat];
-  const val = typeof raw === 'number' && Number.isFinite(raw) ? raw : 0;
-  if (val <= node.threshold!) {
-    return evalTree(node.left!, f);
+  if (predictedClass === 'UNCERTAIN') {
+    reasons.push('Classifier predicted UNCERTAIN or safety guard blocked auto-disposition');
   }
-  return evalTree(node.right!, f);
+  if (!reliability.bleMotionAvailable) {
+    reasons.push('BLE accelerometer IMU telemetry unavailable or disconnected');
+  }
+  if (reliability.irAvailabilityScore < 0.8) {
+    reasons.push('IR optical gate confirmation unavailable');
+  }
+  if (reliability.warnings.length > 0) {
+    reasons.push(...reliability.warnings.slice(0, 2));
+  }
+
+  if (
+    predictedClass !== 'UNCERTAIN' &&
+    calibratedConfidence >= acceptThreshold &&
+    reliability.overallScore >= 0.78 &&
+    reliability.bleMotionAvailable
+  ) {
+    if (reasons.length === 0) {
+      reasons.push(
+        `Multi-modal alignment high (confidence ${(calibratedConfidence * 100).toFixed(1)}%, reliability ${(reliability.overallScore * 100).toFixed(0)}%)`
+      );
+    }
+    return { band: 'HIGH', reasons };
+  }
+
+  if (
+    predictedClass !== 'UNCERTAIN' &&
+    calibratedConfidence >= Math.max(0.6, acceptThreshold - 0.14) &&
+    reliability.overallScore >= 0.6 &&
+    reliability.bleMotionAvailable
+  ) {
+    if (reasons.length === 0) {
+      reasons.push(
+        `Moderate modal agreement (confidence ${(calibratedConfidence * 100).toFixed(1)}%, reliability ${(reliability.overallScore * 100).toFixed(0)}%)`
+      );
+    }
+    return { band: 'MEDIUM', reasons };
+  }
+
+  if (reasons.length === 0) {
+    reasons.push(`Confidence ${(calibratedConfidence * 100).toFixed(1)}% below auto-disposition threshold`);
+  }
+  return { band: 'NEEDS_CHECK', reasons };
 }
-
-// Boosted tree ensemble for class GENUINE_CROSSING
-const CROSSING_TREES: TreeNode[] = [
-  {
-    feature: 'antennaProgressionScore',
-    threshold: 0.45,
-    left: {
-      feature: 'bleMotionEnergy',
-      threshold: 0.32,
-      left: { leafValue: -1.45 },
-      right: {
-        feature: 'irGateConfirmed',
-        threshold: 0.5,
-        left: { leafValue: -0.35 },
-        right: { leafValue: 0.72 },
-      },
-    },
-    right: {
-      feature: 'bleMotionEnergy',
-      threshold: 0.28,
-      left: {
-        feature: 'irGateConfirmed',
-        threshold: 0.5,
-        left: { leafValue: -0.4 },
-        right: { leafValue: 0.55 },
-      },
-      right: {
-        feature: 'rssiMaxDbm',
-        threshold: -64,
-        left: { leafValue: 0.65 },
-        right: { leafValue: 1.55 },
-      },
-    },
-  },
-  {
-    feature: 'rssiTimeSlopeDbmPerSec',
-    threshold: 1.2,
-    left: {
-      feature: 'readCount',
-      threshold: 5,
-      left: { leafValue: -0.55 },
-      right: { leafValue: 0.15 },
-    },
-    right: {
-      feature: 'antennaDiversity',
-      threshold: 1.5,
-      left: { leafValue: 0.25 },
-      right: { leafValue: 0.92 },
-    },
-  },
-  {
-    feature: 'irGateConfirmed',
-    threshold: 0.5,
-    left: {
-      feature: 'bleMotionEnergy',
-      threshold: 0.4,
-      left: { leafValue: -0.75 },
-      right: { leafValue: 0.22 },
-    },
-    right: {
-      feature: 'epcBleMappingConfidence',
-      threshold: 0.7,
-      left: { leafValue: 0.35 },
-      right: { leafValue: 0.88 },
-    },
-  },
-];
-
-// Boosted tree ensemble for class STATIONARY_STRAY
-const STRAY_TREES: TreeNode[] = [
-  {
-    feature: 'bleMotionEnergy',
-    threshold: 0.14,
-    left: {
-      feature: 'blePacketFreshnessSec',
-      threshold: 5.0,
-      left: {
-        feature: 'irGateConfirmed',
-        threshold: 0.5,
-        left: {
-          feature: 'antennaProgressionScore',
-          threshold: 0.3,
-          left: { leafValue: 1.75 },
-          right: { leafValue: 0.45 },
-        },
-        right: { leafValue: -0.9 },
-      },
-      // If BLE packet is stale/missing, do NOT assume stationary!
-      right: { leafValue: -0.45 },
-    },
-    right: {
-      feature: 'rssiMaxDbm',
-      threshold: -67,
-      left: { leafValue: 0.15 },
-      right: { leafValue: -1.35 },
-    },
-  },
-  {
-    feature: 'readCount',
-    threshold: 3,
-    left: {
-      feature: 'rssiMeanDbm',
-      threshold: -63,
-      left: { leafValue: 0.85 },
-      right: { leafValue: 0.15 },
-    },
-    right: {
-      feature: 'antennaProgressionScore',
-      threshold: 0.35,
-      left: { leafValue: 0.42 },
-      right: { leafValue: -0.82 },
-    },
-  },
-];
-
-// Boosted tree ensemble for class UNCERTAIN
-const UNCERTAIN_TREES: TreeNode[] = [
-  {
-    feature: 'blePacketFreshnessSec',
-    threshold: 5.0,
-    left: {
-      feature: 'epcBleMappingConfidence',
-      threshold: 0.72,
-      left: { leafValue: 1.25 },
-      right: {
-        feature: 'irGateConfirmed',
-        threshold: 0.5,
-        left: {
-          feature: 'bleMotionEnergy',
-          threshold: 0.22,
-          left: { leafValue: -0.35 },
-          right: { leafValue: 0.95 },
-        },
-        right: { leafValue: -0.55 },
-      },
-    },
-    // Stale or missing BLE packet strongly raises uncertainty
-    right: { leafValue: 1.55 },
-  },
-  {
-    feature: 'rssiMaxDbm',
-    threshold: -66,
-    left: {
-      feature: 'bleMotionEnergy',
-      threshold: 0.25,
-      left: { leafValue: 0.15 },
-      right: { leafValue: 0.92 },
-    },
-    right: { leafValue: -0.32 },
-  },
-];
 
 export function evaluateSensorReliability(params: {
   bleBeacon: BleBeaconState | undefined;
@@ -407,6 +316,7 @@ export function classifyFusionEvent(params: {
   groundTruthLabel: 'CROSSING' | 'STATIONARY' | 'UNKNOWN';
   sourceMode: SourceTag;
   bleMappingSource?: 'REGISTERED' | 'CORRELATED' | 'UNPAIRED';
+  gatewayFetchLatencyMs?: number | null;
 }): FusionPrediction {
   const startPerf = performance.now();
   const {
@@ -505,6 +415,7 @@ export function classifyFusionEvent(params: {
   let logitCross: number;
   let logitStray: number;
   let logitUncertain: number;
+  const predictionBasis: FusionPrediction['predictionBasis'] = activeArtifact ? 'TRAINED_GBDT' : 'ABSTAIN_NO_MODEL';
 
   if (activeArtifact) {
     // Missing BLE or IR remains explicitly null so the trained GBDT uses learned missing-value branches
@@ -535,21 +446,17 @@ export function classifyFusionEvent(params: {
       if (roundTrees[2]) logitUncertain += lr * evalSerializedTree(roundTrees[2], rawNullableFeatures);
     }
   } else {
-    logitCross = CROSSING_TREES.reduce((sum, tree) => sum + evalTree(tree, features), 0);
-    logitStray = STRAY_TREES.reduce((sum, tree) => sum + evalTree(tree, features), 0);
-    logitUncertain = UNCERTAIN_TREES.reduce((sum, tree) => sum + evalTree(tree, features), 0);
-
-    // Optional Phase/Doppler enhancement only when supported & verified
-    if (phaseDeltaRad !== null && dopplerHz !== null) {
-      if (dopplerHz > 4.5 && phaseDeltaRad > 0.6) logitCross += 0.28;
-      else if (dopplerHz < 0.8) logitStray += 0.22;
-    }
+    // No hand-written heuristic rules: abstain safely into UNCERTAIN when no trained GBDT artifact is deployed
+    logitCross = -1.2;
+    logitStray = -1.2;
+    logitUncertain = 1.8;
+    reliability.warnings.unshift('Safety abstention policy active — enable trained GBDT inference in Settings');
   }
 
   // Temperature scaling calibration modulated by cross-modal sensor reliability
   const temperature = activeArtifact
     ? 1.0 + (1 - reliability.overallScore) * 0.45
-    : 1.15 + (1 - reliability.overallScore) * 0.9;
+    : 1.0;
   const maxLogit = Math.max(logitCross, logitStray, logitUncertain);
   const expCross = Math.exp(Math.max(-35, Math.min(35, (logitCross - maxLogit) / temperature)));
   const expStray = Math.exp(Math.max(-35, Math.min(35, (logitStray - maxLogit) / temperature)));
@@ -558,24 +465,29 @@ export function classifyFusionEvent(params: {
 
   const pCross = Number((expCross / denom).toFixed(4));
   const pStray = Number((expStray / denom).toFixed(4));
-  const pUnc = Number((1 - pCross - pStray).toFixed(4));
+  const pUnc = Number(Math.max(0, 1 - pCross - pStray).toFixed(4));
 
   let predictedClass: FusionClassification = 'UNCERTAIN';
   let calibratedConfidence = pUnc;
 
-  if (pCross >= pStray && pCross >= pUnc) {
-    predictedClass = 'GENUINE_CROSSING';
-    calibratedConfidence = pCross;
-  } else if (pStray >= pCross && pStray >= pUnc) {
-    predictedClass = 'STATIONARY_STRAY';
-    calibratedConfidence = pStray;
+  if (activeArtifact) {
+    if (pCross >= pStray && pCross >= pUnc) {
+      predictedClass = 'GENUINE_CROSSING';
+      calibratedConfidence = pCross;
+    } else if (pStray >= pCross && pStray >= pUnc) {
+      predictedClass = 'STATIONARY_STRAY';
+      calibratedConfidence = pStray;
+    }
+  } else {
+    predictedClass = 'UNCERTAIN';
+    calibratedConfidence = pUnc;
   }
 
-  // Reliability downgrade guard: never auto-accept or auto-reject with high certainty when BLE IMU or IR is degraded/missing
+  // Reliability downgrade guard: never auto-accept or auto-reject with high certainty when BLE IMU is missing
   if (!bleMotionAvailable && predictedClass === 'STATIONARY_STRAY') {
     predictedClass = 'UNCERTAIN';
     calibratedConfidence = Math.min(0.62, Math.max(pUnc, 0.48));
-  } else if (reliability.overallScore < 0.62 && calibratedConfidence > 0.72) {
+  } else if (activeArtifact && reliability.overallScore < 0.62 && calibratedConfidence > 0.72) {
     calibratedConfidence = Number((calibratedConfidence * (0.68 + reliability.overallScore * 0.3)).toFixed(4));
     if (calibratedConfidence < config.systemSettings.confidenceAcceptThreshold) {
       predictedClass = 'UNCERTAIN';
@@ -584,16 +496,26 @@ export function classifyFusionEvent(params: {
 
   let disposition: FusionPrediction['disposition'] = 'REVIEW_REQUIRED';
   if (
+    activeArtifact &&
     predictedClass === 'GENUINE_CROSSING' &&
     calibratedConfidence >= config.systemSettings.confidenceAcceptThreshold
   ) {
     disposition = 'ACCEPTED';
   } else if (
+    activeArtifact &&
     predictedClass === 'STATIONARY_STRAY' &&
     calibratedConfidence >= config.systemSettings.confidenceRejectThreshold
   ) {
     disposition = 'REJECTED';
   }
+
+  const { band: confidenceBand, reasons: confidenceReasons } = computeConfidenceBand({
+    predictedClass,
+    calibratedConfidence,
+    reliability,
+    acceptThreshold: config.systemSettings.confidenceAcceptThreshold,
+    hasTrainedModel: Boolean(activeArtifact),
+  });
 
   const direction: PassageDirection =
     predictedClass === 'GENUINE_CROSSING'
@@ -622,12 +544,15 @@ export function classifyFusionEvent(params: {
   }
 
   let explanation = '';
-  if (predictedClass === 'GENUINE_CROSSING') {
-    explanation = `Accepted as genuine portal crossing (${direction}): cross-modal alignment across antenna progression (${antennaProgressionScore.toFixed(2)}), BLE IMU kinetic energy (${features.bleMotionEnergy.toFixed(2)} g), and ${irEvent?.passageConfirmed ? 'IR gate sequence confirmation' : 'elevated RF RSSI slope'}.`;
+  if (!activeArtifact) {
+    explanation =
+      'Safety abstention active: no trained Python GBDT model artifact is deployed. Event queued for manual check until a model is trained and deployed.';
+  } else if (predictedClass === 'GENUINE_CROSSING') {
+    explanation = `Accepted as genuine portal crossing (${direction}) by ${activeArtifact.modelVersion}: cross-modal alignment across antenna progression (${antennaProgressionScore.toFixed(2)}), BLE IMU motion energy (${features.bleMotionEnergy.toFixed(2)} g), and ${irEvent?.passageConfirmed ? 'IR gate sequence confirmation' : 'elevated RF RSSI slope'}.`;
   } else if (predictedClass === 'STATIONARY_STRAY') {
-    explanation = `Rejected as stationary rack stray read: BLE accelerometer confirms quiescent state (${features.bleMotionEnergy.toFixed(3)} g), zero IR optical gate transition, and static antenna signature.`;
+    explanation = `Rejected as stationary rack stray read by ${activeArtifact.modelVersion}: BLE accelerometer confirms quiescent state (${features.bleMotionEnergy.toFixed(3)} g), zero IR optical gate transition, and static antenna signature.`;
   } else {
-    explanation = `Flagged as uncertain for review: ${reliability.warnings[0] ?? 'incomplete or attenuated RF/BLE modal evidence'} (reliability ${(reliability.overallScore * 100).toFixed(0)}%).`;
+    explanation = `Flagged as Needs Check: ${confidenceReasons[0] ?? 'incomplete or attenuated RF/BLE modal evidence'} (reliability ${(reliability.overallScore * 100).toFixed(0)}%).`;
   }
 
   // Baseline policy evaluations on identical window
@@ -636,22 +561,31 @@ export function classifyFusionEvent(params: {
     rssiMaxDbm >= -62 && readCount >= 4 && irGateConfirmed >= 0.5 ? 'CROSSING' : 'REJECTED';
 
   const endPerf = performance.now();
-  const inferenceLatencyMs = Number(Math.max(1.2, endPerf - startPerf + 1.8).toFixed(2));
-  const endToEndLatencyMs = Number((inferenceLatencyMs + 14.5).toFixed(2));
+  const inferenceLatencyMs = Number(Math.max(0.05, endPerf - startPerf).toFixed(2));
+  const transportLatencyMs =
+    params.gatewayFetchLatencyMs !== undefined &&
+    params.gatewayFetchLatencyMs !== null &&
+    Number.isFinite(params.gatewayFetchLatencyMs)
+      ? Math.max(0, params.gatewayFetchLatencyMs)
+      : 0;
+  const endToEndLatencyMs = Number((inferenceLatencyMs + transportLatencyMs).toFixed(2));
 
   return {
     id: `FUS-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
     timestamp: new Date().toISOString(),
     modelVersion: activeArtifact ? activeArtifact.modelVersion : MODEL_VERSION,
+    predictionBasis,
     toteId: tote.toteId,
     epc: tote.epc,
     bleDeviceId: tote.bleDeviceId,
     predictedClass,
     calibratedConfidence: Number(calibratedConfidence.toFixed(4)),
+    confidenceBand,
+    confidenceReasons,
     classProbabilities: {
       GENUINE_CROSSING: pCross,
       STATIONARY_STRAY: pStray,
-      UNCERTAIN: Math.max(0, pUnc),
+      UNCERTAIN: pUnc,
     },
     disposition,
     direction,

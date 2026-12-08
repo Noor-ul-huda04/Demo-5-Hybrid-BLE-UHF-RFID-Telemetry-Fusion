@@ -411,8 +411,8 @@ export async function syncEventsToFirestore(
           disposition: p.disposition,
           direction: p.direction,
           readCount: clampNum(p.features.readCount, 0, 1_000_000, 1),
-          motionEnergy: clampNum(p.features.bleMotionEnergy, 0, 100, 0),
-          rssiDbm: clampNum(p.features.rssiMeanDbm, -140, 20, -65),
+          motionEnergy: p.features.bleMotionEnergy !== null ? clampNum(p.features.bleMotionEnergy, 0, 100, 0) : null,
+          rssiDbm: p.features.rssiMeanDbm !== null ? clampNum(p.features.rssiMeanDbm, -140, 20, -65) : null,
           sourceMode: p.sourceMode,
           eventTimestamp: clipStr(p.timestamp, 64, new Date().toISOString()),
           status: 'RECORDED',
@@ -444,6 +444,7 @@ export function subscribeCloudSummary(
   const unsubTotes = onSnapshot(
     query(collection(db, 'totes'), where('ownerId', '==', user.uid)),
     (snap) => {
+      snap.docs.forEach((d) => knownExistingDocs.add(`totes/${d.id}`));
       counts.totes = snap.size;
       emit();
     },
@@ -455,6 +456,7 @@ export function subscribeCloudSummary(
   const unsubBle = onSnapshot(
     query(collection(db, 'bleReadings'), where('ownerId', '==', user.uid)),
     (snap) => {
+      snap.docs.forEach((d) => knownExistingDocs.add(`bleReadings/${d.id}`));
       counts.bleReadings = snap.size;
       emit();
     },
@@ -466,6 +468,7 @@ export function subscribeCloudSummary(
   const unsubRfid = onSnapshot(
     query(collection(db, 'rfidSnapshots'), where('ownerId', '==', user.uid)),
     (snap) => {
+      snap.docs.forEach((d) => knownExistingDocs.add(`rfidSnapshots/${d.id}`));
       counts.rfidSnapshots = snap.size;
       emit();
     },
@@ -477,6 +480,7 @@ export function subscribeCloudSummary(
   const unsubEvents = onSnapshot(
     query(collection(db, 'telemetryEvents'), where('ownerId', '==', user.uid)),
     (snap) => {
+      snap.docs.forEach((d) => knownExistingDocs.add(`telemetryEvents/${d.id}`));
       counts.telemetryEvents = snap.size;
       emit();
     },
