@@ -231,7 +231,7 @@ export async function loadTotesFromFirestore(user: User): Promise<PersistedCloud
 }
 
 export async function syncTotesToFirestore(user: User, totes: ToteRecord[]): Promise<void> {
-  const subset = totes.slice(0, 25);
+  const subset = totes.slice(0, 15);
   for (const t of subset) {
     const safeToteId = sanitizeFirestoreId(t.toteId, 64);
     const docId = sanitizeFirestoreId(`${user.uid}__${safeToteId}`, 128);
@@ -255,27 +255,28 @@ export async function syncTotesToFirestore(user: User, totes: ToteRecord[]): Pro
 
     try {
       const ref = doc(db, 'totes', docId);
-      const exists = knownExistingDocs.has(path) || (await getDoc(ref)).exists();
-      if (!exists) {
-        await setDoc(ref, {
+      await setDoc(
+        ref,
+        {
           ownerId: user.uid,
           toteId: safeToteId,
           epc: clipStr(t.epc, 96, safeToteId),
           inspectionStatus: t.inspectionStatus,
           ...mutableTelemetry,
+          updatedAt: serverTimestamp(),
           createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await updateDoc(ref, {
-          ...mutableTelemetry,
-          updatedAt: serverTimestamp(),
-        });
-      }
+        },
+        { merge: true }
+      );
       knownExistingDocs.add(path);
       syncedSignatures.set(path, sig);
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, path);
+      const msg = error instanceof Error ? error.message : String(error);
+      if (msg.includes('Quota exceeded') || msg.includes('resource-exhausted')) {
+        console.warn('Firestore quota exceeded. Skipping cloud sync.');
+      } else {
+        handleFirestoreError(error, OperationType.WRITE, path);
+      }
     }
   }
 }
@@ -286,7 +287,7 @@ export async function syncBleReadingsToFirestore(
 ): Promise<void> {
   const subset = beacons
     .filter((b) => b.connectionStatus === 'CONNECTED' || b.lastPacketAt !== null)
-    .slice(0, 20);
+    .slice(0, 12);
 
   for (const b of subset) {
     const safeBleId = sanitizeFirestoreId(b.bleDeviceId, 64);
@@ -298,10 +299,10 @@ export async function syncBleReadingsToFirestore(
       epc: clipStr(b.epc, 96, 'UNPAIRED'),
       gatewayId: clipStr(b.gatewayId, 64, 'GW-BLE-01'),
       frameLabel: b.hasImu === false ? 'Type 8 Sensor / Info' : 'KSensor IMU Frame',
-      rssiDbm: b.rssiDbm !== null ? clampNum(b.rssiDbm, -140, 20, -70) : null,
+      rssiDbm: b.rssiDbm !== null ? clampNum(b.rssiDbm, -150, 30, -70) : null,
       motionEnergy: clampNum(b.motionEnergy, 0, 100, 0),
       shockPeakG: clampNum(b.shockPeakG, 0, 100, 0),
-      externalTempC: b.externalTempC !== null ? clampNum(b.externalTempC, -80, 150, 22) : null,
+      externalTempC: b.externalTempC !== null ? clampNum(b.externalTempC, -90, 200, 22) : null,
       connectionStatus: b.connectionStatus,
       sourceMode: b.sourceMode,
       packetTime: clipStr(b.lastPacketAt, 64, new Date().toISOString()),
@@ -312,25 +313,26 @@ export async function syncBleReadingsToFirestore(
 
     try {
       const ref = doc(db, 'bleReadings', docId);
-      const exists = knownExistingDocs.has(path) || (await getDoc(ref)).exists();
-      if (!exists) {
-        await setDoc(ref, {
+      await setDoc(
+        ref,
+        {
           ownerId: user.uid,
           bleDeviceId: clipStr(b.bleDeviceId, 64, safeBleId),
           ...mutableFields,
+          updatedAt: serverTimestamp(),
           createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await updateDoc(ref, {
-          ...mutableFields,
-          updatedAt: serverTimestamp(),
-        });
-      }
+        },
+        { merge: true }
+      );
       knownExistingDocs.add(path);
       syncedSignatures.set(path, sig);
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, path);
+      const msg = error instanceof Error ? error.message : String(error);
+      if (msg.includes('Quota exceeded') || msg.includes('resource-exhausted')) {
+        console.warn('Firestore quota exceeded. Skipping BLE sync.');
+      } else {
+        handleFirestoreError(error, OperationType.WRITE, path);
+      }
     }
   }
 }
@@ -339,7 +341,7 @@ export async function syncRfidSnapshotsToFirestore(
   user: User,
   observations: RfidObservation[]
 ): Promise<void> {
-  const subset = observations.slice(0, 15);
+  const subset = observations.slice(0, 10);
   for (const r of subset) {
     const safeEpc = sanitizeFirestoreId(r.epc, 64);
     const safeAnt = sanitizeFirestoreId(r.antennaId, 16);
@@ -350,7 +352,7 @@ export async function syncRfidSnapshotsToFirestore(
       toteId: clipStr(r.toteId, 64, safeEpc),
       readerId: clipStr(r.readerId, 64, 'RDR-PORTAL-01'),
       antennaId: r.antennaId,
-      rssiDbm: clampNum(r.rssiDbm, -140, 20, -60),
+      rssiDbm: clampNum(r.rssiDbm, -150, 30, -60),
       readCount: clampNum(r.readCount, 0, 1_000_000, 1),
       classification: r.classification,
       sourceMode: r.sourceMode,
@@ -362,25 +364,26 @@ export async function syncRfidSnapshotsToFirestore(
 
     try {
       const ref = doc(db, 'rfidSnapshots', docId);
-      const exists = knownExistingDocs.has(path) || (await getDoc(ref)).exists();
-      if (!exists) {
-        await setDoc(ref, {
+      await setDoc(
+        ref,
+        {
           ownerId: user.uid,
           epc: clipStr(r.epc, 96, safeEpc),
           ...mutableFields,
+          updatedAt: serverTimestamp(),
           createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await updateDoc(ref, {
-          ...mutableFields,
-          updatedAt: serverTimestamp(),
-        });
-      }
+        },
+        { merge: true }
+      );
       knownExistingDocs.add(path);
       syncedSignatures.set(path, sig);
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, path);
+      const msg = error instanceof Error ? error.message : String(error);
+      if (msg.includes('Quota exceeded') || msg.includes('resource-exhausted')) {
+        console.warn('Firestore quota exceeded. Skipping RFID sync.');
+      } else {
+        handleFirestoreError(error, OperationType.WRITE, path);
+      }
     }
   }
 }
@@ -389,7 +392,7 @@ export async function syncEventsToFirestore(
   user: User,
   predictions: FusionPrediction[]
 ): Promise<void> {
-  const subset = predictions.slice(0, 15);
+  const subset = predictions.slice(0, 10);
   for (const p of subset) {
     const safeEventId = sanitizeFirestoreId(p.id, 64);
     const docId = sanitizeFirestoreId(`${user.uid}__${safeEventId}`, 128);
@@ -398,9 +401,9 @@ export async function syncEventsToFirestore(
 
     try {
       const ref = doc(db, 'telemetryEvents', docId);
-      const exists = knownExistingDocs.has(path) || (await getDoc(ref)).exists();
-      if (!exists) {
-        await setDoc(ref, {
+      await setDoc(
+        ref,
+        {
           ownerId: user.uid,
           eventId: safeEventId,
           toteId: clipStr(p.toteId, 64, 'Tote'),
@@ -412,18 +415,24 @@ export async function syncEventsToFirestore(
           direction: p.direction,
           readCount: clampNum(p.features.readCount, 0, 1_000_000, 1),
           motionEnergy: p.features.bleMotionEnergy !== null ? clampNum(p.features.bleMotionEnergy, 0, 100, 0) : null,
-          rssiDbm: p.features.rssiMeanDbm !== null ? clampNum(p.features.rssiMeanDbm, -140, 20, -65) : null,
+          rssiDbm: p.features.rssiMeanDbm !== null ? clampNum(p.features.rssiMeanDbm, -150, 30, -65) : null,
           sourceMode: p.sourceMode,
           eventTimestamp: clipStr(p.timestamp, 64, new Date().toISOString()),
           status: 'RECORDED',
-          createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
-        });
-      }
+          createdAt: serverTimestamp(),
+        },
+        { merge: true }
+      );
       knownExistingDocs.add(path);
       syncedSignatures.set(path, '1');
     } catch (error) {
-      handleFirestoreError(error, OperationType.WRITE, path);
+      const msg = error instanceof Error ? error.message : String(error);
+      if (msg.includes('Quota exceeded') || msg.includes('resource-exhausted')) {
+        console.warn('Firestore quota exceeded. Skipping Event sync.');
+      } else {
+        handleFirestoreError(error, OperationType.WRITE, path);
+      }
     }
   }
 }
