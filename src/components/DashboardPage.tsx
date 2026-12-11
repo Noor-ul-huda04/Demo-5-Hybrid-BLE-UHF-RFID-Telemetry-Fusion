@@ -10,6 +10,8 @@ import type { ConfidenceBand, DashboardSnapshot } from '../types/telemetry.ts';
 import { useAuth } from '../lib/authContext.tsx';
 import { Warehouse3DScene } from './Warehouse3DScene.tsx';
 import { EventActivityChart } from './EventActivityChart.tsx';
+import { AntennaReadsChart } from './AntennaReadsChart.tsx';
+import { DecisionBreakdownCard } from './DecisionBreakdownCard.tsx';
 import { decisionLabel, formatPercent, percentage, summarizeFusionDecisions } from '../lib/fusionMetrics.ts';
 
 export type NavSection =
@@ -63,17 +65,12 @@ export const DashboardPage: React.FC<{
   const { session, openAuthModal } = useAuth();
   const summary = decisionActivity?.summary ?? summarizeFusionDecisions(predictions);
   const decisionPeriod = decisionActivity ? 'today' : 'in recent activity';
-  const { total: totalPredCount, accepted: verifiedCount, rejected: strayCount, review: uncertainCount } = summary;
+  const { total: totalPredCount, accepted: verifiedCount, rejected: strayCount } = summary;
   const hasPredictions = latestPred !== null || totalPredCount > 0;
   const sourceLabel = isLive ? 'Live hardware' : 'Simulation';
   const verifiedPct = percentage(verifiedCount, totalPredCount) ?? 0;
   const strayPct = percentage(strayCount, totalPredCount) ?? 0;
-  const uncertainPct = percentage(uncertainCount, totalPredCount) ?? 0;
 
-  const maxAntReads = Math.max(
-    1,
-    ...antennaDistribution.map((a) => a.movingReads + a.stationaryStrayReads)
-  );
 
   const latestBleAvailable =
     latestPred !== null &&
@@ -249,9 +246,8 @@ export const DashboardPage: React.FC<{
         </div>
       )}
 
-      <div className="warehouse-grid grid grid-cols-1 xl:grid-cols-12 items-stretch">
-        {/* Left: Dock-Door Portal (Real-time) */}
-        <div className="xl:col-span-7 min-w-0 warehouse-panel warehouse-card flex flex-col gap-5">
+      <div className="grid min-w-0 gap-5">
+        <div className="min-w-0 warehouse-panel warehouse-card flex flex-col gap-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="warehouse-section-title">
@@ -272,7 +268,7 @@ export const DashboardPage: React.FC<{
             </button>
           </div>
 
-          <div className="grid min-w-0 gap-4">
+          <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1.85fr)_minmax(17rem,1fr)] xl:gap-5">
             <div className="min-w-0">
               <Warehouse3DScene
                 cartProgressPct={isLive ? undefined : simulationState.activeCartProgressPct}
@@ -283,297 +279,151 @@ export const DashboardPage: React.FC<{
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-x-5 gap-y-2 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => (onInspectApi ? onInspectApi('rfid_latest') : onNavigate('devices'))}
-                className="w-full flex items-center justify-between gap-2 border-b border-outline px-1 py-2.5 hover:bg-inset rounded-t-lg transition-colors"
-              >
-                <div className="flex items-center gap-2 text-xs font-medium text-slate-800">
-                  <span className={`w-2 h-2 rounded-full ${rfidOnline ? 'bg-emerald-600' : 'bg-red-500'}`} />
-                  <span>UHF RFID</span>
+            <div className="min-w-0 space-y-3 rounded-xl border border-outline bg-canvas p-3.5 sm:p-4">
+              <div className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2 xl:grid-cols-1">
+                <button
+                  type="button"
+                  onClick={() => (onInspectApi ? onInspectApi('rfid_latest') : onNavigate('devices'))}
+                  className="w-full flex items-center justify-between gap-2 border-b border-outline px-1 py-2.5 hover:bg-inset rounded-t-lg transition-colors"
+                >
+                  <div className="flex items-center gap-2 text-xs font-medium text-slate-800">
+                    <span className={`w-2 h-2 rounded-full ${rfidOnline ? 'bg-emerald-600' : 'bg-red-500'}`} />
+                    <span>UHF RFID</span>
+                  </div>
+                  <span
+                    className={`text-caption font-medium px-2 py-0.5 rounded ${
+                      rfidOnline
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : isLive && rfidEp?.serviceStatus === 'EMPTY'
+                          ? 'bg-amber-50 text-amber-700'
+                          : 'bg-red-50 text-red-700'
+                    }`}
+                  >
+                    {rfidOnline ? 'Online' : isLive && rfidEp?.serviceStatus === 'EMPTY' ? 'Empty' : 'Disconnected'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => (onInspectApi ? onInspectApi('ble_latest') : onNavigate('devices'))}
+                  className="w-full flex items-center justify-between gap-2 border-b border-outline px-1 py-2.5 hover:bg-inset rounded-t-lg transition-colors"
+                >
+                  <div className="flex items-center gap-2 text-xs font-medium text-slate-800">
+                    <span className={`w-2 h-2 rounded-full ${bleOnline ? 'bg-emerald-600' : 'bg-red-500'}`} />
+                    <span>BLE Gateway</span>
+                  </div>
+                  <span
+                    className={`text-caption font-medium px-2 py-0.5 rounded ${
+                      bleOnline
+                        ? 'bg-emerald-50 text-emerald-700'
+                        : isLive && bleEp?.serviceStatus === 'EMPTY'
+                          ? 'bg-amber-50 text-amber-700'
+                          : 'bg-red-50 text-red-700'
+                    }`}
+                  >
+                    {bleOnline ? 'Online' : isLive && bleEp?.serviceStatus === 'EMPTY' ? 'Empty' : 'Disconnected'}
+                  </span>
+                </button>
+
+                <div className="flex items-center justify-between gap-2 px-1 py-2.5">
+                  <div className="flex items-center gap-2 text-xs font-medium text-slate-800">
+                    <span className={`w-2 h-2 rounded-full ${irOnline ? 'bg-emerald-600' : 'bg-slate-400'}`} />
+                    <span>IR Gate</span>
+                  </div>
+                  <span
+                    className={`text-caption font-medium px-2 py-0.5 rounded ${
+                      irOnline ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'
+                    }`}
+                  >
+                    {irOnline ? 'Online' : isLive ? 'Standby' : 'Fault'}
+                  </span>
                 </div>
-                <span
-                  className={`text-caption font-medium px-2 py-0.5 rounded ${
-                    rfidOnline
-                      ? 'bg-emerald-50 text-emerald-700'
-                      : isLive && rfidEp?.serviceStatus === 'EMPTY'
+
+                <div className="flex items-center justify-between gap-2 px-1 py-2.5">
+                  <div className="flex items-center gap-2 text-xs font-medium text-slate-800">
+                    <span className={`w-2 h-2 rounded-full ${isLive && liveGateway.liveUnavailable ? 'bg-amber-500' : 'bg-emerald-600'}`} />
+                    <span>Decision check</span>
+                  </div>
+                  <span
+                    className={`text-caption font-medium px-2 py-0.5 rounded ${
+                      isLive && liveGateway.liveUnavailable
                         ? 'bg-amber-50 text-amber-700'
-                        : 'bg-red-50 text-red-700'
-                  }`}
-                >
-                  {rfidOnline ? 'Online' : isLive && rfidEp?.serviceStatus === 'EMPTY' ? 'Empty' : 'Disconnected'}
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => (onInspectApi ? onInspectApi('ble_latest') : onNavigate('devices'))}
-                className="w-full flex items-center justify-between gap-2 border-b border-outline px-1 py-2.5 hover:bg-inset rounded-t-lg transition-colors"
-              >
-                <div className="flex items-center gap-2 text-xs font-medium text-slate-800">
-                  <span className={`w-2 h-2 rounded-full ${bleOnline ? 'bg-emerald-600' : 'bg-red-500'}`} />
-                  <span>BLE Gateway</span>
+                        : 'bg-emerald-50 text-emerald-700'
+                    }`}
+                  >
+                    {isLive && liveGateway.liveUnavailable ? 'Awaiting Data' : 'Running'}
+                  </span>
                 </div>
-                <span
-                  className={`text-caption font-medium px-2 py-0.5 rounded ${
-                    bleOnline
-                      ? 'bg-emerald-50 text-emerald-700'
-                      : isLive && bleEp?.serviceStatus === 'EMPTY'
-                        ? 'bg-amber-50 text-amber-700'
-                        : 'bg-red-50 text-red-700'
-                  }`}
-                >
-                  {bleOnline ? 'Online' : isLive && bleEp?.serviceStatus === 'EMPTY' ? 'Empty' : 'Disconnected'}
-                </span>
-              </button>
-
-              <div className="flex items-center justify-between gap-2 px-1 py-2.5">
-                <div className="flex items-center gap-2 text-xs font-medium text-slate-800">
-                  <span className={`w-2 h-2 rounded-full ${irOnline ? 'bg-emerald-600' : 'bg-slate-400'}`} />
-                  <span>IR Gate</span>
-                </div>
-                <span
-                  className={`text-caption font-medium px-2 py-0.5 rounded ${
-                    irOnline ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'
-                  }`}
-                >
-                  {irOnline ? 'Online' : isLive ? 'Standby' : 'Fault'}
-                </span>
               </div>
-
-              <div className="flex items-center justify-between gap-2 px-1 py-2.5">
-                <div className="flex items-center gap-2 text-xs font-medium text-slate-800">
-                  <span className={`w-2 h-2 rounded-full ${isLive && liveGateway.liveUnavailable ? 'bg-amber-500' : 'bg-emerald-600'}`} />
-                  <span>Decision check</span>
-                </div>
-                <span
-                  className={`text-caption font-medium px-2 py-0.5 rounded ${
-                    isLive && liveGateway.liveUnavailable
-                      ? 'bg-amber-50 text-amber-700'
-                      : 'bg-emerald-50 text-emerald-700'
-                  }`}
-                >
-                  {isLive && liveGateway.liveUnavailable ? 'Awaiting Data' : 'Running'}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Latest Event Result Probability & Reliability Visuals */}
-          {latestPred ? (
-            <div className="pt-3 border-t border-slate-100 space-y-2.5">
-              {(() => {
-                const bandMeta = latestPred.confidenceBand ? formatConfidenceBand(latestPred.confidenceBand) : null;
-                return (
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-slate-800">
-                        Latest decision · <span className="text-accent">{latestPred.toteId}</span>
-                      </span>
-                      {bandMeta && (
-                        <span className={`px-2 py-0.5 rounded border text-caption font-semibold ${bandMeta.cls}`}>
-                          {bandMeta.label} confidence
+              {latestPred ? (
+                <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                  {(() => {
+                    const bandMeta = latestPred.confidenceBand ? formatConfidenceBand(latestPred.confidenceBand) : null;
+                    return (
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-semibold text-slate-800">
+                            Latest decision · <span className="text-accent">{latestPred.toteId}</span>
+                          </span>
+                          {bandMeta && (
+                            <span className={`px-2 py-0.5 rounded border text-caption font-semibold ${bandMeta.cls}`}>
+                              {bandMeta.label} confidence
+                            </span>
+                          )}
+                        </div>
+                        <span className="text-caption text-slate-500 tabular-nums">
+                          {fmtTime(latestPred.timestamp)} · {sourceLabel}
                         </span>
-                      )}
+                      </div>
+                    );
+                  })()}
+
+                  <p className="rounded-xl bg-inset px-3 py-2 font-semibold text-ink">
+                    {decisionLabel(latestPred.disposition)}
+                  </p>
+
+                  <div className="grid grid-cols-2 gap-2 pt-1 text-xs tabular-nums text-slate-600 sm:grid-cols-4 xl:grid-cols-2">
+                    <div>
+                      Signal: <span className="font-semibold text-slate-900">{Math.round(latestPred.reliability.rssiStability * 100)}%</span>
                     </div>
-                    <span className="text-caption text-slate-500 tabular-nums">
-                      {fmtTime(latestPred.timestamp)} · {sourceLabel}
-                    </span>
+                    <div>
+                      Motion:{' '}
+                      <span className="font-semibold text-slate-900">
+                        {latestBleAvailable ? `${Math.round(latestPred.reliability.bleFreshnessScore * 100)}%` : 'Unavailable'}
+                      </span>
+                    </div>
+                    <div>
+                      Tag match:{' '}
+                      <span className="font-semibold text-slate-900">
+                        {Math.round(latestPred.reliability.epcBleMappingScore * 100)}%
+                      </span>
+                    </div>
+                    <div>
+                      Gate:{' '}
+                      <span className="font-semibold text-slate-900">
+                        {latestIrAvailable ? `${Math.round(latestPred.reliability.irAvailabilityScore * 100)}%` : 'Unavailable'}
+                      </span>
+                    </div>
                   </div>
-                );
-              })()}
-
-              <p className="rounded-xl bg-inset px-3 py-2 font-semibold text-ink">
-                {decisionLabel(latestPred.disposition)}
-              </p>
-
-              <div className="grid grid-cols-2 gap-2 pt-1 text-xs tabular-nums text-slate-600 sm:grid-cols-4">
-                <div>
-                  Signal: <span className="font-semibold text-slate-900">{Math.round(latestPred.reliability.rssiStability * 100)}%</span>
                 </div>
-                <div>
-                  Motion:{' '}
-                  <span className="font-semibold text-slate-900">
-                    {latestBleAvailable ? `${Math.round(latestPred.reliability.bleFreshnessScore * 100)}%` : 'Unavailable'}
-                  </span>
+              ) : (
+                <div className="pt-3 border-t border-slate-100 text-xs text-slate-500">
+                  No decisions yet.
                 </div>
-                <div>
-                  Tag match:{' '}
-                  <span className="font-semibold text-slate-900">
-                    {Math.round(latestPred.reliability.epcBleMappingScore * 100)}%
-                  </span>
-                </div>
-                <div>
-                  Gate:{' '}
-                  <span className="font-semibold text-slate-900">
-                    {latestIrAvailable ? `${Math.round(latestPred.reliability.irAvailabilityScore * 100)}%` : 'Unavailable'}
-                  </span>
-                </div>
-              </div>
+              )}
             </div>
-          ) : (
-            <div className="pt-3 border-t border-slate-100 text-xs text-slate-500">
-              No decisions yet.
-            </div>
-          )}
+          </div>
         </div>
 
-        <div className="xl:col-span-5 min-w-0 flex flex-col">
+        <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
           <EventActivityChart activity={decisionActivity} />
+          <DecisionBreakdownCard
+            summary={summary}
+            period={decisionActivity ? 'Today' : sourceLabel}
+            onViewAnalytics={() => onNavigate('analytics')}
+          />
         </div>
-      </div>
-
-      {/* Bottom Visual Results Row: Classification Outcome Distribution + Antenna Read Activity */}
-      <div className="warehouse-grid grid grid-cols-1 xl:grid-cols-12 items-stretch">
-        {/* Classification Outcome Distribution */}
-        <div className="xl:col-span-6 warehouse-panel warehouse-card flex flex-col justify-between gap-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="warehouse-section-title">Decision breakdown</h2>
-              <p className="text-caption text-slate-500 tabular-nums mt-0.5">
-                {decisionActivity ? 'Today' : sourceLabel} · Average confidence{' '}
-                {formatPercent(summary.meanModelConfidencePct)}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('analytics')}
-              className="text-xs font-medium text-accent hover:underline whitespace-nowrap"
-            >
-              View analytics
-            </button>
-          </div>
-
-          {totalPredCount > 0 ? (
-            <div className="space-y-4">
-              {/* Proportional Stacked Result Bar */}
-              <div className="h-3.5 w-full rounded bg-slate-100 overflow-hidden flex">
-                {verifiedPct > 0 && (
-                  <div
-                    className="h-full bg-emerald-600 transition-all duration-300"
-                    style={{ width: `${verifiedPct}%` }}
-                    title={`Crossing accepted: ${verifiedCount} (${verifiedPct.toFixed(1)}%)`}
-                  />
-                )}
-                {strayPct > 0 && (
-                  <div
-                    className="h-full bg-red-500 transition-all duration-300"
-                    style={{ width: `${strayPct}%` }}
-                    title={`Read rejected: ${strayCount} (${strayPct.toFixed(1)}%)`}
-                  />
-                )}
-                {uncertainPct > 0 && (
-                  <div
-                    className="h-full bg-amber-500 transition-all duration-300"
-                    style={{ width: `${uncertainPct}%` }}
-                    title={`Review required: ${uncertainCount} (${uncertainPct.toFixed(1)}%)`}
-                  />
-                )}
-              </div>
-
-              {/* Per-Outcome Horizontal Result Bars */}
-              <div className="space-y-2.5 text-xs">
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium text-slate-700">Crossing accepted</span>
-                    <span className="tabular-nums text-slate-900 font-semibold">
-                      {verifiedCount} ({verifiedPct.toFixed(1)}%)
-                    </span>
-                  </div>
-                  <div className="h-2 rounded-sm bg-slate-100 overflow-hidden">
-                    <div className="h-full bg-emerald-600" style={{ width: `${verifiedPct}%` }} />
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium text-slate-700">Read rejected</span>
-                    <span className="tabular-nums text-slate-900 font-semibold">
-                      {strayCount} ({strayPct.toFixed(1)}%)
-                    </span>
-                  </div>
-                  <div className="h-2 rounded-sm bg-slate-100 overflow-hidden">
-                    <div className="h-full bg-red-500" style={{ width: `${strayPct}%` }} />
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium text-slate-700">Review required</span>
-                    <span className="tabular-nums text-slate-900 font-semibold">
-                      {uncertainCount} ({uncertainPct.toFixed(1)}%)
-                    </span>
-                  </div>
-                  <div className="h-2 rounded-sm bg-slate-100 overflow-hidden">
-                    <div className="h-full bg-amber-500" style={{ width: `${uncertainPct}%` }} />
-                  </div>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <div className="py-10 text-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-lg">
-              No decisions yet.
-            </div>
-          )}
-        </div>
-
-        {/* UHF Reads by antenna */}
-        <div className="xl:col-span-6 warehouse-panel warehouse-card flex flex-col justify-between gap-5">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="warehouse-section-title">Reads by antenna</h2>
-              <p className="text-caption text-slate-500 mt-0.5">
-                Reads from moving and stationary tags · Average signal strength
-              </p>
-            </div>
-            <div className="flex items-center gap-3 text-caption text-slate-600">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-sm bg-accent" />
-                Moving
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-sm bg-slate-300" />
-                Stray
-              </span>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            {antennaDistribution.map((ant) => {
-              const movingW = (ant.movingReads / maxAntReads) * 100;
-              const strayW = (ant.stationaryStrayReads / maxAntReads) * 100;
-              return (
-                <div key={ant.antennaId} className="space-y-1 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-slate-800 truncate">
-                      <span className="font-semibold text-accent">{ant.antennaId}</span> ·{' '}
-                      <span className="text-slate-600">{ant.label}</span>
-                    </span>
-                    <span className="tabular-nums text-caption text-slate-700 shrink-0">
-                      {ant.movingReads} moving · {ant.stationaryStrayReads} stray ·{' '}
-                      {ant.avgRssiDbm !== null ? `${ant.avgRssiDbm} dBm` : 'N/A'}
-                    </span>
-                  </div>
-                  <div className="h-2.5 w-full rounded-sm bg-slate-100 overflow-hidden flex">
-                    {ant.movingReads > 0 && (
-                      <div
-                        className="h-full bg-accent transition-all duration-300"
-                        style={{ width: `${movingW}%` }}
-                      />
-                    )}
-                    {ant.stationaryStrayReads > 0 && (
-                      <div
-                        className="h-full bg-slate-300 transition-all duration-300"
-                        style={{ width: `${strayW}%` }}
-                      />
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        <AntennaReadsChart antennas={antennaDistribution} />
       </div>
     </div>
   );

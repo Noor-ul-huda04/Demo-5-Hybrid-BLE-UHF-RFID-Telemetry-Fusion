@@ -3,7 +3,8 @@ import { CheckCircle2, Gauge, ShieldCheck, Zap } from 'lucide-react';
 import type { DashboardSnapshot } from '../types/telemetry.ts';
 import type { NavSection } from './DashboardPage.tsx';
 import { ConfidenceAccuracyCard } from './ConfidenceAccuracyCard.tsx';
-import { EventActivityChart } from './EventActivityChart.tsx';
+import { DecisionTrendChart } from './DecisionTrendChart.tsx';
+import { AntennaReadsChart } from './AntennaReadsChart.tsx';
 import { buildRecentDecisionActivity, formatPercent, percentage, summarizeFusionDecisions } from '../lib/fusionMetrics.ts';
 
 type AnalyticsRange = 'LAST_15M' | 'LAST_1H' | '7D' | 'ALL' | 'CUSTOM';
@@ -81,10 +82,6 @@ export const AnalyticsPage: React.FC<{
     { label: 'Average total time', value: avgProcMs, color: 'bg-action' },
   ];
   const maxLatencyScale = Math.max(...latencyRows.map(({ value }) => value ?? 0)) || 1;
-  const maxAntTotal = Math.max(
-    1,
-    ...antennaDistribution.map((a) => a.movingReads + a.stationaryStrayReads)
-  );
 
   return (
     <div className="warehouse-stack">
@@ -134,21 +131,24 @@ export const AnalyticsPage: React.FC<{
       </div>
 
       {totalPreds === 0 ? (
-        <section className="warehouse-panel px-5 py-10 text-center sm:py-14">
-          <h2 className="warehouse-subsection-title">No decisions in this time range</h2>
-          <p className="mt-2 text-xs text-slate-600">Choose a different time range or check back after new readings arrive.</p>
-        </section>
+        <>
+          <section className="warehouse-panel px-5 py-10 text-center sm:py-14">
+            <h2 className="warehouse-subsection-title">No decisions in this time range</h2>
+            <p className="mt-2 text-xs text-slate-600">Choose a different time range or check back after new readings arrive.</p>
+          </section>
+          {antennaDistribution.length > 0 && <AntennaReadsChart antennas={antennaDistribution} />}
+        </>
       ) : (
       <>
 
       {/* Row 1: Trend + 3-Class Result Donut + Key Insights */}
       <div className="warehouse-grid grid grid-cols-1 xl:grid-cols-12 items-stretch">
-        <div className="xl:col-span-7 min-w-0 flex flex-col">
-          <EventActivityChart activity={activity} title="Decision trend" subtitle="Recent decisions grouped by time" emptyMessage="No activity in this time range." />
+        <div className="xl:col-span-8 min-w-0 flex flex-col">
+          <DecisionTrendChart activity={activity} />
         </div>
 
         {/* Card 2: 3-Class Event Result Donut */}
-        <div className="xl:col-span-5 min-w-0 warehouse-panel warehouse-card flex flex-col justify-between gap-4">
+        <div className="xl:col-span-4 min-w-0 warehouse-panel warehouse-card flex flex-col justify-between gap-4">
           <div className="flex items-center justify-between">
             <h2 className="warehouse-section-title">Decision distribution</h2>
             <span className="text-caption text-slate-500 tabular-nums">{totalPreds} total</span>
@@ -164,7 +164,7 @@ export const AnalyticsPage: React.FC<{
                     cy="70"
                     r={radius}
                     fill="none"
-                    stroke="var(--color-emerald-600)"
+                    stroke="var(--color-chart-accepted)"
                     strokeWidth="14"
                     strokeDasharray={`${verifiedArc} ${circ}`}
                     strokeDashoffset={0}
@@ -177,7 +177,7 @@ export const AnalyticsPage: React.FC<{
                     cy="70"
                     r={radius}
                     fill="none"
-                    stroke="var(--color-red-500)"
+                    stroke="var(--color-chart-rejected)"
                     strokeWidth="14"
                     strokeDasharray={`${rejectedArc} ${circ}`}
                     strokeDashoffset={-verifiedArc}
@@ -190,7 +190,7 @@ export const AnalyticsPage: React.FC<{
                     cy="70"
                     r={radius}
                     fill="none"
-                    stroke="var(--color-toggle-review)"
+                    stroke="var(--color-chart-review)"
                     strokeWidth="14"
                     strokeDasharray={`${uncertainArc} ${circ}`}
                     strokeDashoffset={-(verifiedArc + rejectedArc)}
@@ -210,7 +210,7 @@ export const AnalyticsPage: React.FC<{
           <div className="space-y-2 text-xs pt-2 border-t border-slate-100">
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-2 text-slate-700 font-medium">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
+                <span className="w-2.5 h-2.5 rounded-full bg-chart-accepted" />
                 Accepted ({verifiedCount})
               </span>
               <span className="font-bold text-slate-900 tabular-nums">
@@ -219,7 +219,7 @@ export const AnalyticsPage: React.FC<{
             </div>
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-2 text-slate-700 font-medium">
-                <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
+                <span className="w-2.5 h-2.5 rounded-full bg-chart-rejected" />
                 Rejected ({rejectedCount})
               </span>
               <span className="font-bold text-slate-900 tabular-nums">
@@ -228,7 +228,7 @@ export const AnalyticsPage: React.FC<{
             </div>
             <div className="flex items-center justify-between">
               <span className="inline-flex items-center gap-2 text-slate-700 font-medium">
-                <span className="w-2.5 h-2.5 rounded-full bg-toggle-review" />
+                <span className="w-2.5 h-2.5 rounded-full bg-chart-review" />
                 Review required ({uncertainCount})
               </span>
               <span className="font-bold text-slate-900 tabular-nums">
@@ -303,98 +303,29 @@ export const AnalyticsPage: React.FC<{
 
       <ConfidenceAccuracyCard events={filteredPreds} exceptions={snapshot.exceptions} isLive={isLive} />
 
-      {/* Response times and antenna readings */}
-      <div className="warehouse-grid grid grid-cols-1 xl:grid-cols-12 items-stretch">
-        {/* Response times */}
-        <div className="xl:col-span-6 min-w-0 warehouse-panel warehouse-card space-y-6">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="warehouse-section-title">Response times</h2>
-            </div>
-            <div className="space-y-2 text-xs">
-              {latencyRows.map((row) => (
-                <div key={row.label} className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="text-slate-700">{row.label}</span>
-                    <span className="tabular-nums font-semibold text-slate-900">
-                      {fmtLatency(row.value)}
-                    </span>
-                  </div>
-                  <div className="h-2 rounded-sm bg-slate-100 overflow-hidden">
-                    <div
-                      className={`h-full ${row.color} transition-all duration-300`}
-                      style={{
-                        width: row.value !== null && Number.isFinite(row.value) ? `${Math.max(0, (row.value / maxLatencyScale) * 100)}%` : '0%',
-                      }}
-                    />
-                  </div>
+      <section className="warehouse-panel warehouse-card space-y-4" aria-labelledby="response-times-title">
+        <h2 id="response-times-title" className="warehouse-section-title">Response times</h2>
+        <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {latencyRows.map((row) => (
+            <div key={row.label} className="grid grid-rows-[1fr_auto] gap-2 rounded-xl border border-outline bg-canvas px-4 py-3.5">
+              <dt className="text-caption font-medium text-slate-700">{row.label}</dt>
+              <dd className="space-y-3">
+                <span className="block text-xl leading-none font-semibold text-ink tabular-nums">{fmtLatency(row.value)}</span>
+                <div className="h-1.5 overflow-hidden rounded-full bg-outline" aria-hidden="true">
+                  <div
+                    className={`h-full rounded-full ${row.color} transition-[width] motion-reduce:transition-none`}
+                    style={{
+                      width: row.value !== null && Number.isFinite(row.value) ? `${Math.max(0, (row.value / maxLatencyScale) * 100)}%` : '0%',
+                    }}
+                  />
                 </div>
-              ))}
+              </dd>
             </div>
-          </div>
+          ))}
+        </dl>
+      </section>
 
-        </div>
-
-        {/* Antenna Activity & RSSI Visuals */}
-        <div className="xl:col-span-6 min-w-0 warehouse-panel warehouse-card flex flex-col justify-between gap-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="warehouse-section-title">Reads by antenna</h2>
-              <p className="text-caption text-slate-500 mt-0.5">
-                Latest antenna snapshot · Moving and stationary reads
-              </p>
-            </div>
-            <div className="flex items-center gap-3 text-caption text-slate-600">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-sm bg-accent" />
-                Moving
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-sm bg-red-400" />
-                Stray
-              </span>
-            </div>
-          </div>
-
-          <div className="space-y-4 flex-1 flex flex-col justify-center">
-            {antennaDistribution.map((ant) => {
-              const total = ant.movingReads + ant.stationaryStrayReads;
-              const movingW = (ant.movingReads / maxAntTotal) * 100;
-              const strayW = (ant.stationaryStrayReads / maxAntTotal) * 100;
-              return (
-                <div key={ant.antennaId} className="space-y-1.5 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-slate-800">
-                      <span className="font-semibold text-accent">{ant.antennaId}</span> · {ant.label}
-                    </span>
-                    <span className="tabular-nums text-caption text-slate-700">
-                      {total} reads · {ant.avgRssiDbm !== null ? `${ant.avgRssiDbm} dBm` : 'N/A'}
-                    </span>
-                  </div>
-                  <div className="h-3 w-full rounded bg-slate-100 overflow-hidden flex">
-                    {ant.movingReads > 0 && (
-                      <div
-                        className="h-full bg-accent transition-all duration-300"
-                        style={{ width: `${movingW}%` }}
-                      />
-                    )}
-                    {ant.stationaryStrayReads > 0 && (
-                      <div
-                        className="h-full bg-red-400 transition-all duration-300"
-                        style={{ width: `${strayW}%` }}
-                      />
-                    )}
-                  </div>
-                  <div className="flex items-center justify-between text-caption tabular-nums text-slate-500">
-                    <span>Moving: {ant.movingReads}</span>
-                    <span>Stationary: {ant.stationaryStrayReads}</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      </div>
+      <AntennaReadsChart antennas={antennaDistribution} />
 
       </>
       )}

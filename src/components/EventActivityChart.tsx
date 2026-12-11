@@ -51,7 +51,7 @@ export function EventActivityChart({
   } as CSSProperties;
 
   return (
-    <section className="warehouse-panel warehouse-card flex min-w-0 flex-1 flex-col gap-5" style={chartStyle} aria-label={title}>
+    <section className="warehouse-panel warehouse-card @container flex min-w-0 flex-col gap-4" style={chartStyle} aria-label={title}>
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-gold-tint text-gold-ink">
@@ -65,12 +65,12 @@ export function EventActivityChart({
       </div>
       {activity && activity.summary.total > 0 ? (
         <>
-          <div className="warehouse-toggle-group grid grid-cols-2 min-[400px]:grid-cols-4 text-caption" role="group" aria-label="Event activity filter">
+          <div className="warehouse-toggle-group grid grid-cols-2 text-caption @min-[22rem]:grid-cols-4" role="group" aria-label="Event activity filter">
             {filters.map((option) => (
               <button
                 key={option.id}
                 type="button"
-                className="warehouse-toggle-option px-1"
+                className="warehouse-toggle-option px-2"
                 data-tone={option.tone}
                 aria-pressed={option.id === filter.id}
                 onClick={() => setFilter(option)}
@@ -79,17 +79,17 @@ export function EventActivityChart({
               </button>
             ))}
           </div>
-          <figure className="event-activity-plot rounded-2xl border border-outline px-3 pt-7 sm:px-4">
-            <div className="relative isolate h-44 sm:h-52 xl:h-60">
+          <figure className="event-activity-plot rounded-2xl border border-outline px-3 pt-8 sm:px-4">
+            <div className="relative isolate h-44">
               <div className="pointer-events-none absolute inset-0" aria-hidden="true">
                 {Array.from({ length: gridSteps + 1 }, (_, step) => (
                   <div key={step} className="absolute inset-x-0 flex items-center gap-2" style={{ bottom: `${step / gridSteps * 100}%`, translate: '0 50%' }}>
-                    <span className="w-7 shrink-0 text-right text-caption text-slate-700 tabular-nums">{step * stepSize}</span>
+                    <span className="w-11 shrink-0 text-right text-caption text-slate-700 tabular-nums">{step * stepSize}</span>
                     <span className={`flex-1 border-t border-outline ${step === 0 ? '' : 'border-dashed'}`} />
                   </div>
                 ))}
               </div>
-              <ul className="relative ml-9 flex h-full items-stretch gap-1.5 px-1 sm:gap-2" aria-label={`${filter.label} events by time`}>
+              <ul className="relative ml-13 flex h-full items-stretch gap-1 px-1 @min-[22rem]:gap-2" aria-label={`${filter.label} events by time`}>
                 {activity.buckets.map((bucket, index) => {
                   const count = bucket[filter.id];
                   const start = intervalFormat.format(bucket.start);
@@ -108,8 +108,8 @@ export function EventActivityChart({
                         onFocus={() => setInspectedIndex(index)}
                         onClick={() => setInspectedIndex(index)}
                       >
-                        <span aria-hidden="true" className="event-activity-bar relative block w-full max-w-10" style={{ height: `${count / scale * 100}%` }}>
-                          <span className="event-activity-value absolute bottom-full left-1/2 mb-1 -translate-x-1/2 rounded-md px-1.5 py-0.5 text-caption font-semibold leading-none tabular-nums">
+                        <span aria-hidden="true" className="event-activity-bar relative block w-full max-w-10 @min-[38rem]:max-w-20" style={{ height: `${count / scale * 100}%` }}>
+                          <span className="event-activity-value absolute bottom-full left-1/2 mb-1.5 -translate-x-1/2 rounded-md px-0.5 py-0.5 text-chart font-semibold leading-none tabular-nums @min-[22rem]:px-1">
                             {count}
                           </span>
                         </span>
@@ -117,7 +117,7 @@ export function EventActivityChart({
                       <span
                         aria-hidden="true"
                         data-major={index === 0 || index === lastIndex || (lastIndex >= 4 && index === Math.floor(lastIndex / 2)) || undefined}
-                        className="event-activity-tick absolute top-full left-1/2 mt-2 -translate-x-1/2 whitespace-nowrap text-chart text-slate-700 tabular-nums"
+                        className="event-activity-tick absolute top-full left-1/2 mt-2.5 -translate-x-1/2 whitespace-nowrap text-chart text-slate-700 tabular-nums"
                       >
                         {tickFormat.format(bucket.start)}
                       </span>
@@ -127,7 +127,7 @@ export function EventActivityChart({
               </ul>
             </div>
             {activeBucket && (
-              <figcaption className="mt-9 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-outline py-2.5 text-caption">
+              <figcaption className="mt-8 flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-t border-outline py-3 text-caption">
                 <span className="inline-flex min-w-0 items-center gap-2 text-slate-700 tabular-nums">
                   <span className="event-activity-dot size-2 shrink-0 rounded-full" aria-hidden="true" />
                   {intervalFormat.formatRange(activeBucket.start, activeBucket.end)}

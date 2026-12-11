@@ -45,14 +45,12 @@ export function ConfidenceAccuracyCard({
 
   const canCompare = verified.length > 0;
   const comparison = canCompare && view === 'comparison';
-  const checkedLabel = isLive ? 'verified' : 'simulated';
   const scores = scored.map((event) => event.calibratedConfidence);
   const confidence = percentage(scores.reduce((sum, score) => sum + score, 0), scores.length);
   const scoreMin = scores.length ? Math.min(...scores) : null;
   const scoreMax = scores.length ? Math.max(...scores) : null;
   const correct = verified.filter((entry) => entry.correct).length;
   const accuracy = percentage(correct, verified.length);
-  const reviewCount = verified.filter(({ event }) => event.disposition === 'REVIEW_REQUIRED').length;
   const bins = confidenceRanges.map((range, index) => {
     const lower = confidenceRanges[index - 1]?.upper ?? 0;
     const inBin = (event: FusionPrediction) => event.calibratedConfidence >= lower && event.calibratedConfidence < range.upper;
@@ -71,51 +69,53 @@ export function ConfidenceAccuracyCard({
   });
 
   return (
-    <section className="warehouse-panel warehouse-card space-y-5" aria-labelledby="confidence-accuracy-title">
+    <section className="warehouse-panel warehouse-card space-y-5 lg:space-y-6" aria-labelledby="confidence-accuracy-title">
       <h2 id="confidence-accuracy-title" className="warehouse-section-title">Confidence and accuracy</h2>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(12rem,1fr)_minmax(0,2fr)]">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1 lg:content-start">
-          <div className="rounded-2xl border border-accent/15 bg-accent-tint/55 p-4">
-            <div className="flex items-center gap-2 text-xs font-semibold text-accent">
-              <Gauge className="size-4 shrink-0" aria-hidden="true" />
+      <div className="space-y-4">
+        <dl className="grid gap-3 sm:grid-cols-2 sm:gap-4">
+          <div className="min-w-0 rounded-xl border border-outline bg-white px-4 py-4 sm:px-5">
+            <dt className="flex items-center gap-2.5 text-xs font-semibold text-ink">
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-selected text-accent">
+                <Gauge className="size-4" aria-hidden="true" />
+              </span>
               Average confidence
-            </div>
-            <p className="mt-2 text-3xl leading-tight font-semibold tracking-tight text-ink tabular-nums">
-              {formatPercent(confidence)}
-            </p>
-            <p className="mt-1 text-caption text-slate-600">
-              {scored.length.toLocaleString()} scored {scored.length === 1 ? 'decision' : 'decisions'}
-            </p>
-            {scoreMin !== null && scoreMax !== null && (
-              <p className="mt-1 text-caption text-slate-600 tabular-nums">
-                {scoreMin === scoreMax
-                  ? 'Same score across the sample'
-                  : `Range ${(scoreMin * 100).toFixed(2)}% to ${(scoreMax * 100).toFixed(2)}%`}
+            </dt>
+            <dd className="mt-2.5 tabular-nums">
+              <p className="text-3xl leading-none font-semibold tracking-tight text-ink">{formatPercent(confidence)}</p>
+              <p className="mt-2 flex flex-wrap gap-x-4 gap-y-0.5 text-caption text-slate-600">
+                <span>{scored.length.toLocaleString()} scored {scored.length === 1 ? 'decision' : 'decisions'}</span>
+                {scoreMin !== null && scoreMax !== null && (
+                  <span>
+                    {scoreMin === scoreMax
+                      ? 'Same score across the sample'
+                      : `Range ${(scoreMin * 100).toFixed(2)}% to ${(scoreMax * 100).toFixed(2)}%`}
+                  </span>
+                )}
               </p>
-            )}
+            </dd>
           </div>
 
-          <div className={`rounded-2xl border p-4 ${isLive ? 'border-outline bg-inset' : 'border-gold/35 bg-gold-tint/65'}`}>
-            <div className={`flex items-center gap-2 text-xs font-semibold ${isLive ? 'text-slate-700' : 'text-gold-ink'}`}>
-              <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
+          <div className="min-w-0 rounded-xl border border-outline bg-white px-4 py-4 sm:px-5">
+            <dt className="flex items-center gap-2.5 text-xs font-semibold text-ink">
+              <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${isLive ? 'bg-emerald-50 text-emerald-700' : 'bg-gold-tint text-gold-ink'}`}>
+                <CheckCircle2 className="size-4" aria-hidden="true" />
+              </span>
               {isLive ? 'Verified sample accuracy' : 'Demo label agreement'}
-            </div>
-            <p className="mt-2 text-3xl leading-tight font-semibold tracking-tight text-ink tabular-nums">
-              {formatPercent(accuracy)}
-            </p>
-            <p className="mt-1 text-caption text-slate-600">
-              {canCompare ? `${correct.toLocaleString()} of ${verified.length.toLocaleString()} ${checkedLabel} classifications matched` : isLive ? 'Awaiting verified decisions' : 'Awaiting labeled Demo decisions'}
-            </p>
-            {canCompare && reviewCount > 0 && <p className="mt-1 text-caption text-slate-600">{reviewCount.toLocaleString()} sent to review</p>}
-            <p className="mt-1 text-caption text-slate-600">
-              {isLive ? 'Based on recent verified events only.' : 'Simulator labels only. Live accuracy requires verified events.'}
-            </p>
+            </dt>
+            <dd className="mt-2.5 tabular-nums">
+              <p className="text-3xl leading-none font-semibold tracking-tight text-ink">{formatPercent(accuracy)}</p>
+              <p className="mt-2 text-caption text-slate-600">
+                {canCompare
+                  ? `${correct.toLocaleString()} of ${verified.length.toLocaleString()} ${isLive ? 'verified classifications ' : ''}matched`
+                  : isLive ? 'Awaiting verified decisions' : 'Awaiting labeled Demo decisions'}
+              </p>
+            </dd>
           </div>
-        </div>
+        </dl>
 
-        <figure className="min-w-0 rounded-2xl border border-outline bg-inset/50 p-4 sm:p-5">
-          <figcaption className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <figure className="min-w-0 overflow-hidden rounded-xl border border-outline bg-white">
+          <figcaption className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-b border-outline bg-canvas px-4 py-3 sm:px-5">
             <h3 className="warehouse-subsection-title">{comparison ? 'Agreement by confidence range' : 'Confidence distribution'}</h3>
             {canCompare && (
               <div role="group" aria-label="Confidence chart view" className="warehouse-toggle-group inline-flex flex-wrap text-caption">
@@ -124,7 +124,7 @@ export function ConfidenceAccuracyCard({
               </div>
             )}
             {comparison && (
-              <div className="flex flex-wrap gap-x-3 gap-y-1 text-caption text-slate-600">
+              <div className="flex basis-full flex-wrap gap-x-4 gap-y-1 text-caption text-slate-600">
                 <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-2.5 rounded-sm bg-accent" />Confidence</span>
                 <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="size-2.5 rounded-sm bg-emerald-600" />Accuracy</span>
               </div>
@@ -132,14 +132,14 @@ export function ConfidenceAccuracyCard({
           </figcaption>
 
           {comparison ? (
-            <ul className="space-y-3">
+            <ul className="divide-y divide-outline">
               {bins.filter((bin) => bin.checked > 0).map((bin) => (
-                <li key={bin.label} className="rounded-xl border border-outline bg-white px-3.5 py-2.5">
-                  <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-caption">
+                <li key={bin.label} className="grid gap-2.5 px-4 py-3 sm:px-5 md:grid-cols-[minmax(9rem,1fr)_minmax(0,3fr)] md:items-center md:gap-5">
+                  <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-caption md:flex-col">
                     <span className="font-semibold text-ink">{bin.label}</span>
                     <span className="text-slate-600 tabular-nums">{bin.correct} of {bin.checked} matched</span>
                   </div>
-                  <div className="grid grid-cols-[minmax(0,1fr)_4rem] items-center gap-x-2 gap-y-1">
+                  <div className="grid grid-cols-[minmax(0,1fr)_3.5rem] items-center gap-x-3 gap-y-1.5">
                     <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-selected"><div className="h-full rounded-full bg-accent" style={{ width: `${bin.confidence}%` }} /></div>
                     <span className="text-right text-caption font-semibold text-accent tabular-nums"><span className="sr-only">Confidence </span>{formatPercent(bin.confidence)}</span>
                     <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-selected"><div className="h-full rounded-full bg-emerald-600" style={{ width: `${bin.accuracy}%` }} /></div>
@@ -149,9 +149,9 @@ export function ConfidenceAccuracyCard({
               ))}
             </ul>
           ) : scored.length > 0 ? (
-            <ul className="space-y-2.5" aria-label="Share of scored decisions by confidence range">
+            <ul className="divide-y divide-outline" aria-label="Share of scored decisions by confidence range">
               {bins.map((bin) => (
-                <li key={bin.label} className="grid grid-cols-[minmax(4.5rem,1fr)_minmax(2.5rem,2fr)_auto] items-center gap-2 text-caption">
+                <li key={bin.label} className="grid grid-cols-[minmax(4.5rem,1fr)_minmax(2.5rem,3fr)_auto] items-center gap-3 px-4 py-3 text-caption sm:gap-5 sm:px-5">
                   <span className="text-slate-600">{bin.label}</span>
                   <div className="h-2.5 overflow-hidden rounded-full bg-selected">
                     <div
@@ -165,7 +165,7 @@ export function ConfidenceAccuracyCard({
               ))}
             </ul>
           ) : (
-            <p className="rounded-xl border border-dashed border-outline bg-white px-4 py-6 text-center text-xs text-slate-600">
+            <p className="px-4 py-8 text-center text-xs text-slate-600">
               No confidence scores in this time range.
             </p>
           )}
