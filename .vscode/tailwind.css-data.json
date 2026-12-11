@@ -1,0 +1,13 @@
+{
+  "version": 1.1,
+  "atDirectives": [
+    {
+      "name": "@theme",
+      "description": "Defines theme variables that Tailwind uses to generate utility classes."
+    },
+    {
+      "name": "@apply",
+      "description": "Inlines Tailwind utility classes into a CSS rule."
+    }
+  ]
+}

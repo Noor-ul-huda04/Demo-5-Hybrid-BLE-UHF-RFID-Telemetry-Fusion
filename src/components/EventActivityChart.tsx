@@ -4,7 +4,7 @@ import { BarChart3 } from 'lucide-react';
 import type { DecisionActivity } from '../types/telemetry.ts';
 
 const filters = [
-  { id: 'all', label: 'All', tone: 'action', color: 'var(--color-action)' },
+  { id: 'all', label: 'All', tone: undefined, color: 'var(--color-action)' },
   { id: 'ACCEPTED', label: 'Accepted', tone: 'green', color: 'var(--color-toggle-on)' },
   { id: 'REJECTED', label: 'Rejected', tone: 'rejected', color: 'var(--color-toggle-rejected)' },
   { id: 'REVIEW_REQUIRED', label: 'Needs review', tone: 'warm', color: 'var(--color-toggle-review)' },
@@ -21,7 +21,17 @@ const dateTime = new Intl.DateTimeFormat(undefined, {
   month: 'short', day: 'numeric', hourCycle: 'h23', hour: '2-digit', minute: '2-digit',
 });
 
-export function EventActivityChart({ activity }: { activity?: DecisionActivity }) {
+export function EventActivityChart({
+  activity,
+  title = 'Event activity',
+  subtitle = "Today's decisions",
+  emptyMessage,
+}: {
+  activity?: DecisionActivity;
+  title?: string;
+  subtitle?: string;
+  emptyMessage?: string;
+}) {
   const [filter, setFilter] = useState<Filter>(filters[0]);
   const [inspectedIndex, setInspectedIndex] = useState<number | null>(null);
   const peak = Math.max(1, ...(activity?.buckets.map((bucket) => bucket.all) ?? []));
@@ -35,19 +45,21 @@ export function EventActivityChart({ activity }: { activity?: DecisionActivity }
   const tickFormat = duration >= 86_400_000 ? dateFormat : duration < 60_000 ? preciseTime : shortTime;
   const chartStyle = {
     '--event-activity-color': filter.color,
-    '--event-activity-fill': filter.id === 'all' ? 'var(--color-brand)' : filter.color,
+    '--event-activity-fill': filter.id === 'all' ? 'var(--color-accent)' : filter.color,
+    '--event-activity-selected-fill': filter.id === 'all' ? 'var(--color-gold)' : filter.color,
+    '--event-activity-selected-edge': filter.id === 'all' ? 'var(--color-gold-ink)' : undefined,
   } as CSSProperties;
 
   return (
-    <section className="warehouse-panel warehouse-card flex min-w-0 flex-1 flex-col gap-5" style={chartStyle} aria-label="Event activity">
+    <section className="warehouse-panel warehouse-card flex min-w-0 flex-1 flex-col gap-5" style={chartStyle} aria-label={title}>
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="event-activity-tint grid size-10 shrink-0 place-items-center rounded-xl">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-gold-tint text-gold-ink">
             <BarChart3 className="size-5" aria-hidden="true" />
           </span>
           <div className="min-w-0">
-            <h2 className="warehouse-section-title">Event activity</h2>
-            <p className="mt-0.5 text-caption text-slate-600">Today's decisions</p>
+            <h2 className="warehouse-section-title">{title}</h2>
+            <p className="mt-0.5 text-caption text-slate-600">{subtitle}</p>
           </div>
         </div>
       </div>
@@ -129,7 +141,7 @@ export function EventActivityChart({ activity }: { activity?: DecisionActivity }
         </>
       ) : (
         <p className="rounded-xl border border-dashed border-outline px-4 py-8 text-center text-xs text-slate-600">
-          {activity ? 'No decisions recorded today.' : 'Decision activity is unavailable.'}
+          {emptyMessage ?? (activity ? 'No decisions recorded today.' : 'Decision activity is unavailable.')}
         </p>
       )}
     </section>

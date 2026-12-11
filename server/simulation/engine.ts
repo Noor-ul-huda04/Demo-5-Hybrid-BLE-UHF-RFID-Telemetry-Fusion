@@ -165,9 +165,9 @@ export class TelemetryEngine {
     }
   }
 
-  private emitSnapshot(): void {
+  private emitSnapshot(snapshot?: DashboardSnapshot): void {
     if (this.onBroadcast) {
-      this.onBroadcast(this.getSnapshot());
+      this.onBroadcast(snapshot ?? this.getSnapshot());
     }
   }
 
@@ -1283,16 +1283,22 @@ export class TelemetryEngine {
     this.emitSnapshot();
   }
 
-  acknowledgeAnomaly(anomalyId: string, operatorName = 'Operator'): void {
-    db.prepare('UPDATE anomalies SET acknowledged = 1 WHERE id = ?').run(anomalyId);
-    logOperatorAction('ACK_ANOMALY', anomalyId, 'Operator acknowledged temperature/shock anomaly', operatorName);
-    this.emitSnapshot();
+  acknowledgeAnomaly(anomalyId: string, operatorName = 'Operator'): DashboardSnapshot | null {
+    const result = db.prepare('UPDATE anomalies SET acknowledged = 1 WHERE id = ? AND acknowledged = 0').run(anomalyId);
+    if (!result.changes && !db.prepare('SELECT 1 FROM anomalies WHERE id = ?').get(anomalyId)) return null;
+    if (result.changes) logOperatorAction('ACK_ANOMALY', anomalyId, 'Operator acknowledged temperature/shock anomaly', operatorName);
+    const snapshot = this.getSnapshot();
+    if (result.changes) this.emitSnapshot(snapshot);
+    return snapshot;
   }
 
-  acknowledgeNotification(notificationId: string, operatorName = 'Operator'): void {
-    acknowledgeTriggeredNotification(notificationId, operatorName);
-    logOperatorAction('ACK_NOTIFICATION', notificationId, 'Acknowledged triggered notification alert', operatorName);
-    this.emitSnapshot();
+  acknowledgeNotification(notificationId: string, operatorName = 'Operator'): DashboardSnapshot | null {
+    const changed = acknowledgeTriggeredNotification(notificationId, operatorName);
+    if (changed === null) return null;
+    if (changed) logOperatorAction('ACK_NOTIFICATION', notificationId, 'Acknowledged triggered notification alert', operatorName);
+    const snapshot = this.getSnapshot();
+    if (changed) this.emitSnapshot(snapshot);
+    return snapshot;
   }
 
   async switchOperatingMode(mode: 'SIMULATION' | 'LIVE_HARDWARE'): Promise<void> {

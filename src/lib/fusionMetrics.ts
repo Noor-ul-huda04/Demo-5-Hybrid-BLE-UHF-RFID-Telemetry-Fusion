@@ -1,4 +1,4 @@
-import type { FusionClassification, FusionPrediction } from '../types/telemetry.ts';
+import type { DecisionActivity, FusionClassification, FusionPrediction } from '../types/telemetry.ts';
 
 export const fusionClassLabels: Record<FusionClassification, string> = {
   GENUINE_CROSSING: 'Crossing',
@@ -17,7 +17,16 @@ export function percentage(part: number, total: number): number | null {
 }
 
 export function formatPercent(value: number | null): string {
-  return value === null ? '—' : `${value.toFixed(1)}%`;
+  return value === null ? 'N/A' : `${value.toFixed(1)}%`;
+}
+
+export function isScoredDecision(event: FusionPrediction): boolean {
+  const score = event.calibratedConfidence;
+  return event.predictionBasis === 'TRAINED_GBDT' && Number.isFinite(score) && score >= 0 && score <= 1;
+}
+
+export function formatConfidenceScore(event: FusionPrediction): string {
+  return isScoredDecision(event) ? `${(event.calibratedConfidence * 100).toFixed(2)}%` : 'N/A';
 }
 
 export function summarizeFusionDecisions(events: readonly FusionPrediction[]) {
@@ -30,7 +39,7 @@ export function summarizeFusionDecisions(events: readonly FusionPrediction[]) {
   for (const event of events) {
     if (event.disposition === 'ACCEPTED') accepted++;
     if (event.disposition === 'REJECTED') rejected++;
-    if (event.predictionBasis === 'TRAINED_GBDT') {
+    if (isScoredDecision(event)) {
       modelEvents++;
       confidenceSum += event.calibratedConfidence;
     }
@@ -47,5 +56,37 @@ export function summarizeFusionDecisions(events: readonly FusionPrediction[]) {
     meanModelConfidencePct: percentage(confidenceSum, modelEvents),
     meanReliabilityPct: percentage(reliabilitySum, total),
     meanLatencyMs: total > 0 ? latencySum / total : null,
+  };
+}
+
+export function buildRecentDecisionActivity(events: readonly FusionPrediction[]): DecisionActivity | undefined {
+  const datedEvents = events
+    .map((event) => ({ event, time: Date.parse(event.timestamp) }))
+    .filter(({ time }) => Number.isFinite(time));
+  if (!datedEvents.length) return undefined;
+
+  const first = Math.min(...datedEvents.map(({ time }) => time));
+  const last = Math.max(...datedEvents.map(({ time }) => time));
+  const maxBuckets = 8;
+  const bucketDuration = Math.max(1000, Math.ceil((last - first + 1) / (maxBuckets * 1000)) * 1000);
+  const bucketCount = Math.floor((last - first) / bucketDuration) + 1;
+  const buckets = Array.from({ length: bucketCount }, (_, i) => ({
+    start: first + i * bucketDuration,
+    end: Math.min(last, first + (i + 1) * bucketDuration - 1),
+    all: 0,
+    ACCEPTED: 0,
+    REJECTED: 0,
+    REVIEW_REQUIRED: 0,
+  }));
+  for (const { event, time } of datedEvents) {
+    const bucket = buckets[Math.floor((time - first) / bucketDuration)];
+    bucket.all++;
+    bucket[event.disposition]++;
+  }
+  return {
+    from: new Date(first).toISOString(),
+    to: new Date(last).toISOString(),
+    buckets,
+    summary: summarizeFusionDecisions(datedEvents.map(({ event }) => event)),
   };
 }

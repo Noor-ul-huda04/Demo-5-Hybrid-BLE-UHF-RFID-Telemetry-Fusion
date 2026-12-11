@@ -3,12 +3,13 @@ import { CheckCircle2, Gauge, ShieldCheck, Zap } from 'lucide-react';
 import type { DashboardSnapshot } from '../types/telemetry.ts';
 import type { NavSection } from './DashboardPage.tsx';
 import { ConfidenceAccuracyCard } from './ConfidenceAccuracyCard.tsx';
-import { formatPercent, percentage, summarizeFusionDecisions } from '../lib/fusionMetrics.ts';
+import { EventActivityChart } from './EventActivityChart.tsx';
+import { buildRecentDecisionActivity, formatPercent, percentage, summarizeFusionDecisions } from '../lib/fusionMetrics.ts';
 
 type AnalyticsRange = 'LAST_15M' | 'LAST_1H' | '7D' | 'ALL' | 'CUSTOM';
 
 function fmtLatency(ms: number | null): string {
-  if (ms === null || !Number.isFinite(ms)) return '—';
+  if (ms === null || !Number.isFinite(ms)) return 'N/A';
   if (ms < 10) return `${ms.toFixed(2)} ms`;
   return `${Math.round(ms)} ms`;
 }
@@ -20,18 +21,17 @@ export const AnalyticsPage: React.FC<{
   const [range, setRange] = useState<AnalyticsRange>('7D');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
-  const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
-  const { analytics, predictions, liveGateway, antennaDistribution } = snapshot;
+  const { predictions, antennaDistribution } = snapshot;
   const isLive = snapshot.operatingMode === 'LIVE_HARDWARE';
+  const snapshotTime = Date.parse(snapshot.generatedAt);
 
   const inRange = (tsIso: string) => {
     const ms = Date.parse(tsIso);
-    if (!Number.isFinite(ms)) return true;
-    const now = Date.now();
-    if (range === 'LAST_15M') return now - ms <= 15 * 60 * 1000;
-    if (range === 'LAST_1H') return now - ms <= 60 * 60 * 1000;
-    if (range === '7D') return now - ms <= 7 * 24 * 60 * 60 * 1000;
+    if (!Number.isFinite(ms)) return false;
+    if (range === 'LAST_15M') return ms <= snapshotTime && snapshotTime - ms <= 15 * 60 * 1000;
+    if (range === 'LAST_1H') return ms <= snapshotTime && snapshotTime - ms <= 60 * 60 * 1000;
+    if (range === '7D') return ms <= snapshotTime && snapshotTime - ms <= 7 * 24 * 60 * 60 * 1000;
     if (range === 'CUSTOM') {
       const fMs = customFrom ? Date.parse(customFrom) : NaN;
       const tMs = customTo ? Date.parse(customTo) : NaN;
@@ -43,7 +43,7 @@ export const AnalyticsPage: React.FC<{
 
   const filteredPreds = useMemo(
     () => predictions.filter((p) => inRange(p.timestamp)),
-    [predictions, range, customFrom, customTo]
+    [predictions, snapshotTime, range, customFrom, customTo]
   );
 
   const summary = summarizeFusionDecisions(filteredPreds);
@@ -52,48 +52,7 @@ export const AnalyticsPage: React.FC<{
   const rejectedPct = percentage(rejectedCount, totalPreds) ?? 0;
   const uncertainPct = percentage(uncertainCount, totalPreds) ?? 0;
 
-  const chartSeries = useMemo(() => {
-    const reversed = [...filteredPreds].reverse();
-    if (reversed.length > 0) {
-      const bucketSize = Math.max(1, Math.ceil(reversed.length / 8));
-      const out: DashboardSnapshot['timelineSeries'] = [];
-      for (let i = 0; i < reversed.length; i += bucketSize) {
-        const slice = reversed.slice(i, i + bucketSize);
-        const lastTs = slice[slice.length - 1]?.timestamp;
-        const label = lastTs
-          ? new Date(lastTs).toLocaleTimeString('en-US', { hour12: false, minute: '2-digit', second: '2-digit' })
-          : `W${i}`;
-        out.push({
-          bucketLabel: label,
-          timestampIso: lastTs,
-          verifiedCrossings: slice.filter((p) => p.disposition === 'ACCEPTED').length,
-          rejectedStrays: slice.filter((p) => p.disposition === 'REJECTED').length,
-          uncertainEvents: slice.filter((p) => p.disposition === 'REVIEW_REQUIRED').length,
-          rawRfidReads: slice.reduce((s, p) => s + p.features.readCount, 0),
-        });
-      }
-      return out;
-    }
-    if (isLive && liveGateway.rfidHistory.batches.length > 0) {
-      const histBatches = liveGateway.rfidHistory.batches
-        .filter((b) => inRange(b.receivedAt))
-        .slice(0, 12)
-        .reverse();
-      return histBatches.map((b) => ({
-        bucketLabel: new Date(b.receivedAt).toLocaleTimeString('en-US', {
-          hour12: false,
-          minute: '2-digit',
-          second: '2-digit',
-        }),
-        timestampIso: b.receivedAt,
-        verifiedCrossings: 0,
-        rejectedStrays: 0,
-        uncertainEvents: 0,
-        rawRfidReads: b.recordCount,
-      }));
-    }
-    return [];
-  }, [filteredPreds, isLive, liveGateway.rfidHistory.batches, range, customFrom, customTo]);
+  const activity = useMemo(() => buildRecentDecisionActivity(filteredPreds), [filteredPreds]);
 
   const labeled = filteredPreds.filter((p) => p.groundTruthLabel !== 'UNKNOWN' && p.predictionBasis === 'TRAINED_GBDT');
   const labeledCrossings = labeled.filter((p) => p.groundTruthLabel === 'CROSSING');
@@ -106,50 +65,6 @@ export const AnalyticsPage: React.FC<{
   const falseReadReduction = percentage(rawFalseAccepts - modelFalseAccepts, rawFalseAccepts);
   const avgProcMs = summary.meanLatencyMs;
 
-  // SVG Smooth Trend Path Geometry
-  const width = 460;
-  const height = 200;
-  const padL = 34;
-  const padR = 16;
-  const padT = 18;
-  const padB = 28;
-  const plotW = width - padL - padR;
-  const plotH = height - padT - padB;
-
-  const maxY = Math.max(
-    4,
-    ...chartSeries.map((s) => Math.max(s.verifiedCrossings, s.rejectedStrays, s.uncertainEvents))
-  );
-
-  const getPoints = (values: number[]) =>
-    values.map((v, i) => ({
-      x: values.length <= 1 ? padL + plotW / 2 : padL + (i / (values.length - 1)) * plotW,
-      y: padT + plotH - (v / maxY) * plotH,
-    }));
-
-  const buildSmoothPath = (pts: Array<{ x: number; y: number }>) => {
-    if (pts.length === 0) return '';
-    if (pts.length === 1) return `M ${padL} ${pts[0].y} L ${padL + plotW} ${pts[0].y}`;
-    let d = `M ${pts[0].x} ${pts[0].y}`;
-    for (let i = 0; i < pts.length - 1; i++) {
-      const cx = (pts[i].x + pts[i + 1].x) / 2;
-      d += ` C ${cx} ${pts[i].y}, ${cx} ${pts[i + 1].y}, ${pts[i + 1].x} ${pts[i + 1].y}`;
-    }
-    return d;
-  };
-
-  const verifiedPts = getPoints(chartSeries.map((s) => s.verifiedCrossings));
-  const rejectedPts = getPoints(chartSeries.map((s) => s.rejectedStrays));
-  const uncertainPts = getPoints(chartSeries.map((s) => s.uncertainEvents));
-
-  const verifiedPath = buildSmoothPath(verifiedPts);
-  const rejectedPath = buildSmoothPath(rejectedPts);
-  const uncertainPath = buildSmoothPath(uncertainPts);
-  const verifiedArea =
-    chartSeries.length > 1
-      ? `${verifiedPath} L ${padL + plotW} ${padT + plotH} L ${padL} ${padT + plotH} Z`
-      : '';
-
   // 3-segment donut geometry
   const radius = 54;
   const circ = 2 * Math.PI * radius;
@@ -157,13 +72,15 @@ export const AnalyticsPage: React.FC<{
   const rejectedArc = (rejectedPct / 100) * circ;
   const uncertainArc = (uncertainPct / 100) * circ;
 
-  const maxLatencyScale = Math.max(
-    1,
-    analytics.latencyMs.p50,
-    analytics.latencyMs.p95,
-    analytics.latencyMs.p99,
-    analytics.latencyMs.endToEndAvg
-  );
+  const inferenceTimes = filteredPreds.map((event) => event.inferenceLatencyMs).filter(Number.isFinite).sort((a, b) => a - b);
+  const percentile = (q: number) => inferenceTimes[Math.min(inferenceTimes.length - 1, Math.floor(inferenceTimes.length * q))] ?? null;
+  const latencyRows = [
+    { label: 'Typical decision time', value: percentile(0.5), color: 'bg-accent' },
+    { label: 'Decision time (95th percentile)', value: percentile(0.95), color: 'bg-accent-light ring-1 ring-inset ring-accent/60' },
+    { label: 'Decision time (99th percentile)', value: percentile(0.99), color: 'bg-gold ring-1 ring-inset ring-gold-ink/65' },
+    { label: 'Average total time', value: avgProcMs, color: 'bg-action' },
+  ];
+  const maxLatencyScale = Math.max(...latencyRows.map(({ value }) => value ?? 0)) || 1;
   const maxAntTotal = Math.max(
     1,
     ...antennaDistribution.map((a) => a.movingReads + a.stationaryStrayReads)
@@ -177,7 +94,7 @@ export const AnalyticsPage: React.FC<{
             {totalPreds.toLocaleString()} {totalPreds === 1 ? 'decision' : 'decisions'}
           </span>
           <span className="text-caption text-slate-600 tabular-nums">
-            {isLive ? 'Live readings' : 'Demo readings'} · Updated{' '}
+            {isLive ? 'Live readings' : 'Demo readings'} · Recent events · Updated{' '}
             {new Date(snapshot.generatedAt).toLocaleTimeString('en-US', { hour12: false })}
           </span>
         </div>
@@ -210,7 +127,7 @@ export const AnalyticsPage: React.FC<{
             <option value="LAST_15M">Last 15 minutes</option>
             <option value="LAST_1H">Last hour</option>
             <option value="7D">Last 7 days</option>
-            <option value="ALL">All time</option>
+            <option value="ALL">All recent events</option>
             <option value="CUSTOM">Custom range</option>
           </select>
         </div>
@@ -226,124 +143,8 @@ export const AnalyticsPage: React.FC<{
 
       {/* Row 1: Trend + 3-Class Result Donut + Key Insights */}
       <div className="warehouse-grid grid grid-cols-1 xl:grid-cols-12 items-stretch">
-        {/* Card 1: Movement Trend */}
-        <div className="xl:col-span-7 min-w-0 warehouse-panel warehouse-card flex flex-col justify-between gap-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <h2 className="warehouse-section-title">Decision trend</h2>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-600">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-600" />
-                Accepted
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-red-500" />
-                Rejected
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-toggle-review" />
-                Review required
-              </span>
-            </div>
-          </div>
-
-          {chartSeries.length > 0 ? (
-            <div>
-              <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-52 overflow-visible">
-                <defs>
-                  <linearGradient id="verifiedAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="var(--color-emerald-600)" stopOpacity="0.18" />
-                    <stop offset="100%" stopColor="var(--color-emerald-600)" stopOpacity="0.01" />
-                  </linearGradient>
-                </defs>
-
-                {[0, 0.25, 0.5, 0.75, 1].map((t) => {
-                  const y = padT + plotH * (1 - t);
-                  return (
-                    <g key={t}>
-                      <line x1={padL} y1={y} x2={width - padR} y2={y} stroke="var(--color-outline)" strokeWidth="1" />
-                      <text x={padL - 8} y={y + 3} textAnchor="end" className="fill-slate-600 text-chart tabular-nums">
-                        {Math.round(maxY * t)}
-                      </text>
-                    </g>
-                  );
-                })}
-
-                {verifiedArea && <path d={verifiedArea} fill="url(#verifiedAreaGrad)" />}
-                <path d={verifiedPath} fill="none" stroke="var(--color-emerald-600)" strokeWidth="2.5" strokeLinecap="round" />
-                <path d={rejectedPath} fill="none" stroke="var(--color-red-500)" strokeWidth="2" strokeLinecap="round" />
-                <path d={uncertainPath} fill="none" stroke="var(--color-toggle-review)" strokeWidth="2" strokeDasharray="4 3" strokeLinecap="round" />
-
-                {chartSeries.map((pt, i) => {
-                  const x =
-                    chartSeries.length === 1
-                      ? padL + plotW / 2
-                      : padL + (i / (chartSeries.length - 1)) * plotW;
-                  const active = hoverIdx === i;
-                  return (
-                    <g
-                      key={`${pt.bucketLabel}-${i}`}
-                      onMouseEnter={() => setHoverIdx(i)}
-                      onMouseLeave={() => setHoverIdx(null)}
-                      className="cursor-pointer"
-                    >
-                      {active && (
-                        <line x1={x} y1={padT} x2={x} y2={padT + plotH} stroke="var(--color-control)" strokeDasharray="2 2" />
-                      )}
-                      {verifiedPts[i] && (
-                        <circle
-                          cx={verifiedPts[i].x}
-                          cy={verifiedPts[i].y}
-                          r={active ? 4.5 : 3}
-                          fill="var(--color-emerald-600)"
-                          stroke="#ffffff"
-                          strokeWidth="1.2"
-                        />
-                      )}
-                      {rejectedPts[i] && (
-                        <circle
-                          cx={rejectedPts[i].x}
-                          cy={rejectedPts[i].y}
-                          r={active ? 4 : 2.5}
-                          fill="var(--color-red-500)"
-                          stroke="#ffffff"
-                          strokeWidth="1"
-                        />
-                      )}
-                      {uncertainPts[i] && (
-                        <circle
-                          cx={uncertainPts[i].x}
-                          cy={uncertainPts[i].y}
-                          r={active ? 4 : 2.5}
-                          fill="var(--color-toggle-review)"
-                          stroke="#ffffff"
-                          strokeWidth="1"
-                        />
-                      )}
-                      <rect x={x - 18} y={padT} width={36} height={plotH + 22} fill="transparent" />
-                      <text x={x} y={height - 6} textAnchor="middle" className="fill-slate-600 text-chart tabular-nums">
-                        {pt.bucketLabel}
-                      </text>
-                    </g>
-                  );
-                })}
-              </svg>
-              <div className="mt-1 text-caption text-slate-600 text-right min-h-5 tabular-nums">
-                {hoverIdx !== null && chartSeries[hoverIdx] ? (
-                  <>
-                    {chartSeries[hoverIdx].bucketLabel} · {chartSeries[hoverIdx].verifiedCrossings} verified ·{' '}
-                    {chartSeries[hoverIdx].rejectedStrays} rejected · {chartSeries[hoverIdx].uncertainEvents} uncertain ·{' '}
-                    {chartSeries[hoverIdx].rawRfidReads} reads
-                  </>
-                ) : (
-                  <span>Hover chart points for per-bucket breakdown</span>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div className="h-52 flex items-center justify-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-lg">
-              No activity to chart in this time range.
-            </div>
-          )}
+        <div className="xl:col-span-7 min-w-0 flex flex-col">
+          <EventActivityChart activity={activity} title="Decision trend" subtitle="Recent decisions grouped by time" emptyMessage="No activity in this time range." />
         </div>
 
         {/* Card 2: 3-Class Event Result Donut */}
@@ -439,7 +240,14 @@ export const AnalyticsPage: React.FC<{
 
         {/* Card 3: Key Insights */}
         <div className="xl:col-span-12 warehouse-panel warehouse-card space-y-4">
-          <h2 className="warehouse-section-title">Performance summary</h2>
+          <div>
+            <h2 className="warehouse-section-title">Performance summary</h2>
+            {labeled.length > 0 && (
+              <p className="mt-1 text-caption text-slate-600">
+                {labeled.length.toLocaleString()} {isLive ? 'labeled live' : 'simulator-labeled'} decisions
+              </p>
+            )}
+          </div>
 
           <div className="warehouse-grid grid sm:grid-cols-2 xl:grid-cols-4 text-xs">
             <div className="flex flex-col items-start gap-2 rounded-xl bg-inset px-4 py-3.5">
@@ -456,7 +264,7 @@ export const AnalyticsPage: React.FC<{
 
             <div className="flex flex-col items-start gap-2 rounded-xl bg-inset px-4 py-3.5">
               <span className="inline-flex items-center gap-2.5 text-slate-700 font-medium">
-                <span className="w-7 h-7 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center">
+                <span className="w-7 h-7 rounded-full bg-gold-tint text-gold-ink flex items-center justify-center">
                   <Zap className="w-4 h-4" />
                 </span>
                 Average response time
@@ -493,7 +301,7 @@ export const AnalyticsPage: React.FC<{
         </div>
       </div>
 
-      <ConfidenceAccuracyCard events={filteredPreds} isLive={isLive} />
+      <ConfidenceAccuracyCard events={filteredPreds} exceptions={snapshot.exceptions} isLive={isLive} />
 
       {/* Response times and antenna readings */}
       <div className="warehouse-grid grid grid-cols-1 xl:grid-cols-12 items-stretch">
@@ -504,24 +312,19 @@ export const AnalyticsPage: React.FC<{
               <h2 className="warehouse-section-title">Response times</h2>
             </div>
             <div className="space-y-2 text-xs">
-              {[
-                { label: 'Typical decision time', value: analytics.latencyMs.p50, color: 'bg-accent' },
-                { label: 'Decision time (95th percentile)', value: analytics.latencyMs.p95, color: 'bg-sky-500' },
-                { label: 'Decision time (99th percentile)', value: analytics.latencyMs.p99, color: 'bg-indigo-500' },
-                { label: 'Average total time', value: analytics.latencyMs.endToEndAvg, color: 'bg-emerald-600' },
-              ].map((row) => (
+              {latencyRows.map((row) => (
                 <div key={row.label} className="space-y-1">
                   <div className="flex items-center justify-between">
                     <span className="text-slate-700">{row.label}</span>
                     <span className="tabular-nums font-semibold text-slate-900">
-                      {totalPreds > 0 ? fmtLatency(row.value) : '—'}
+                      {fmtLatency(row.value)}
                     </span>
                   </div>
                   <div className="h-2 rounded-sm bg-slate-100 overflow-hidden">
                     <div
                       className={`h-full ${row.color} transition-all duration-300`}
                       style={{
-                        width: totalPreds > 0 ? `${Math.max(2, (row.value / maxLatencyScale) * 100)}%` : '0%',
+                        width: row.value !== null && Number.isFinite(row.value) ? `${Math.max(0, (row.value / maxLatencyScale) * 100)}%` : '0%',
                       }}
                     />
                   </div>
@@ -538,7 +341,7 @@ export const AnalyticsPage: React.FC<{
             <div>
               <h2 className="warehouse-section-title">Reads by antenna</h2>
               <p className="text-caption text-slate-500 mt-0.5">
-                UHF Gate Coverage · Moving vs Stationary Stray Reads
+                Latest antenna snapshot · Moving and stationary reads
               </p>
             </div>
             <div className="flex items-center gap-3 text-caption text-slate-600">
@@ -565,7 +368,7 @@ export const AnalyticsPage: React.FC<{
                       <span className="font-semibold text-accent">{ant.antennaId}</span> · {ant.label}
                     </span>
                     <span className="tabular-nums text-caption text-slate-700">
-                      {total} reads · {ant.avgRssiDbm !== null ? `${ant.avgRssiDbm} dBm` : '—'}
+                      {total} reads · {ant.avgRssiDbm !== null ? `${ant.avgRssiDbm} dBm` : 'N/A'}
                     </span>
                   </div>
                   <div className="h-3 w-full rounded bg-slate-100 overflow-hidden flex">

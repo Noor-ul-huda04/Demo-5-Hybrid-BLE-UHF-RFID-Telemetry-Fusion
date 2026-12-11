@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import type { ConfidenceBand, DashboardSnapshot, FusionPrediction } from '../types/telemetry.ts';
 import { useAuth } from '../lib/authContext.tsx';
-import { decisionLabel } from '../lib/fusionMetrics.ts';
+import { decisionLabel, formatConfidenceScore, isScoredDecision } from '../lib/fusionMetrics.ts';
 import { SearchField } from './SearchField.tsx';
 
 function formatConfidenceBand(band?: ConfidenceBand): { label: string; cls: string } {
@@ -34,7 +34,7 @@ function fmtShortEpc(epc: string): string {
 function fmtDir(dir: string): string {
   if (dir === 'INBOUND') return 'IN';
   if (dir === 'OUTBOUND') return 'OUT';
-  return '—';
+  return 'N/A';
 }
 
 function fmtEvidenceSource(p: FusionPrediction): string {
@@ -370,9 +370,9 @@ export const EventsPage: React.FC<{
                     <td className="py-2.5 px-3 font-mono font-medium text-slate-900 whitespace-nowrap">{r.epc}</td>
                     <td className="py-2.5 px-3 text-accent whitespace-nowrap">{r.antennaId}</td>
                     <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">
-                      {r.rssiDbm !== null ? `${r.rssiDbm} dBm` : '—'}
+                      {r.rssiDbm !== null ? `${r.rssiDbm} dBm` : 'N/A'}
                     </td>
-                    <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{r.count ?? '—'}</td>
+                    <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{r.count ?? 'N/A'}</td>
                     <td className="py-2.5 px-4 font-mono text-slate-600 whitespace-nowrap">{r.serialno}</td>
                   </tr>
                 ))}
@@ -396,7 +396,7 @@ export const EventsPage: React.FC<{
                   <th className="py-2.5 px-3">EPC (UHF)</th>
                   <th className="py-2.5 px-3">Direction</th>
                   <th className="py-2.5 px-3">Decision</th>
-                  <th className="py-2.5 px-3 text-right">Confidence</th>
+                  <th className="py-2.5 px-3 text-right" title="Estimated confidence in this event’s classification">Confidence</th>
                   <th className="py-2.5 px-3">Evidence</th>
                   <th className="py-2.5 px-4 text-right">Inspect</th>
                 </tr>
@@ -445,7 +445,7 @@ export const EventsPage: React.FC<{
                         </span>
                       </td>
                       <td className="py-2.5 px-3 text-right tabular-nums text-slate-900 whitespace-nowrap">
-                        {ev.predictionBasis !== 'TRAINED_GBDT' ? '—' : (() => {
+                        {!isScoredDecision(ev) ? 'N/A' : (() => {
                           const bandMeta = ev.confidenceBand ? formatConfidenceBand(ev.confidenceBand) : null;
                           return (
                             <div className="inline-flex items-center gap-2 justify-end">
@@ -454,7 +454,7 @@ export const EventsPage: React.FC<{
                                   {bandMeta.label}
                                 </span>
                               )}
-                              <span>{(ev.calibratedConfidence * 100).toFixed(1)}%</span>
+                              <span>{formatConfidenceScore(ev)}</span>
                             </div>
                           );
                         })()}
@@ -550,13 +550,13 @@ export const EventsPage: React.FC<{
                       available:
                         selectedEvent.reliability.bleMotionAvailable !== false &&
                         selectedEvent.features.blePacketFreshnessSec < 999,
-                      color: 'bg-sky-500',
+                      color: 'bg-accent-light ring-1 ring-inset ring-accent/60',
                     },
                     {
                       label: 'EPC–BLE Map',
                       score: selectedEvent.reliability.epcBleMappingScore,
                       available: selectedEvent.reliability.epcBleMappingScore > 0,
-                      color: 'bg-indigo-500',
+                      color: 'bg-gold ring-1 ring-inset ring-gold-ink/65',
                     },
                     {
                       label: 'IR Gate',

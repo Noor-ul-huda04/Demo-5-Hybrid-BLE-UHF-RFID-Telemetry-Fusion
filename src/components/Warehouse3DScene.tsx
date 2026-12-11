@@ -222,8 +222,9 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
     const height = Math.max(220, container.clientHeight);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xf7f6f2);
-    scene.fog = new THREE.Fog(0xf7f6f2, 14, 34);
+    const backdrop = getComputedStyle(container).getPropertyValue('--color-inset').trim() || '#edf2fa';
+    scene.background = new THREE.Color(backdrop);
+    scene.fog = new THREE.Fog(backdrop, 14, 34);
 
     const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 60);
     const initPreset = CAMERA_PRESETS[initialPreset];

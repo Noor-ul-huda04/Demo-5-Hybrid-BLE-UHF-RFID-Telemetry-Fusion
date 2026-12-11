@@ -10,10 +10,11 @@ import {
   Lock,
   Menu,
   Settings,
-  ShieldCheck,
   User,
+  Warehouse,
   X,
 } from 'lucide-react';
+import { AlertsPage, type AlertAcknowledgement, type AlertFeedback } from './components/AlertsPage.tsx';
 import { AnalyticsPage } from './components/AnalyticsPage.tsx';
 import { DashboardPage, type NavSection } from './components/DashboardPage.tsx';
 import { DevicesPage, type GatewayApiKey } from './components/DevicesPage.tsx';
@@ -39,11 +40,15 @@ const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: React.FC<{ classNa
   { id: 'devices', label: 'Devices', icon: Cpu },
   { id: 'settings', label: 'Settings', icon: Settings },
 ];
+const APP_LOGO_URL = '/images/app-logo.png';
+const APP_BRAND_NAME = 'Aperture Venture Studio';
+
+const warehouseBannerUrl = (section: NavSection) => `/images/warehouse-${section === 'alerts' ? 'devices' : section}.webp`;
 
 const ROLE_NAV_ALLOWLIST: Record<UserRole, NavSection[]> = {
-  OPERATOR: ['dashboard', 'events', 'inventory', 'devices'],
-  MANAGER: ['dashboard', 'events', 'inventory', 'analytics', 'devices'],
-  ADMIN: ['dashboard', 'events', 'inventory', 'analytics', 'devices', 'settings'],
+  OPERATOR: ['dashboard', 'events', 'inventory', 'devices', 'alerts'],
+  MANAGER: ['dashboard', 'events', 'inventory', 'analytics', 'devices', 'alerts'],
+  ADMIN: ['dashboard', 'events', 'inventory', 'analytics', 'devices', 'alerts', 'settings'],
 };
 
 const PAGE_HEADERS: Record<NavSection, { title: string; subtitle: string }> = {
@@ -66,6 +71,10 @@ const PAGE_HEADERS: Record<NavSection, { title: string; subtitle: string }> = {
   devices: {
     title: 'Devices',
     subtitle: 'Check connections and sensor readings',
+  },
+  alerts: {
+    title: 'Alerts',
+    subtitle: 'Review warehouse alerts and exceptions',
   },
   settings: {
     title: 'Settings',
@@ -133,12 +142,16 @@ function AppShell() {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [switchingMode, setSwitchingMode] = useState(false);
   const [refreshingLive, setRefreshingLive] = useState(false);
+  const dashboardReady = snapshot !== null;
 
   const warehouseName = snapshot?.hardwareConfig.warehouseName?.trim() ?? '';
   const [eventSearchSeed, setEventSearchSeed] = useState('');
   const [selectedApiKey, setSelectedApiKey] = useState<GatewayApiKey>('rfid_latest');
-  const [showNotifications, setShowNotifications] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
+  const [pendingAlertKey, setPendingAlertKey] = useState<string | null>(null);
+  const [alertFeedback, setAlertFeedback] = useState<AlertFeedback | null>(null);
+  const alertWaitingForSignIn = useRef<AlertAcknowledgement | null>(null);
+  const acknowledgementInFlight = useRef(false);
 
   // Unified Sign-In Modal state
   const [authEmail, setAuthEmail] = useState('');
@@ -147,7 +160,6 @@ function AppShell() {
   const [authBusy, setAuthBusy] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
 
-  const notifRef = useRef<HTMLDivElement | null>(null);
   const profileRef = useRef<HTMLDivElement | null>(null);
   const navigationTriggerRef = useRef<HTMLButtonElement>(null);
   const closeNavigationRef = useRef<HTMLButtonElement>(null);
@@ -155,6 +167,15 @@ function AppShell() {
 
   const allowedSections = ROLE_NAV_ALLOWLIST[effectiveRole];
   const canViewSection = allowedSections.includes(section);
+
+  const applySnapshot = useCallback((next: DashboardSnapshot) => {
+    setSnapshot((current) => !current || next.generatedAt >= current.generatedAt ? next : current);
+  }, []);
+
+  const dismissAuthModal = useCallback(() => {
+    alertWaitingForSignIn.current = null;
+    closeAuthModal();
+  }, [closeAuthModal]);
 
   const closeNavigation = () => {
     setMobileMenuOpen(false);
@@ -187,16 +208,35 @@ function AppShell() {
       const res = await fetch('/api/snapshot');
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = (await res.json()) as DashboardSnapshot;
-      setSnapshot(data);
+      applySnapshot(data);
       setErrorBanner(null);
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Failed to load telemetry snapshot');
     }
-  }, []);
+  }, [applySnapshot]);
 
   useEffect(() => {
     void fetchSnapshot();
   }, [fetchSnapshot]);
+
+  useEffect(() => {
+    if (!dashboardReady || window.matchMedia('(forced-colors: active)').matches) return;
+    const warmBanners = () => {
+      for (const { id } of NAV_ITEMS) {
+        if (id === 'dashboard') continue;
+        const image = new Image();
+        image.fetchPriority = 'low';
+        image.src = warehouseBannerUrl(id);
+        void image.decode().catch(() => {});
+      }
+    };
+    if (typeof requestIdleCallback === 'function') {
+      const idle = requestIdleCallback(warmBanners, { timeout: 1000 });
+      return () => cancelIdleCallback(idle);
+    }
+    const timer = window.setTimeout(warmBanners, 200);
+    return () => window.clearTimeout(timer);
+  }, [dashboardReady]);
 
   useEffect(() => {
     let ws: WebSocket | null = null;
@@ -213,7 +253,7 @@ function AppShell() {
         try {
           const parsed = JSON.parse(event.data as string) as { type: string; data?: DashboardSnapshot };
           if (parsed.type === 'snapshot' && parsed.data && !unmounted) {
-            setSnapshot(parsed.data);
+            applySnapshot(parsed.data);
           }
         } catch {
           // Ignore malformed frame
@@ -233,20 +273,18 @@ function AppShell() {
       if (reconnectTimer) clearTimeout(reconnectTimer);
       if (ws) ws.close();
     };
-  }, []);
+  }, [applySnapshot]);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
       const target = e.target as Node;
-      if (notifRef.current && !notifRef.current.contains(target)) setShowNotifications(false);
       if (profileRef.current && !profileRef.current.contains(target)) setShowProfile(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setShowNotifications(false);
         setShowProfile(false);
         setMobileMenuOpen(false);
-        closeAuthModal();
+        dismissAuthModal();
       }
     };
     document.addEventListener('mousedown', onDocClick);
@@ -255,7 +293,7 @@ function AppShell() {
       document.removeEventListener('mousedown', onDocClick);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [closeAuthModal]);
+  }, [dismissAuthModal]);
 
   const postJson = async (url: string, body?: unknown, method: 'POST' | 'PUT' = 'POST') => {
     const res = await authFetch(url, {
@@ -268,9 +306,9 @@ function AppShell() {
       if (res.status === 401) {
         openAuthModal();
       }
-      throw new Error(payload.error || `Request failed (${res.status})`);
+      throw Object.assign(new Error(payload.error || `Request failed (${res.status})`), { status: res.status });
     }
-    if (payload.snapshot) setSnapshot(payload.snapshot);
+    if (payload.snapshot) applySnapshot(payload.snapshot);
     setErrorBanner(null);
     return payload;
   };
@@ -308,20 +346,35 @@ function AppShell() {
     await postJson('/api/components', payload);
   };
 
-  const handleAckAnomaly = async (id: string) => {
+  const saveAlertAcknowledgement = async (alert: AlertAcknowledgement) => {
+    if (acknowledgementInFlight.current) return;
+    acknowledgementInFlight.current = true;
+    setPendingAlertKey(`${alert.kind}:${alert.id}`);
+    setAlertFeedback(null);
+    const collection = alert.kind === 'rule' ? 'notifications' : 'anomalies';
     try {
-      await postJson(`/api/anomalies/${encodeURIComponent(id)}/ack`);
+      await postJson(`/api/${collection}/${encodeURIComponent(alert.id)}/ack`);
+      setAlertFeedback({ message: `“${alert.title}” moved to Acknowledged.`, error: false });
     } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : 'Failed to acknowledge anomaly');
+      if (err instanceof Error && 'status' in err && err.status === 401) {
+        alertWaitingForSignIn.current = alert;
+        openAuthModal();
+      } else {
+        setAlertFeedback({ message: err instanceof Error ? err.message : 'Could not acknowledge the alert.', error: true });
+      }
+    } finally {
+      acknowledgementInFlight.current = false;
+      setPendingAlertKey(null);
     }
   };
 
-  const handleAckNotification = async (id: string) => {
-    try {
-      await postJson(`/api/notifications/${encodeURIComponent(id)}/ack`);
-    } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : 'Failed to acknowledge notification');
+  const handleAcknowledgeAlert = (alert: AlertAcknowledgement) => {
+    if (!session.authenticated) {
+      alertWaitingForSignIn.current = alert;
+      openAuthModal();
+      return;
     }
+    void saveAlertAcknowledgement(alert);
   };
 
   const handleUpdateNotificationRule = async (
@@ -378,13 +431,19 @@ function AppShell() {
     setAuthBusy(true);
     setAuthError(null);
     try {
-      await signInLocal({
+      const signedInSession = await signInLocal({
         email: authEmail,
         password: authPassword,
         operatorName: authName || undefined,
       });
       setAuthPassword('');
       setErrorBanner(null);
+      const alert = alertWaitingForSignIn.current;
+      alertWaitingForSignIn.current = null;
+      if (alert) {
+        if (signedInSession.canLabel) void saveAlertAcknowledgement(alert);
+        else setAlertFeedback({ message: 'Your account cannot acknowledge alerts.', error: true });
+      }
     } catch (err) {
       setAuthError(err instanceof Error ? err.message : 'Sign-in failed');
     } finally {
@@ -413,7 +472,7 @@ function AppShell() {
     return (
       <div className="min-h-screen bg-canvas flex items-center justify-center p-6">
         <div className="warehouse-panel px-6 py-5 text-center space-y-2 max-w-sm w-full">
-          <div className="text-sm font-semibold text-slate-900">Loading GAO RFID · D5 Fusion</div>
+          <div className="text-sm font-semibold text-slate-900">Loading {APP_BRAND_NAME} · D5 Fusion</div>
           <p className="text-xs text-slate-600">
             {errorBanner ? `Connection notice: ${errorBanner}` : 'Connecting to UHF RFID & BLE fusion server...'}
           </p>
@@ -474,15 +533,9 @@ function AppShell() {
         {/* Brand Header */}
         <div className="px-4 py-5 flex items-center justify-between">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-brand flex items-center justify-center shrink-0">
-              <svg viewBox="0 0 28 28" className="w-6 h-6" fill="none" aria-hidden="true">
-                <circle cx="14" cy="14" r="10" stroke="white" strokeWidth="2.4" strokeDasharray="46 16" />
-                <path d="M14 14 L22 14" stroke="white" strokeWidth="2.4" strokeLinecap="round" />
-                <circle cx="14" cy="14" r="3" fill="white" />
-              </svg>
-            </div>
+            <img src={APP_LOGO_URL} width={28} height={28} alt="" className="size-9 shrink-0 rounded-lg" />
             <div className="min-w-0">
-              <div className="font-display text-lg font-bold tracking-tight text-ink leading-tight truncate">GAO RFID</div>
+              <div className="font-display text-base font-bold leading-tight tracking-tight text-ink">{APP_BRAND_NAME}</div>
               <div className="text-caption text-slate-600 leading-tight truncate">Warehouse operations</div>
             </div>
           </div>
@@ -550,6 +603,7 @@ function AppShell() {
               aria-pressed={isLive}
               onClick={() => void handleSwitchMode('LIVE_HARDWARE')}
               className="warehouse-toggle-option"
+              data-tone="green"
             >
               Live
             </button>
@@ -576,6 +630,7 @@ function AppShell() {
         {/* Top Workspace Header */}
         <header
           data-section={section}
+          style={{ '--warehouse-header-image': `url("${warehouseBannerUrl(section)}")` } as React.CSSProperties}
           className="warehouse-page-header relative z-30 flex flex-wrap items-center justify-between gap-x-5 gap-y-3 border-b px-4 py-3 sm:px-6 sm:py-4 xl:px-8"
         >
           <div className="flex items-center gap-3 min-w-0">
@@ -602,7 +657,7 @@ function AppShell() {
               type="button"
               disabled={switchingMode}
               onClick={() => void handleSwitchMode(isLive ? 'SIMULATION' : 'LIVE_HARDWARE')}
-              className={`inline-flex items-center gap-1.5 min-h-9 px-3 rounded-full border text-xs font-semibold whitespace-nowrap transition-colors motion-reduce:transition-none ${statusInfo.pillCls}`}
+              className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold whitespace-nowrap transition-colors motion-reduce:transition-none ${statusInfo.pillCls}`}
               title={statusInfo.title}
             >
               <span className={`w-2 h-2 rounded-full ${statusInfo.dotCls}`} />
@@ -610,8 +665,9 @@ function AppShell() {
             </button>
 
             {warehouseName && (
-              <span className="inline-flex min-h-10 max-w-full items-center rounded-xl border border-outline bg-white px-3 text-xs font-medium text-ink">
-                {warehouseName}
+              <span className="inline-flex min-h-10 min-w-0 max-w-full items-center gap-2 rounded-xl border border-gold/45 bg-gold-tint px-3 py-1.5 text-xs font-semibold text-gold-ink">
+                <Warehouse className="size-4 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 wrap-anywhere">{warehouseName}</span>
               </span>
             )}
 
@@ -619,107 +675,32 @@ function AppShell() {
               <button
                 type="button"
                 onClick={openAuthModal}
-                className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-action text-white text-xs font-medium hover:bg-action-hover"
+                className="warehouse-primary hidden min-h-10 items-center gap-1.5 px-3 text-xs md:inline-flex"
               >
                 <Lock className="w-3.5 h-3.5" />
                 <span>Sign In</span>
               </button>
             )}
 
-            {/* Notifications Bell */}
-            <div ref={notifRef}>
-              <button
-                type="button"
-                aria-label="Notifications"
-                aria-expanded={showNotifications}
-                onClick={() => {
-                  setShowNotifications((p) => !p);
-                  setShowProfile(false);
-                }}
-                className="relative p-2 rounded-lg border border-slate-200 bg-white text-slate-700 hover:text-slate-900"
-              >
-                <Bell className="w-4 h-4" />
-                {totalNotifs > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-5 min-h-5 px-1 rounded-full bg-red-600 text-white text-caption font-semibold tabular-nums flex items-center justify-center">
-                    {totalNotifs > 9 ? '9+' : totalNotifs}
-                  </span>
-                )}
-              </button>
-
-              {showNotifications && (
-                <div className="absolute top-full right-0 z-40 mt-2 w-[min(21rem,calc(100vw-2rem))] warehouse-panel overflow-hidden shadow-lg">
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-outline px-4 py-3 text-xs">
-                    <span className="font-semibold text-ink">Alerts and exceptions ({totalNotifs})</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSection('events');
-                        setShowNotifications(false);
-                      }}
-                      className="text-accent font-medium hover:underline"
-                    >
-                      View events
-                    </button>
-                  </div>
-                  <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 text-xs">
-                    {activeNotifications.slice(0, 4).map((n) => (
-                      <div key={n.id} className="p-3 space-y-1 bg-amber-50/40">
-                        <div className="flex items-center justify-between font-semibold text-amber-900">
-                          <span>{n.title}</span>
-                          <span className="text-caption">{n.severity}</span>
-                        </div>
-                        <p className="text-slate-700">{n.message}</p>
-                        <button
-                          type="button"
-                          onClick={() => void handleAckNotification(n.id)}
-                          className="text-caption font-medium text-accent hover:underline"
-                        >
-                          Acknowledge Rule Alert
-                        </button>
-                      </div>
-                    ))}
-                    {activeAlerts.slice(0, 4).map((a) => (
-                      <div key={a.id} className="p-3 space-y-1">
-                        <div className="flex items-center justify-between font-semibold text-red-700">
-                          <span>{a.toteId}</span>
-                          <span className="font-mono">
-                            {a.measuredValue} {a.unit}
-                          </span>
-                        </div>
-                        <p className="text-slate-600">{a.description}</p>
-                        <button
-                          type="button"
-                          onClick={() => void handleAckAnomaly(a.id)}
-                          className="text-caption font-medium text-accent hover:underline"
-                        >
-                          Acknowledge
-                        </button>
-                      </div>
-                    ))}
-                    {activeNotifications.length === 0 && activeAlerts.length === 0 && openReviewsCount === 0 && (
-                      <div className="px-3 py-6 text-center text-slate-500">
-                        No active alerts or pending reviews.
-                      </div>
-                    )}
-                    {openReviewsCount > 0 && (
-                      <div className="p-3 flex items-center justify-between bg-slate-50">
-                        <span className="text-slate-700">{openReviewsCount} event(s) awaiting operator verification</span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setSection('events');
-                            setShowNotifications(false);
-                          }}
-                          className="font-medium text-accent hover:underline"
-                        >
-                          Review
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
+            <button
+              type="button"
+              aria-label="Alerts"
+              aria-current={section === 'alerts' ? 'page' : undefined}
+              title={totalNotifs > 0 ? totalNotifs.toLocaleString() + ' open alerts and reviews' : 'Open alerts'}
+              onClick={() => {
+                setShowProfile(false);
+                setSection('alerts');
+                window.requestAnimationFrame(() => pageTitleRef.current?.focus());
+              }}
+              className="relative grid size-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-inset hover:text-ink aria-[current=page]:border-accent aria-[current=page]:text-accent"
+            >
+              <Bell className="size-4" aria-hidden="true" />
+              {totalNotifs > 0 && (
+                <span aria-hidden="true" className="absolute -top-1 -right-1 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-caption font-semibold text-white tabular-nums">
+                  {totalNotifs > 9 ? '9+' : totalNotifs}
+                </span>
               )}
-            </div>
+            </button>
 
             {/* Profile & Role View Button */}
             <div ref={profileRef}>
@@ -729,9 +710,8 @@ function AppShell() {
                 aria-expanded={showProfile}
                 onClick={() => {
                   setShowProfile((p) => !p);
-                  setShowNotifications(false);
                 }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 hover:text-slate-900"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-slate-700 hover:bg-inset hover:text-ink"
               >
                 <User className="w-4 h-4" />
                 <span className="hidden sm:inline text-caption font-semibold text-slate-700">
@@ -836,27 +816,6 @@ function AppShell() {
             </div>
           )}
 
-          {/* Simulation Mode Isolation Banner */}
-          {!isLive && (
-            <div className="rounded-xl border border-accent/25 bg-accent-tint/90 px-4 py-2.5 text-xs text-slate-900 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded bg-accent text-white text-caption font-semibold">
-                  DEMO DATA
-                </span>
-              </div>
-              {effectiveRole !== 'OPERATOR' && (
-                <button
-                  type="button"
-                  disabled={switchingMode}
-                  onClick={() => void handleSwitchMode('LIVE_HARDWARE')}
-                  className="text-accent font-semibold hover:underline"
-                >
-                  Switch to live →
-                </button>
-              )}
-            </div>
-          )}
-
           {isLive && snapshot.liveGateway.liveUnavailable && (
             <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-0.5">
@@ -929,6 +888,20 @@ function AppShell() {
             />
           )}
 
+          {section === 'alerts' && (
+            <AlertsPage
+              snapshot={snapshot}
+              openReviewsCount={openReviewsCount}
+              onViewEvents={() => {
+                setEventSearchSeed('');
+                setSection('events');
+              }}
+              onAcknowledge={handleAcknowledgeAlert}
+              pendingAlertKey={pendingAlertKey}
+              feedback={alertFeedback}
+            />
+          )}
+
           {!canViewSection && (
             <section className="warehouse-panel max-w-xl space-y-3 p-5 sm:p-6" aria-labelledby="page-access-title">
               <h2 id="page-access-title" className="warehouse-section-title flex items-center gap-2">
@@ -976,8 +949,6 @@ function AppShell() {
               onRefreshLive={handleRefreshLive}
               onSaveConfig={handleSaveConfig}
               onProbeHardware={handleProbeHardware}
-              onAckAnomaly={handleAckAnomaly}
-              onAckNotification={handleAckNotification}
               onUpdateNotificationRule={handleUpdateNotificationRule}
               onDemoAction={handleDemoAction}
               onInspectApi={handleInspectApi}
@@ -996,26 +967,26 @@ function AppShell() {
           aria-labelledby="unified-auth-title"
           className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-4"
           onMouseDown={(e) => {
-            if (e.target === e.currentTarget) closeAuthModal();
+            if (e.target === e.currentTarget) dismissAuthModal();
           }}
         >
           <div className="warehouse-panel shadow-xl max-w-md w-full p-5 space-y-4 text-xs">
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-ink text-white flex items-center justify-center">
-                  <ShieldCheck className="w-4 h-4" />
-                </div>
+                <img src={APP_LOGO_URL} width={28} height={28} alt="" className="size-8 shrink-0 rounded-lg" />
                 <div>
                   <h2 id="unified-auth-title" className="warehouse-section-title">
-                    GAO RFID · D5 Fusion Sign In
+                    {APP_BRAND_NAME}
                   </h2>
-                  <p className="text-slate-600">Use your local account</p>
+                  <p className="text-slate-600">
+                    {alertWaitingForSignIn.current ? 'Sign in to acknowledge the selected alert.' : 'Sign in to D5 Fusion with your local account.'}
+                  </p>
                 </div>
               </div>
               <button
                 type="button"
                 aria-label="Close sign in dialog"
-                onClick={closeAuthModal}
+                onClick={dismissAuthModal}
                 className="p-1 text-slate-500 hover:text-slate-900"
               >
                 <X className="w-4 h-4" />

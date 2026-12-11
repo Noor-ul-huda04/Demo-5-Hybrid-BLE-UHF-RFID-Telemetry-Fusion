@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
-  Bell,
   CheckCircle2,
   Pause,
   Play,
@@ -40,8 +39,6 @@ export const SettingsPage: React.FC<{
   onRefreshLive: () => Promise<void>;
   onSaveConfig: (config: HardwareConfig) => Promise<void>;
   onProbeHardware: () => Promise<void>;
-  onAckAnomaly: (id: string) => Promise<void>;
-  onAckNotification: (id: string) => Promise<void>;
   onUpdateNotificationRule: (
     rule: Pick<NotificationRuleConfig, 'ruleId' | 'enabled' | 'thresholdValue' | 'windowMinutes' | 'severity'>
   ) => Promise<void>;
@@ -58,8 +55,6 @@ export const SettingsPage: React.FC<{
   onRefreshLive,
   onSaveConfig,
   onProbeHardware,
-  onAckAnomaly,
-  onAckNotification,
   onUpdateNotificationRule,
   onDemoAction,
   onInspectApi,
@@ -319,6 +314,7 @@ export const SettingsPage: React.FC<{
                   onClick={() => onSwitchMode('LIVE_HARDWARE')}
                   aria-pressed={isLive}
                   className="warehouse-toggle-option flex-1"
+                  data-tone="green"
                 >
                   Live readings
                 </button>
@@ -793,91 +789,11 @@ export const SettingsPage: React.FC<{
             </div>
           </div>
 
-          {/* Configurable Notification Alerts */}
-          <div className="space-y-2">
-            <div className="font-semibold text-slate-900 flex items-center gap-2">
-              <Bell className="w-4 h-4 text-slate-600" />
-              <span>Triggered Rule Notifications ({snapshot.notifications.filter((n) => !n.acknowledged).length} open)</span>
-            </div>
-            {snapshot.notifications.length > 0 ? (
-              <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
-                {snapshot.notifications.slice(0, 15).map((n) => (
-                  <div key={n.id} className="p-3 flex flex-wrap items-center justify-between gap-3">
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`px-1.5 py-0.5 rounded text-caption font-semibold border ${
-                            n.severity === 'CRITICAL'
-                              ? 'bg-red-50 text-red-800 border-red-200'
-                              : n.severity === 'HIGH'
-                                ? 'bg-amber-50 text-amber-900 border-amber-200'
-                                : 'bg-accent-tint text-accent border-accent/25'
-                          }`}
-                        >
-                          {n.severity}
-                        </span>
-                        <span className="font-semibold text-slate-900">{n.title}</span>
-                        <span className="text-caption text-slate-500">{n.sourceMode}</span>
-                      </div>
-                      <div className="text-slate-600">{n.message}</div>
-                      <div className="text-caption text-slate-500">
-                        Measured {n.measuredValue} (Threshold {n.thresholdValue}) · {new Date(n.createdAt).toLocaleString('en-US', { hour12: false })}
-                      </div>
-                    </div>
-                    {!n.acknowledged ? (
-                      <button
-                        type="button"
-                        onClick={() => void onAckNotification(n.id)}
-                        className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50"
-                      >
-                        Acknowledge
-                      </button>
-                    ) : (
-                      <span className="text-emerald-700 font-medium">Acknowledged</span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="py-6 text-center text-slate-500 border border-dashed border-slate-200 rounded-lg">
-                No triggered rule notifications recorded.
-              </div>
-            )}
-          </div>
-
-          {/* Physical Handling Shock & Thermal Anomalies */}
-          <div className="space-y-2">
-            <div className="font-semibold text-slate-900">Physical Shock &amp; Thermal Excursions</div>
-            {snapshot.anomalies.length > 0 ? (
-              <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
-                {snapshot.anomalies.slice(0, 15).map((a) => (
-                  <div key={a.id} className="p-3 flex items-center justify-between gap-3">
-                    <div>
-                      <div className="font-semibold text-slate-900">
-                        {a.toteId} · {a.anomalyType.replace('_', ' ')} ({a.measuredValue} {a.unit})
-                      </div>
-                      <div className="text-slate-500">{a.description}</div>
-                    </div>
-                    {!a.acknowledged ? (
-                      <button
-                        type="button"
-                        onClick={() => onAckAnomaly(a.id)}
-                        className="px-3 py-1.5 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50"
-                      >
-                        Acknowledge
-                      </button>
-                    ) : (
-                      <span className="text-emerald-700 font-medium">Acknowledged</span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="py-6 text-center text-slate-500 border border-dashed border-slate-200 rounded-lg">
-                No active shock or thermal alerts recorded.
-              </div>
-            )}
-          </div>
+          {onNavigate && (
+            <button type="button" onClick={() => onNavigate('alerts')} className="warehouse-secondary">
+              Open alerts
+            </button>
+          )}
         </div>
       )}
 

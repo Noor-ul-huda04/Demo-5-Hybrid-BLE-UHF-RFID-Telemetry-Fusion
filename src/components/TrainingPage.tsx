@@ -453,7 +453,7 @@ export const TrainingPage: React.FC<{
                     </span>
                   </td>
                   <td className="py-2.5 px-3 text-slate-700">
-                    {m.validationMetrics ? `${m.validationMetrics.sampleCount} val / ${m.testMetrics?.sampleCount ?? 0} test` : '—'}
+                    {m.validationMetrics ? `${m.validationMetrics.sampleCount} val / ${m.testMetrics?.sampleCount ?? 0} test` : 'N/A'}
                   </td>
                   <td className="py-2.5 px-3 text-slate-500">
                     {new Date(m.trainedAt).toLocaleString('en-US', { hour12: false })}

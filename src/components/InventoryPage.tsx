@@ -13,11 +13,12 @@ import {
   X,
 } from 'lucide-react';
 import { SearchField } from './SearchField.tsx';
+import { InventoryActivityChart } from './InventoryActivityChart.tsx';
 import type { DashboardSnapshot, ToteRecord } from '../types/telemetry.ts';
 import { useAuth } from '../lib/authContext.tsx';
 
 function fmtTime(iso: string | null): string {
-  if (!iso) return '—';
+  if (!iso) return 'N/A';
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleTimeString('en-US', { hour12: false });
 }
@@ -259,7 +260,7 @@ export const InventoryPage: React.FC<{
         </div>
 
         <div className="warehouse-panel p-4 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-sky-50 text-accent flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-lg bg-accent-tint text-accent flex items-center justify-center shrink-0">
             <MapPin className="w-4 h-4" />
           </div>
           <div>
@@ -269,7 +270,7 @@ export const InventoryPage: React.FC<{
         </div>
 
         <div className="warehouse-panel p-4 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-slate-100 text-accent flex items-center justify-center shrink-0">
+          <div className="w-9 h-9 rounded-lg bg-gold-tint text-gold-ink flex items-center justify-center shrink-0">
             <Server className="w-4 h-4" />
           </div>
           <div>
@@ -278,6 +279,13 @@ export const InventoryPage: React.FC<{
           </div>
         </div>
       </div>
+
+      <InventoryActivityChart
+        totes={filtered}
+        predictions={snapshot.predictions}
+        locationLabels={LOCATION_LABELS}
+        onInspectTote={setDetailTote}
+      />
 
       {/* Inventory Table */}
       <div className="warehouse-panel overflow-hidden">
@@ -339,7 +347,7 @@ export const InventoryPage: React.FC<{
                         }`}
                       >
                         <span
-                          className={`w-2 h-2 rounded-full ${isMoving ? 'bg-emerald-600' : 'bg-orange-500'}`}
+                          className={`w-2 h-2 rounded-full ${isMoving ? 'bg-emerald-600' : 'bg-slate-500'}`}
                         />
                         {isMoving ? 'Moving' : 'Stationary'}
                       </span>

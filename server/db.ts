@@ -1532,11 +1532,13 @@ export function getTriggeredNotifications(limit = 50, sourceMode?: SourceTag): T
   }));
 }
 
-export function acknowledgeTriggeredNotification(id: string, operatorName: string): void {
-  db.prepare('UPDATE triggered_notifications SET acknowledged = 1, acknowledged_by = ? WHERE id = ?').run(
+export function acknowledgeTriggeredNotification(id: string, operatorName: string): boolean | null {
+  const result = db.prepare('UPDATE triggered_notifications SET acknowledged = 1, acknowledged_by = ? WHERE id = ? AND acknowledged = 0').run(
     operatorName,
     id
   );
+  if (result.changes) return true;
+  return db.prepare('SELECT 1 FROM triggered_notifications WHERE id = ?').get(id) ? false : null;
 }
 
 export function insertOperatorOverride(entry: {

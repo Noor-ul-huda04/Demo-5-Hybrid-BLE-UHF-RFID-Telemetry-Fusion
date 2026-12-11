@@ -399,11 +399,15 @@ async function startServer(): Promise<void> {
   app.post('/api/anomalies/:id/ack', async (req, res) => {
     const session = await requireAuthSession(req, res, 'canLabel');
     if (!session) return;
-    telemetryEngine.acknowledgeAnomaly(
+    const snapshot = telemetryEngine.acknowledgeAnomaly(
       req.params.id,
       session.operatorName || session.email || session.operatorId || 'Operator'
     );
-    res.json({ ok: true, snapshot: telemetryEngine.getSnapshot() });
+    if (!snapshot) {
+      res.status(404).json({ error: 'This alert is no longer available.' });
+      return;
+    }
+    res.json({ ok: true, snapshot });
   });
 
   app.get('/api/notifications/rules', (_req, res) => {
@@ -447,11 +451,15 @@ async function startServer(): Promise<void> {
   app.post('/api/notifications/:id/ack', async (req, res) => {
     const session = await requireAuthSession(req, res, 'canLabel');
     if (!session) return;
-    telemetryEngine.acknowledgeNotification(
+    const snapshot = telemetryEngine.acknowledgeNotification(
       req.params.id,
       session.operatorName || session.email || session.operatorId || 'Operator'
     );
-    res.json({ ok: true, snapshot: telemetryEngine.getSnapshot() });
+    if (!snapshot) {
+      res.status(404).json({ error: 'This alert is no longer available.' });
+      return;
+    }
+    res.json({ ok: true, snapshot });
   });
 
   // Register a new aerospace component into SQLite (Operator+)

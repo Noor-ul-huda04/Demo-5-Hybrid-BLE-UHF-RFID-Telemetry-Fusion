@@ -345,7 +345,7 @@ export const DevicesPage: React.FC<{
             <h2 className="warehouse-section-title">Sensor readings</h2>
           </div>
           <span className="text-xs text-slate-500">
-            Last check: {snapshot.liveGateway.lastSyncAt ? fmtAgo(snapshot.liveGateway.lastSyncAt) : '—'} · Last update:{' '}
+            Last check: {snapshot.liveGateway.lastSyncAt ? fmtAgo(snapshot.liveGateway.lastSyncAt) : 'N/A'} · Last update:{' '}
             {snapshot.liveGateway.lastSuccessAt ? fmtAgo(snapshot.liveGateway.lastSuccessAt) : 'Never'}
           </span>
         </div>
@@ -561,9 +561,9 @@ export const DevicesPage: React.FC<{
                           <td className="py-2 px-3 font-mono font-medium text-slate-900">{r.epc}</td>
                           <td className="py-2 px-3 text-accent">{r.antennaId}</td>
                           <td className="py-2 px-3 text-right tabular-nums">
-                            {r.rssiDbm !== null ? `${r.rssiDbm} dBm` : '—'}
+                            {r.rssiDbm !== null ? `${r.rssiDbm} dBm` : 'N/A'}
                           </td>
-                          <td className="py-2 px-3 text-right tabular-nums">{r.count ?? '—'}</td>
+                          <td className="py-2 px-3 text-right tabular-nums">{r.count ?? 'N/A'}</td>
                           <td className="py-2 px-3 font-mono text-slate-600">{r.serialno}</td>
                           <td className="py-2 px-3 font-mono text-slate-500" title={`Raw: ${r.rawTimestamp ?? r.timestamp}`}>
                             {r.timestamp}
@@ -598,7 +598,7 @@ export const DevicesPage: React.FC<{
                       {filteredRfidHistoryBatches.map((b, i) => (
                         <tr key={`${b.receivedAt}-${i}`} className="hover:bg-slate-50">
                           <td className="py-2 px-3 text-slate-900">{b.receivedAt}</td>
-                          <td className="py-2 px-3 font-mono text-slate-600">{b.serialnos.join(', ') || '—'}</td>
+                          <td className="py-2 px-3 font-mono text-slate-600">{b.serialnos.join(', ') || 'N/A'}</td>
                           <td className="py-2 px-3 text-right tabular-nums">{b.recordCount}</td>
                           <td className="py-2 px-3 text-right tabular-nums text-accent">{b.uniqueEpcs}</td>
                           <td className="py-2 px-3 text-slate-600">
@@ -636,16 +636,16 @@ export const DevicesPage: React.FC<{
                           <td className="py-2 px-3 font-mono font-medium text-slate-900">{b.dmac}</td>
                           <td className="py-2 px-3 text-slate-700">{b.frameLabel}</td>
                           <td className="py-2 px-3 text-right tabular-nums">
-                            {b.rssiDbm !== null ? `${b.rssiDbm} dBm` : '—'}
+                            {b.rssiDbm !== null ? `${b.rssiDbm} dBm` : 'N/A'}
                           </td>
                           <td className="py-2 px-3 text-right tabular-nums">
-                            {b.tempC !== null ? `${b.tempC.toFixed(1)} °C` : '—'}
+                            {b.tempC !== null ? `${b.tempC.toFixed(1)} °C` : 'N/A'}
                           </td>
                           <td className="py-2 px-3 text-right tabular-nums">
-                            {b.motionEnergy !== null ? b.motionEnergy.toFixed(3) : '—'}
+                            {b.motionEnergy !== null ? b.motionEnergy.toFixed(3) : 'N/A'}
                           </td>
                           <td className="py-2 px-3 text-right tabular-nums">
-                            {b.vbattMv !== null ? `${b.vbattMv} mV` : '—'}
+                            {b.vbattMv !== null ? `${b.vbattMv} mV` : 'N/A'}
                           </td>
                           <td className="py-2 px-3 text-slate-500">{b.time}</td>
                         </tr>

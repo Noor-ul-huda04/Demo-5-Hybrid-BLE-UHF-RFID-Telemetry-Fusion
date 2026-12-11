@@ -18,6 +18,7 @@ export type NavSection =
   | 'inventory'
   | 'analytics'
   | 'devices'
+  | 'alerts'
   | 'settings';
 
 function formatConfidenceBand(band?: ConfidenceBand): { label: string; cls: string } {
@@ -27,13 +28,13 @@ function formatConfidenceBand(band?: ConfidenceBand): { label: string; cls: stri
 }
 
 function fmtTime(iso: string | null): string {
-  if (!iso) return '—';
+  if (!iso) return 'N/A';
   const d = new Date(iso);
   return Number.isNaN(d.getTime()) ? iso : d.toLocaleTimeString('en-US', { hour12: false });
 }
 
 function fmtLatencyMs(ms: number): string {
-  if (!Number.isFinite(ms)) return '—';
+  if (!Number.isFinite(ms)) return 'N/A';
   if (ms < 10) return `${ms.toFixed(1)} ms`;
   return `${Math.round(ms)} ms`;
 }
@@ -125,7 +126,7 @@ export const DashboardPage: React.FC<{
           <div className="min-w-0">
             <div className="warehouse-metric-label min-h-[2lh] pr-8">RFID reads</div>
             <div className="mt-2 warehouse-metric">
-              {isLive ? (rfidEp?.ok ? liveGateway.rfidLatest.totalReads.toLocaleString() : '—') : kpis.totalRfidReads.toLocaleString()}
+              {isLive ? (rfidEp?.ok ? liveGateway.rfidLatest.totalReads.toLocaleString() : 'N/A') : kpis.totalRfidReads.toLocaleString()}
             </div>
             <div className={`text-caption font-medium mt-0.5 truncate ${isLive && !rfidEp?.ok ? 'text-red-700' : 'text-emerald-700'}`}>
               {isLive
@@ -168,13 +169,13 @@ export const DashboardPage: React.FC<{
         </div>
 
         <div className="warehouse-panel relative min-h-32 p-4 pt-5">
-          <div className="absolute top-3 right-3 w-8 h-8 rounded-lg bg-sky-50 text-accent flex items-center justify-center shrink-0">
+          <div className="absolute top-3 right-3 w-8 h-8 rounded-lg bg-gold-tint text-gold-ink flex items-center justify-center shrink-0">
             <Clock className="w-5 h-5" />
           </div>
           <div className="min-w-0">
             <div className="warehouse-metric-label min-h-[2lh] pr-8">Average response time</div>
             <div className="mt-2 warehouse-metric">
-              {summary.meanLatencyMs === null ? '—' : fmtLatencyMs(summary.meanLatencyMs)}
+              {summary.meanLatencyMs === null ? 'N/A' : fmtLatencyMs(summary.meanLatencyMs)}
             </div>
             <div className="text-caption text-slate-500 mt-0.5 tabular-nums">
               {decisionActivity ? 'From today’s decisions' : 'From recent decisions'}
@@ -289,7 +290,7 @@ export const DashboardPage: React.FC<{
                 className="w-full flex items-center justify-between gap-2 border-b border-outline px-1 py-2.5 hover:bg-inset rounded-t-lg transition-colors"
               >
                 <div className="flex items-center gap-2 text-xs font-medium text-slate-800">
-                  <span className={`w-2 h-2 rounded-full ${rfidOnline ? 'bg-blue-600' : 'bg-red-500'}`} />
+                  <span className={`w-2 h-2 rounded-full ${rfidOnline ? 'bg-emerald-600' : 'bg-red-500'}`} />
                   <span>UHF RFID</span>
                 </div>
                 <span
@@ -311,7 +312,7 @@ export const DashboardPage: React.FC<{
                 className="w-full flex items-center justify-between gap-2 border-b border-outline px-1 py-2.5 hover:bg-inset rounded-t-lg transition-colors"
               >
                 <div className="flex items-center gap-2 text-xs font-medium text-slate-800">
-                  <span className={`w-2 h-2 rounded-full ${bleOnline ? 'bg-sky-600' : 'bg-red-500'}`} />
+                  <span className={`w-2 h-2 rounded-full ${bleOnline ? 'bg-emerald-600' : 'bg-red-500'}`} />
                   <span>BLE Gateway</span>
                 </div>
                 <span
@@ -551,7 +552,7 @@ export const DashboardPage: React.FC<{
                     </span>
                     <span className="tabular-nums text-caption text-slate-700 shrink-0">
                       {ant.movingReads} moving · {ant.stationaryStrayReads} stray ·{' '}
-                      {ant.avgRssiDbm !== null ? `${ant.avgRssiDbm} dBm` : '—'}
+                      {ant.avgRssiDbm !== null ? `${ant.avgRssiDbm} dBm` : 'N/A'}
                     </span>
                   </div>
                   <div className="h-2.5 w-full rounded-sm bg-slate-100 overflow-hidden flex">
