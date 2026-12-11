@@ -1,15 +1,17 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RotateCcw } from 'lucide-react';
 
 type CameraPresetId = 'ISO' | 'PORTAL' | 'RACK' | 'TOTE' | 'TOP';
+type TotePart = 'both' | 'rfid' | 'ble';
 
 interface InspectedNodeInfo {
   id: string;
   label: string;
   detail: string;
+  totePart?: TotePart;
 }
 
 interface Warehouse3DSceneProps {
@@ -23,6 +25,10 @@ interface Warehouse3DSceneProps {
 
 const CART_TOTE_COUNT = 6;
 const RACK_TOTE_COUNT = 9;
+const TOTE_IDS = Array.from({ length: CART_TOTE_COUNT + RACK_TOTE_COUNT }, (_, index) => (
+  `TOTE-${String(index + 1).padStart(2, '0')}`
+));
+const DEFAULT_TOTE_ID = 'TOTE-12';
 const RACK_X = 2.85;
 const SHELF_HEIGHTS = [0.25, 1.15, 2.05];
 const SHELF_SLOTS = [-0.86, 0, 0.86];
@@ -34,10 +40,29 @@ const AOA_LOCATORS = [
   { id: 'AOA-L', label: 'AoA locator L', x: -1.32, z: 0.54, rotation: -0.32 },
   { id: 'AOA-R', label: 'AoA locator R', x: 1.32, z: -0.54, rotation: 0.32 },
 ];
-const TOTE_DETAIL_INFO = {
-  id: 'TOTE-12',
-  label: 'Tote detail',
-  detail: 'The rectangular RFID tag is on the carton. The round BLE IMU beacon is fixed to the tote.',
+const CART_INFO = {
+  id: 'CART', label: 'Rolling cart', detail: 'Carries six totes through the dock-door lane.',
+};
+const RACK_INFO = {
+  id: 'RACK', label: 'Steel rack', detail: 'Holds nine stationary totes beside the dock-door lane.',
+};
+const ARCH_INFO = {
+  id: 'PORTAL', label: 'Portal arch', detail: 'Supports the fixed RFID reader and four directional antennas around the lane.',
+};
+const READER_INFO = {
+  id: 'RDR-PORTAL-01', label: '4-port UHF reader',
+  detail: 'Collects each carton tag’s EPC, receiving antenna, time and signal strength.',
+};
+const ANTENNAS = [
+  { id: 'ANT-1', pos: [-1.18, 2.45, 0.12], rot: [0.32, 0, -0.45], zone: 'Upper left' },
+  { id: 'ANT-2', pos: [1.18, 2.45, 0.12], rot: [0.32, 0, 0.45], zone: 'Upper right' },
+  { id: 'ANT-3', pos: [-1.18, 1.35, -0.1], rot: [0, 0, -Math.PI / 2], zone: 'Lower left' },
+  { id: 'ANT-4', pos: [1.18, 1.35, -0.1], rot: [0, 0, Math.PI / 2], zone: 'Lower right' },
+] as const;
+const TOTE_PARTS: Record<TotePart, Pick<InspectedNodeInfo, 'label' | 'detail'>> = {
+  both: { label: 'Tote detail', detail: 'The RFID tag identifies the carton. The BLE beacon on the tote senses movement.' },
+  rfid: { label: 'Carton UHF RFID', detail: 'The dock-door antennas read the carton’s unique identifier from this passive tag.' },
+  ble: { label: 'Tote BLE IMU', detail: 'The beacon’s accelerometer detects tote movement and reports it over Bluetooth.' },
 };
 
 const CAMERA_PRESETS: Record<
@@ -46,7 +71,7 @@ const CAMERA_PRESETS: Record<
 > = {
   ISO: { label: 'Overview', pos: [6.9, 4.6, 7.4], target: [0.9, 1.1, 0.25] },
   PORTAL: { label: 'Portal', pos: [4.0, 3.0, 6.5], target: [0.75, 1.2, 0] },
-  RACK: { label: 'Rack 2.5m', pos: [6.5, 2.7, 3.8], target: [2.4, 1.2, 0] },
+  RACK: { label: 'Rack', pos: [6.65, 2.55, 2.15], target: [RACK_X, 1.24, 0] },
   TOTE: { label: 'Tote detail', pos: [4.47, 1.68, 1.08], target: [3.09, 1.48, 0.86] },
   TOP: { label: 'Top Plan', pos: [0.9, 9.2, 0.2], target: [0.9, 0, 0] },
 };
@@ -55,14 +80,14 @@ const CAMERA_PRESETS: Record<
 const _camGoalPos = new THREE.Vector3();
 const _camGoalTarget = new THREE.Vector3();
 
-function makeLabelTexture(text: string, color: string) {
+function makeLabelTexture(text: string, color: string, width = 256) {
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
+  canvas.width = width;
   canvas.height = 80;
   const context = canvas.getContext('2d')!;
   context.fillStyle = color;
   context.beginPath();
-  context.roundRect(3, 3, 250, 74, 15);
+  context.roundRect(3, 3, width - 6, 74, 15);
   context.fill();
   context.strokeStyle = '#fff';
   context.lineWidth = 3;
@@ -71,17 +96,18 @@ function makeLabelTexture(text: string, color: string) {
   context.fillStyle = '#fff';
   context.textAlign = 'center';
   context.textBaseline = 'middle';
-  context.fillText(text, 128, 40, 230);
+  context.fillText(text, width / 2, 40, width - 26);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   return texture;
 }
 
 function makeLabel(text: string, color: string) {
-  const texture = makeLabelTexture(text, color);
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false, toneMapped: false }));
-  sprite.scale.set(0.87, 0.272, 1);
-  return sprite;
+  const width = Math.max(140, text.length * 23 + 24);
+  const texture = makeLabelTexture(text, color, width);
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, depthTest: false, depthWrite: false, toneMapped: false }));
+  sprite.renderOrder = 11;
+  return { sprite, aspect: width / 80 };
 }
 
 function detectSoftwareWebGL(): boolean {
@@ -158,6 +184,14 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
   const [preset, setPreset] = useState<CameraPresetId>(initialPreset);
   const [inspected, setInspected] = useState<InspectedNodeInfo | null>(null);
   const [webglUnavailable, setWebglUnavailable] = useState(false);
+  const [labelsVisible, setLabelsVisible] = useState(true);
+  const [selectedTote, setSelectedTote] = useState(DEFAULT_TOTE_ID);
+  const [totePart, setTotePart] = useState<TotePart>('both');
+  const labelsVisibleRef = useRef(labelsVisible);
+  const selectedToteRef = useRef(selectedTote);
+  const totePartRef = useRef(totePart);
+  labelsVisibleRef.current = labelsVisible;
+  totePartRef.current = totePart;
 
   // Mutable live props mirrored into refs so React updates never tear down WebGL
   const propsRef = useRef({ cartProgressPct, rfidActive, irActive, bleOnline });
@@ -168,11 +202,16 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
     active: false,
   });
 
-  const handleSelectPreset = (next: CameraPresetId) => {
+  const handleSelectPreset = useCallback((next: CameraPresetId, toteId = selectedToteRef.current, part: TotePart = 'both') => {
+    const needsCameraMove = next !== 'TOTE' || presetTriggerRef.current.id !== 'TOTE' || selectedToteRef.current !== toteId;
+    selectedToteRef.current = toteId;
+    totePartRef.current = part;
+    setSelectedTote(toteId);
+    setTotePart(part);
     setPreset(next);
-    setInspected(next === 'TOTE' ? TOTE_DETAIL_INFO : null);
-    presetTriggerRef.current = { id: next, active: true };
-  };
+    setInspected(next === 'TOTE' ? { id: toteId, ...TOTE_PARTS[part] } : null);
+    if (needsCameraMove) presetTriggerRef.current = { id: next, active: true };
+  }, []);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -254,6 +293,113 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
       obj.userData.inspectInfo = info;
       inspectables.push(obj);
     };
+    const callouts: Array<{
+      group: THREE.Group;
+      sprite: THREE.Sprite;
+      line: THREE.Line<THREE.BufferGeometry, THREE.LineBasicMaterial>;
+      parent: THREE.Object3D;
+      anchor: THREE.Vector3;
+      ideal: THREE.Vector3;
+      aspect: number;
+      visibleIn: readonly CameraPresetId[];
+      tote?: { id: string; part: Exclude<TotePart, 'both'> };
+    }> = [];
+    const addCallout = (
+      parent: THREE.Object3D,
+      anchor: THREE.Vector3,
+      offset: [number, number, number],
+      text: string,
+      color: string,
+      visibleIn: readonly CameraPresetId[],
+      tote?: { id: string; part: Exclude<TotePart, 'both'> },
+    ) => {
+      const group = new THREE.Group();
+      const { sprite, aspect } = makeLabel(text, color);
+      const ideal = anchor.clone().add(new THREE.Vector3(...offset));
+      const line = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([anchor, ideal]),
+        new THREE.LineBasicMaterial({ color, depthTest: false, depthWrite: false, transparent: true, opacity: 0.85 }),
+      );
+      line.frustumCulled = false;
+      line.renderOrder = 10;
+      group.add(line, sprite);
+      group.visible = false;
+      scene.add(group);
+      callouts.push({ group, sprite, line, parent, anchor: anchor.clone(), ideal, aspect, visibleIn, tote });
+    };
+    const portalViews = ['ISO', 'PORTAL', 'TOP'] as const;
+    const rackViews = ['ISO', 'PORTAL', 'RACK', 'TOP'] as const;
+    const rfidColor = '#284580';
+    const bleColor = '#524285';
+    const irColor = '#884600';
+    const structureColor = '#33434d';
+    const anchorWorld = new THREE.Vector3();
+    const projected = new THREE.Vector3();
+    const cameraSpace = new THREE.Vector3();
+    const sightline = new THREE.Ray();
+    const rackHit = new THREE.Vector3();
+    const labelBounds: Array<{ x: number; y: number; width: number }> = [];
+    const labelOffsets = [0, -1, 1, -2, 2, -3, 3];
+    let viewportWidth = width;
+    let viewportHeight = height;
+
+    function updateCallouts(currentPreset: CameraPresetId, toteId: string) {
+      const labelHeight = 24;
+      const scale = 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / viewportHeight;
+      let placed = 0;
+      camera.updateMatrixWorld();
+      for (const callout of callouts) {
+        const { group, sprite, line, parent, anchor, ideal, aspect, visibleIn, tote } = callout;
+        group.visible = false;
+        if (!labelsVisibleRef.current || !visibleIn.includes(currentPreset)) continue;
+        if (tote && (tote.id !== toteId || (totePartRef.current !== 'both' && tote.part !== totePartRef.current))) continue;
+
+        parent.localToWorld(anchorWorld.copy(anchor));
+        if (!tote && parent !== rackGroup && !rackBounds.containsPoint(camera.position)) {
+          sightline.origin.copy(camera.position);
+          sightline.direction.subVectors(anchorWorld, camera.position).normalize();
+          if (sightline.intersectBox(rackBounds, rackHit) && camera.position.distanceToSquared(rackHit) < camera.position.distanceToSquared(anchorWorld)) continue;
+        }
+        projected.copy(anchorWorld).project(camera);
+        if (projected.z < -1 || projected.z > 1 || Math.abs(projected.x) > 1 || Math.abs(projected.y) > 1) continue;
+        parent.localToWorld(projected.copy(ideal));
+        cameraSpace.copy(projected).applyMatrix4(camera.matrixWorldInverse);
+        projected.project(camera);
+
+        const labelWidth = aspect * labelHeight;
+        const halfWidth = labelWidth / 2;
+        const halfHeight = labelHeight / 2;
+        const x = THREE.MathUtils.clamp((projected.x + 1) * viewportWidth / 2, halfWidth + 6, viewportWidth - halfWidth - 6);
+        const idealY = (1 - projected.y) * viewportHeight / 2;
+        let y: number | undefined;
+        findPosition: for (const step of labelOffsets) {
+          const candidate = THREE.MathUtils.clamp(idealY + step * (labelHeight + 4), 46, viewportHeight - halfHeight - 6);
+          for (let index = 0; index < placed; index++) {
+            const other = labelBounds[index];
+            if (Math.abs(x - other.x) < (labelWidth + other.width) / 2 + 4 && Math.abs(candidate - other.y) < labelHeight + 3) {
+              continue findPosition;
+            }
+          }
+          y = candidate;
+          break;
+        }
+        if (y === undefined) continue;
+
+        const worldHeight = -cameraSpace.z * scale * labelHeight;
+        sprite.scale.set(worldHeight * aspect, worldHeight, 1);
+        sprite.position.set(2 * x / viewportWidth - 1, 1 - 2 * y / viewportHeight, projected.z).unproject(camera);
+        const points = line.geometry.getAttribute('position');
+        points.setXYZ(0, anchorWorld.x, anchorWorld.y, anchorWorld.z);
+        points.setXYZ(1, sprite.position.x, sprite.position.y, sprite.position.z);
+        points.needsUpdate = true;
+        const bounds = labelBounds[placed] ?? (labelBounds[placed] = { x: 0, y: 0, width: 0 });
+        bounds.x = x;
+        bounds.y = y;
+        bounds.width = labelWidth;
+        placed++;
+        group.visible = true;
+      }
+    }
 
     // Shared PBR Material Library (varied roughness/metalness >= 0.25 between adjacent finishes)
     const aluminumMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.85, roughness: 0.26 });
@@ -333,18 +479,12 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
     portalGroup.add(readerBox);
 
     // 4 Directional UHF Patch Antennas (ANT-1..4) + translucent RF propagation cones
-    const antSpecs = [
-      { id: 'ANT-1', pos: [-1.18, 2.45, 0.12] as const, rot: [0.32, 0, -0.45] as const, zone: 'Upper Entry Left' },
-      { id: 'ANT-2', pos: [1.18, 2.45, 0.12] as const, rot: [0.32, 0, 0.45] as const, zone: 'Upper Entry Right' },
-      { id: 'ANT-3', pos: [-1.18, 1.35, -0.1] as const, rot: [0, 0, -Math.PI / 2] as const, zone: 'Mid Exit Left' },
-      { id: 'ANT-4', pos: [1.18, 1.35, -0.1] as const, rot: [0, 0, Math.PI / 2] as const, zone: 'Mid Exit Right' },
-    ];
     const antConeGeo = new THREE.ConeGeometry(0.85, 2.1, 20, 1, true);
     const antFaceGeo = new THREE.BoxGeometry(0.3, 0.3, 0.06);
     const antLedGeo = new THREE.BoxGeometry(0.18, 0.04, 0.02);
     const rfCones: THREE.Mesh[] = [];
 
-    antSpecs.forEach((spec) => {
+    ANTENNAS.forEach((spec) => {
       const antGroup = new THREE.Group();
       antGroup.position.set(spec.pos[0], spec.pos[1], spec.pos[2]);
       antGroup.rotation.set(spec.rot[0], spec.rot[1], spec.rot[2]);
@@ -361,24 +501,22 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
       antGroup.add(panel, led, cone);
       registerInspectable(panel, {
         id: spec.id,
-        label: `UHF Patch Antenna ${spec.id}`,
-        detail: `${spec.zone}. One of four circularly polarized UHF panels that read passive tote tags.`,
+        label: `UHF antenna ${spec.id}`,
+        detail: `${spec.zone}. This circularly polarized panel reads passive RFID tags on cartons.`,
       });
       portalGroup.add(antGroup);
+      const side = Math.sign(spec.pos[0]);
+      addCallout(portalGroup, antGroup.position, [side * 0.58, 0.2, -0.12], spec.id, rfidColor, portalViews);
     });
-    const readerInfo = {
-      id: 'RDR-PORTAL-01',
-      label: '4-port UHF reader',
-      detail: 'Collects each tag’s EPC, receiving antenna, time and signal strength. Phase and Doppler depend on the reader model.',
-    };
-    registerInspectable(lintel, readerInfo);
-    registerInspectable(readerBox, readerInfo);
+    for (const part of [leftPost, rightPost, leftBase, rightBase, lintel]) registerInspectable(part, ARCH_INFO);
+    registerInspectable(readerBox, READER_INFO);
+    addCallout(portalGroup, readerBox.position, [0.18, 0.62, 0], 'UHF reader', rfidColor, portalViews);
+    addCallout(portalGroup, lintel.position, [-0.98, 0.29, 0.64], ARCH_INFO.label, structureColor, portalViews);
     portalGroup.scale.set(0.8, 0.84, 1);
     scene.add(portalGroup);
 
     // Proposed locator brackets sit outside the opening with staggered aisle views.
     const locatorGroup = new THREE.Group();
-    const locatorLabels: THREE.Sprite[] = [];
     const locatorPanelGeo = new THREE.BoxGeometry(0.32, 0.19, 0.085);
     const locatorBracketGeo = new THREE.BoxGeometry(0.2, 0.045, 0.42);
     const locatorMat = new THREE.MeshStandardMaterial({ color: 0x574791, roughness: 0.4 });
@@ -392,10 +530,8 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
         id, label,
         detail: 'Proposed BLE angle-of-arrival locator. A compatible tag transmission and calibrated geometry are required for a usable position estimate.',
       });
-      const marker = makeLabel(label, '#3b3086');
-      marker.position.set(x, 2.41, z);
-      locatorLabels.push(marker);
-      locatorGroup.add(bracket, locator, marker);
+      addCallout(locatorGroup, locator.position, [x < 0 ? -0.54 : 0.5, 0.28, 0.42], label, bleColor, portalViews);
+      locatorGroup.add(bracket, locator);
     }
     scene.add(locatorGroup);
 
@@ -404,7 +540,6 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
     // =========================================================================
     const irGroup = new THREE.Group();
     const irHardware: Array<{ z: number; beam: THREE.Mesh; lenses: THREE.Mesh[] }> = [];
-    const gateLabels: THREE.Sprite[] = [];
     const bollardGeo = new THREE.CylinderGeometry(0.06, 0.075, 1.05, 16);
     const lensGeo = new THREE.SphereGeometry(0.045, 12, 12);
     const beamGeo = new THREE.CylinderGeometry(0.017, 0.017, 2.06, 8);
@@ -428,10 +563,9 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
       irHardware.push({ z, beam, lenses: [lensL, lensR] });
       const gateInfo = { id, label, detail: 'A cart interrupts this beam. Gate 1 then Gate 2 means inbound; the reverse means outbound.' };
       for (const part of [bLeft, bRight, lensL, lensR]) registerInspectable(part, gateInfo);
-      const placard = makeLabel(label, '#884600');
-      placard.position.set(labelSide * 1.08, 1.19, z);
-      gateLabels.push(placard);
-      irGroup.add(bLeft, bRight, lensL, lensR, beam, placard);
+      const lens = labelSide < 0 ? lensL : lensR;
+      addCallout(irGroup, lens.position, [labelSide * 0.48, 0.18, 0.24], label, irColor, portalViews);
+      irGroup.add(bLeft, bRight, lensL, lensR, beam);
     });
     scene.add(irGroup);
 
@@ -445,10 +579,12 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
     deck.position.set(0, 0.22, 0);
     deck.castShadow = true;
     deck.receiveShadow = true;
+    registerInspectable(deck, CART_INFO);
     cartGroup.add(deck);
     for (let tier = 1; tier < Math.ceil(CART_TOTE_COUNT / 2); tier++) {
       const shelf = new THREE.Mesh(deckGeo, darkSteelMat);
       shelf.position.set(0, deck.position.y + tier * cartTierPitch, 0);
+      registerInspectable(shelf, CART_INFO);
       cartGroup.add(shelf);
     }
     const railHeight = (Math.ceil(CART_TOTE_COUNT / 2) - 1) * cartTierPitch;
@@ -470,7 +606,9 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
     const hBar = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.8, 10), darkSteelMat);
     hBar.rotation.z = Math.PI / 2;
     hBar.position.set(0, 1.12, -0.58);
+    for (const part of [hLeft, hRight, hBar]) registerInspectable(part, CART_INFO);
     cartGroup.add(hLeft, hRight, hBar);
+    addCallout(cartGroup, hBar.position, [-0.63, 0.56, 0.75], CART_INFO.label, structureColor, portalViews);
 
     // 4 Caster Wheels
     const wheelMeshes: THREE.Mesh[] = [];
@@ -485,6 +623,7 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
       const wheel = new THREE.Mesh(wheelGeo, rubberWheelMat);
       wheel.position.set(wx, wy, wz);
       wheel.castShadow = true;
+      registerInspectable(wheel, CART_INFO);
       wheelMeshes.push(wheel);
       cartGroup.add(wheel);
     });
@@ -503,11 +642,11 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
     const rfidTagMat = new THREE.MeshBasicMaterial({ map: rfidTagTexture, transparent: true, toneMapped: false });
     const bleImuLabelMat = new THREE.MeshBasicMaterial({ map: bleImuTexture, transparent: true, toneMapped: false });
     blePuckGeo.rotateX(Math.PI / 2);
-    const detailLabels: THREE.Sprite[] = [];
+    const totesById = new Map<string, THREE.Group>();
 
-    const buildTote = (number: number, onCart: boolean) => {
-      const id = `TOTE-${String(number).padStart(2, '0')}`;
+    const buildTote = (id: string, onCart: boolean) => {
       const toteSub = new THREE.Group();
+      totesById.set(id, toteSub);
       const toteMat = onCart ? toteBlueMat : strayToteMat;
       const base = new THREE.Mesh(toteBaseGeo, toteLidMat);
       base.position.y = -0.152;
@@ -533,37 +672,22 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
       puck.add(led, imuLabel);
       toteSub.add(base, ...sides, carton, tag, puck);
 
-      const toteInfo = {
-        id, label: onCart ? 'Cart tote' : 'Rack tote',
-        detail: onCart
-          ? 'The carton carries an RFID EPC. The tote-mounted BLE beacon reports motion for this carrier.'
-          : 'A carton tag can be read while its tote stays on the rack. Motion, position and IR passage help distinguish that read from a crossing.',
-      };
+      const toteInfo = { id, ...TOTE_PARTS.both, totePart: 'both' } as const;
       for (const part of [base, ...sides]) registerInspectable(part, toteInfo);
-      const tagInfo = { id, label: 'Carton UHF RFID tag', detail: 'The dock-door antennas power the passive tag and receive the carton’s EPC. The assignment links that EPC to the tote’s BLE ID.' };
+      const tagInfo = { id, ...TOTE_PARTS.rfid, totePart: 'rfid' } as const;
       registerInspectable(carton, tagInfo);
       registerInspectable(tag, tagInfo);
-      registerInspectable(puck, { id, label: 'BLE motion beacon', detail: 'The attached 3-axis accelerometer reports movement through BLE advertisements received by the gateway.' });
+      registerInspectable(puck, { id, ...TOTE_PARTS.ble, totePart: 'ble' });
 
-      if (id === TOTE_DETAIL_INFO.id) {
-        for (const [text, color, x, y] of [
-          ['Carton RFID', '#884600', tag.position.x, 0.318],
-          ['Tote BLE IMU', '#213d82', puck.position.x, -0.094],
-        ] as const) {
-          const placard = makeLabel(text, color);
-          placard.position.set(x, y, 0.332);
-          placard.scale.set(0.37, 0.115, 1);
-          placard.visible = false;
-          toteSub.add(placard);
-          detailLabels.push(placard);
-        }
-      }
+      addCallout(toteSub, tag.position, [-0.18, 0.17, 0.09], TOTE_PARTS.rfid.label, rfidColor, ['TOTE'], { id, part: 'rfid' });
+      addCallout(toteSub, puck.position, [0.14, -0.18, 0.08], TOTE_PARTS.ble.label, bleColor, ['TOTE'], { id, part: 'ble' });
       return toteSub;
     };
 
     for (let index = 0; index < CART_TOTE_COUNT; index++) {
-      const tote = buildTote(index + 1, true);
+      const tote = buildTote(TOTE_IDS[index], true);
       tote.position.set(0, 0.44 + Math.floor(index / 2) * cartTierPitch, index % 2 === 0 ? -0.28 : 0.28);
+      if (index % 2 === 0) tote.rotation.y = Math.PI;
       cartGroup.add(tote);
     }
     scene.add(cartGroup);
@@ -583,6 +707,7 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
       const rp = new THREE.Mesh(rackPostGeo, darkSteelMat);
       rp.position.set(rx, 1.25, rz);
       rp.castShadow = true;
+      registerInspectable(rp, RACK_INFO);
       rackGroup.add(rp);
     });
 
@@ -591,16 +716,34 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
       const shelf = new THREE.Mesh(shelfGeo, gantryTrimMat);
       shelf.position.set(0, sy, 0);
       shelf.receiveShadow = true;
+      registerInspectable(shelf, RACK_INFO);
       rackGroup.add(shelf);
     });
 
     for (let index = 0; index < RACK_TOTE_COUNT; index++) {
-      const tote = buildTote(CART_TOTE_COUNT + index + 1, false);
+      const tote = buildTote(TOTE_IDS[CART_TOTE_COUNT + index], false);
       tote.position.set(0, SHELF_HEIGHTS[Math.floor(index / SHELF_SLOTS.length)] + 0.2, SHELF_SLOTS[index % SHELF_SLOTS.length]);
       tote.rotation.y = Math.PI / 2;
       rackGroup.add(tote);
     }
+    addCallout(rackGroup, new THREE.Vector3(0.42, 2.5, 0), [0.32, 0.38, 0.47], RACK_INFO.label, structureColor, rackViews);
     scene.add(rackGroup);
+    const rackBounds = new THREE.Box3().setFromObject(rackGroup);
+
+    let displayedPreset: CameraPresetId | undefined;
+    let displayedTote: THREE.Group | undefined;
+    function updateVisibleHardware(view: CameraPresetId, tote: THREE.Group | undefined) {
+      if (displayedPreset === view && displayedTote === tote) return;
+      displayedPreset = view;
+      displayedTote = tote;
+      const showLane = view !== 'RACK' && view !== 'TOTE';
+      floorMesh.visible = view !== 'TOTE';
+      portalGroup.visible = locatorGroup.visible = irGroup.visible = showLane;
+      for (const group of [cartGroup, rackGroup]) {
+        group.visible = tote ? tote.parent === group : group !== cartGroup || showLane;
+        for (const part of group.children) part.visible = !tote || part === tote;
+      }
+    }
 
     // Controls & Raycaster
     const controls = new OrbitControls(camera, renderer.domElement);
@@ -630,10 +773,15 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
       pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointerNdc, camera);
-      const hits = raycaster.intersectObjects(inspectables, false);
-      if (hits.length > 0 && hits[0].object.userData.inspectInfo) {
-        setInspected(hits[0].object.userData.inspectInfo as InspectedNodeInfo);
-      }
+      const hit = raycaster.intersectObjects(inspectables, false).find(({ object }) => {
+        for (let part: THREE.Object3D | null = object; part; part = part.parent) {
+          if (!part.visible) return false;
+        }
+        return true;
+      });
+      const info = hit?.object.userData.inspectInfo as InspectedNodeInfo | undefined;
+      if (info?.totePart) handleSelectPreset('TOTE', info.id, info.totePart);
+      else if (info) setInspected(info);
     };
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
@@ -647,6 +795,8 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
       if (!container) return;
       const w = Math.max(260, container.clientWidth);
       const h = Math.max(220, container.clientHeight);
+      viewportWidth = w;
+      viewportHeight = h;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
@@ -689,13 +839,13 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
       const { cartProgressPct: pct, rfidActive: rfOn, irActive: irOn, bleOnline: bleOn } = propsRef.current;
 
       // Only Demo mode animates cart position. Live mode shows a parked layout reference.
+      const previousCartZ = currentCartZ;
       if (pct !== undefined) {
         const clampedPct = Math.max(0, Math.min(100, pct));
         const targetZ = ((clampedPct - 50) / 50) * 2.35;
-        const prevZ = currentCartZ;
         currentCartZ = THREE.MathUtils.damp(currentCartZ, targetZ, 7, dt);
         cartGroup.position.z = currentCartZ;
-        const dz = currentCartZ - prevZ;
+        const dz = currentCartZ - previousCartZ;
         for (const w of wheelMeshes) {
           w.rotation.x += dz / 0.11;
         }
@@ -722,16 +872,26 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
 
       bleLedMat.emissive.setHex(bleOn ? 0x10b981 : 0x64748b);
       bleLedMat.color.setHex(bleOn ? 0x10b981 : 0x64748b);
-      const toteCloseUp = presetTriggerRef.current.id === 'TOTE';
-      for (const label of gateLabels) label.visible = !toteCloseUp;
-      for (const label of locatorLabels) label.visible = !toteCloseUp;
-      for (const label of detailLabels) label.visible = toteCloseUp;
+      const currentPreset = presetTriggerRef.current.id;
+      const toteId = selectedToteRef.current;
+      const detailTote = currentPreset === 'TOTE' ? totesById.get(toteId) : undefined;
+      updateVisibleHardware(currentPreset, detailTote);
+      if (detailTote?.parent === cartGroup && !presetTriggerRef.current.active) {
+        const cartStep = currentCartZ - previousCartZ;
+        camera.position.z += cartStep;
+        controls.target.z += cartStep;
+      }
 
       // Smooth damped camera preset transition
       if (presetTriggerRef.current.active) {
-        const p = CAMERA_PRESETS[presetTriggerRef.current.id];
-        _camGoalPos.set(...p.pos);
-        _camGoalTarget.set(...p.target);
+        const p = CAMERA_PRESETS[currentPreset];
+        if (detailTote) {
+          detailTote.localToWorld(_camGoalPos.set(0.3, 0.28, 1.54));
+          detailTote.localToWorld(_camGoalTarget.set(0, 0.08, 0.17));
+        } else {
+          _camGoalPos.set(...p.pos);
+          _camGoalTarget.set(...p.target);
+        }
         camera.position.x = THREE.MathUtils.damp(camera.position.x, _camGoalPos.x, 6, dt);
         camera.position.y = THREE.MathUtils.damp(camera.position.y, _camGoalPos.y, 6, dt);
         camera.position.z = THREE.MathUtils.damp(camera.position.z, _camGoalPos.z, 6, dt);
@@ -741,11 +901,13 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
         if (camera.position.distanceTo(_camGoalPos) < 0.03) {
           camera.position.copy(_camGoalPos);
           controls.target.copy(_camGoalTarget);
+          controls.target.copy(_camGoalTarget);
           presetTriggerRef.current.active = false;
         }
       }
 
       controls.update();
+      updateCallouts(currentPreset, toteId);
       renderer.render(scene, camera);
 
       if (isSoftwareGl) {
@@ -776,9 +938,11 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
       bleImuTexture.dispose();
       irLensMat.dispose();
       brokenLensMat.dispose();
-      for (const label of [...gateLabels, ...locatorLabels, ...detailLabels]) {
-        label.material.map?.dispose();
-        label.material.dispose();
+      for (const { sprite, line } of callouts) {
+        sprite.material.map?.dispose();
+        sprite.material.dispose();
+        line.geometry.dispose();
+        line.material.dispose();
       }
       scene.traverse((obj) => {
         if ((obj as THREE.Mesh).isMesh) {
@@ -793,7 +957,7 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
         container.removeChild(renderer.domElement);
       }
     };
-  }, [initialPreset]);
+  }, [handleSelectPreset, initialPreset]);
 
   return (
     <section className="space-y-3" aria-label="Warehouse portal hardware and operation">
@@ -807,13 +971,15 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
             The 3D view is unavailable on this device.
           </p>
         )}
-        <span className="pointer-events-none absolute top-3 left-3 rounded-lg border border-outline bg-white/95 px-2.5 py-1 text-caption font-semibold text-slate-700">
-          {cartProgressPct === undefined ? "Hardware layout" : "Demo motion"}
-        </span>
+        {preset !== 'RACK' && (
+          <span className="pointer-events-none absolute top-3 left-3 rounded-lg border border-outline bg-white/95 px-2.5 py-1 text-caption font-semibold text-slate-700">
+            {preset === 'TOTE' ? selectedTote : cartProgressPct === undefined ? 'Hardware layout' : 'Demo motion'}
+          </span>
+        )}
       </div>
 
       {!webglUnavailable && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <div role="group" aria-label="Portal view" className="warehouse-toggle-group flex flex-wrap items-center text-caption">
             {(Object.keys(CAMERA_PRESETS) as CameraPresetId[]).map((key) => (
               <button key={key} type="button" onClick={() => handleSelectPreset(key)} aria-pressed={preset === key} className="warehouse-toggle-option">
@@ -821,9 +987,33 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
               </button>
             ))}
           </div>
+          <button type="button" onClick={() => setLabelsVisible((visible) => !visible)} aria-pressed={labelsVisible} className="warehouse-toggle-option border border-outline text-caption">
+            Labels
+          </button>
           <button type="button" onClick={() => handleSelectPreset(initialPreset)} className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-outline bg-white px-2.5 text-caption font-medium text-slate-700 hover:bg-inset" aria-label="Reset 3D camera view">
             <RotateCcw className="size-3" aria-hidden="true" /> Reset
           </button>
+        </div>
+      )}
+
+      {!webglUnavailable && preset === 'TOTE' && (
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-caption font-semibold text-slate-700">
+            Tote
+            <select className="warehouse-field" value={selectedTote} onChange={(event) => handleSelectPreset('TOTE', event.target.value, totePart)}>
+              <optgroup label="Cart">
+                {TOTE_IDS.slice(0, CART_TOTE_COUNT).map((id) => <option key={id}>{id}</option>)}
+              </optgroup>
+              <optgroup label="Rack">
+                {TOTE_IDS.slice(CART_TOTE_COUNT).map((id) => <option key={id}>{id}</option>)}
+              </optgroup>
+            </select>
+          </label>
+          <div role="group" aria-label="Inspect component" className="warehouse-toggle-group flex flex-wrap text-caption">
+            <button type="button" className="warehouse-toggle-option" aria-pressed={totePart === 'both'} onClick={() => handleSelectPreset('TOTE', selectedTote, 'both')}>Both</button>
+            <button type="button" className="warehouse-toggle-option" data-tone="accent" aria-pressed={totePart === 'rfid'} onClick={() => handleSelectPreset('TOTE', selectedTote, 'rfid')}>RFID tag</button>
+            <button type="button" className="warehouse-toggle-option" data-tone="accent" aria-pressed={totePart === 'ble'} onClick={() => handleSelectPreset('TOTE', selectedTote, 'ble')}>BLE beacon</button>
+          </div>
         </div>
       )}
 

@@ -171,11 +171,13 @@ export const AnalyticsPage: React.FC<{
 
   return (
     <div className="warehouse-stack">
-      {/* Top Right Timeframe Control */}
-      <div className="warehouse-panel warehouse-card flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
-          <span>
-            Active Scope: n = {totalPreds} · Source: {snapshot.operatingMode} ·{' '}
+      <div className="warehouse-toolbar justify-between">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="warehouse-metric-label tabular-nums">
+            {totalPreds.toLocaleString()} {totalPreds === 1 ? 'decision' : 'decisions'}
+          </span>
+          <span className="text-caption text-slate-600 tabular-nums">
+            {isLive ? 'Live readings' : 'Demo readings'} · Updated{' '}
             {new Date(snapshot.generatedAt).toLocaleTimeString('en-US', { hour12: false })}
           </span>
         </div>
@@ -187,7 +189,7 @@ export const AnalyticsPage: React.FC<{
                 aria-label="Analytics start time"
                 value={customFrom}
                 onChange={(e) => setCustomFrom(e.target.value)}
-                className="border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white"
+                className="warehouse-field"
               />
               <span className="text-slate-600">to</span>
               <input
@@ -195,7 +197,7 @@ export const AnalyticsPage: React.FC<{
                 aria-label="Analytics end time"
                 value={customTo}
                 onChange={(e) => setCustomTo(e.target.value)}
-                className="border border-slate-300 rounded-lg px-2 py-1 text-xs bg-white"
+                className="warehouse-field"
               />
             </div>
           )}
@@ -203,24 +205,22 @@ export const AnalyticsPage: React.FC<{
             aria-label="Analytics timeframe"
             value={range}
             onChange={(e) => setRange(e.target.value as AnalyticsRange)}
-            className="text-xs font-medium border border-slate-300 rounded-lg px-3 py-1.5 bg-white text-slate-800"
+            className="warehouse-field"
           >
-            <option value="LAST_15M">Last 15 Mins</option>
-            <option value="LAST_1H">Last 1 Hour</option>
-            <option value="7D">Last 7 Days</option>
-            <option value="ALL">All Recorded</option>
-            <option value="CUSTOM">Custom Range</option>
+            <option value="LAST_15M">Last 15 minutes</option>
+            <option value="LAST_1H">Last hour</option>
+            <option value="7D">Last 7 days</option>
+            <option value="ALL">All time</option>
+            <option value="CUSTOM">Custom range</option>
           </select>
         </div>
       </div>
 
       {totalPreds === 0 ? (
-        <div className="warehouse-panel p-8 text-center space-y-2 text-xs text-slate-600">
-          <div className="text-sm font-semibold text-slate-900">No Telemetry Data Available in Selected Scope (n = 0)</div>
-          <p>
-            KPIs, latency quantiles, and trend lines remain hidden until real gateway telemetry or simulation events are recorded in {snapshot.operatingMode} mode.
-          </p>
-        </div>
+        <section className="warehouse-panel px-5 py-10 text-center sm:py-14">
+          <h2 className="warehouse-subsection-title">No decisions in this time range</h2>
+          <p className="mt-2 text-xs text-slate-600">Choose a different time range or check back after new readings arrive.</p>
+        </section>
       ) : (
       <>
 
@@ -341,7 +341,7 @@ export const AnalyticsPage: React.FC<{
             </div>
           ) : (
             <div className="h-52 flex items-center justify-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-lg">
-              No trend buckets match the selected timeframe in active mode.
+              No activity to chart in this time range.
             </div>
           )}
         </div>

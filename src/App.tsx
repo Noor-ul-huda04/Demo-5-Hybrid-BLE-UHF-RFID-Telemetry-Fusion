@@ -61,11 +61,11 @@ const PAGE_HEADERS: Record<NavSection, { title: string; subtitle: string }> = {
   },
   analytics: {
     title: 'Analytics',
-    subtitle: 'Track warehouse activity',
+    subtitle: 'Track decisions and response times',
   },
   devices: {
     title: 'Devices',
-    subtitle: 'Check readers and sensors',
+    subtitle: 'Check connections and sensor readings',
   },
   settings: {
     title: 'Settings',
@@ -515,9 +515,9 @@ function AppShell() {
                     window.requestAnimationFrame(() => pageTitleRef.current?.focus());
                   }
                 }}
-                className={`relative min-h-11 w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap ${
+                className={`warehouse-nav-item relative min-h-11 w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap ${
                   active
-                    ? 'bg-selected font-semibold text-ink before:absolute before:inset-y-2.5 before:left-0 before:w-0.5 before:rounded-full before:bg-brand'
+                    ? 'font-semibold before:absolute before:inset-y-2.5 before:left-0 before:w-0.5 before:rounded-full before:bg-brand'
                     : 'text-slate-600 hover:bg-inset hover:text-ink'
                 }`}
               >
@@ -574,7 +574,10 @@ function AppShell() {
       {/* Main Content Area */}
       <div inert={mobileMenuOpen} className="flex-1 lg:pl-60 min-w-0 flex flex-col relative z-20">
         {/* Top Workspace Header */}
-        <header className="relative sm:sticky top-0 z-30 bg-canvas/95 backdrop-blur-xs border-b border-slate-200/80 px-4 sm:px-6 xl:px-8 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
+        <header
+          data-section={section}
+          className="warehouse-page-header relative z-30 flex flex-wrap items-center justify-between gap-x-5 gap-y-3 border-b px-4 py-3 sm:px-6 sm:py-4 xl:px-8"
+        >
           <div className="flex items-center gap-3 min-w-0">
             <button
               ref={navigationTriggerRef}
@@ -589,11 +592,11 @@ function AppShell() {
             </button>
             <div className="min-w-0">
               <h1 ref={pageTitleRef} tabIndex={-1} className="warehouse-page-title">{header.title}</h1>
-              <p className="mt-1 text-xs text-slate-600 sm:text-sm">{header.subtitle}</p>
+              <p className="warehouse-page-subtitle mt-1 text-xs sm:text-sm">{header.subtitle}</p>
             </div>
           </div>
 
-          <div className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto sm:gap-3">
+          <div className="relative ml-auto flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto sm:gap-3">
             {/* Canonical System Connectivity Status Indicator */}
             <button
               type="button"
@@ -624,7 +627,7 @@ function AppShell() {
             )}
 
             {/* Notifications Bell */}
-            <div ref={notifRef} className="relative">
+            <div ref={notifRef}>
               <button
                 type="button"
                 aria-label="Notifications"
@@ -644,9 +647,9 @@ function AppShell() {
               </button>
 
               {showNotifications && (
-                <div className="absolute right-0 mt-1.5 w-[min(20rem,calc(100vw-4.75rem))] warehouse-panel shadow-lg z-40 overflow-hidden">
-                  <div className="px-3.5 py-2.5 border-b border-slate-200 flex items-center justify-between text-xs">
-                    <span className="font-semibold text-slate-900">Alerts &amp; Exceptions ({totalNotifs})</span>
+                <div className="absolute top-full right-0 z-40 mt-2 w-[min(21rem,calc(100vw-2rem))] warehouse-panel overflow-hidden shadow-lg">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-outline px-4 py-3 text-xs">
+                    <span className="font-semibold text-ink">Alerts and exceptions ({totalNotifs})</span>
                     <button
                       type="button"
                       onClick={() => {
@@ -655,7 +658,7 @@ function AppShell() {
                       }}
                       className="text-accent font-medium hover:underline"
                     >
-                      View Events
+                      View events
                     </button>
                   </div>
                   <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 text-xs">
@@ -719,7 +722,7 @@ function AppShell() {
             </div>
 
             {/* Profile & Role View Button */}
-            <div ref={profileRef} className="relative">
+            <div ref={profileRef}>
               <button
                 type="button"
                 aria-label="User profile and role view"
@@ -737,7 +740,7 @@ function AppShell() {
               </button>
 
               {showProfile && (
-                <div className="absolute right-0 mt-1.5 w-[min(18rem,calc(100vw-2rem))] warehouse-panel shadow-lg z-40 p-3.5 text-xs space-y-3">
+                <div className="absolute top-full right-0 z-40 mt-2 w-[min(18rem,calc(100vw-2rem))] warehouse-panel space-y-3 p-4 text-xs shadow-lg">
                   <div>
                     <div className="font-semibold text-slate-900">
                       {session.operatorName || 'Unauthenticated Viewer'}
@@ -823,7 +826,7 @@ function AppShell() {
         </header>
 
         {/* Main Viewport */}
-        <main id="workspace-content" tabIndex={-1} className="warehouse-content warehouse-stack flex-1 min-w-0 max-w-[1440px] w-full mx-auto sm:scroll-mt-32">
+        <main id="workspace-content" tabIndex={-1} className="warehouse-content warehouse-stack flex-1 min-w-0 max-w-[1440px] w-full mx-auto">
           {errorBanner && (
             <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-xs text-red-800 flex items-center justify-between">
               <span role="status" className="min-w-0 [overflow-wrap:anywhere]">{errorBanner.trimStart().startsWith("{") ? "Could not update readings. Please try again." : errorBanner}</span>

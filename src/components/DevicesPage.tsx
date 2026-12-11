@@ -234,7 +234,7 @@ export const DevicesPage: React.FC<{
           type="button"
           disabled={probing}
           onClick={handleProbe}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          className="warehouse-secondary"
         >
           <Cpu className="w-3.5 h-3.5" />
           {probing ? 'Probing...' : 'Probe Hardware'}
@@ -243,7 +243,7 @@ export const DevicesPage: React.FC<{
           type="button"
           disabled={refreshingLive}
           onClick={onRefreshLive}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+          className="warehouse-secondary"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${refreshingLive ? 'animate-spin' : ''}`} />
           Refresh readings
@@ -251,16 +251,16 @@ export const DevicesPage: React.FC<{
         <button
           type="button"
           onClick={() => setShowModal(true)}
-          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-medium rounded-lg bg-action text-white hover:bg-action-hover"
+          className="warehouse-primary inline-flex min-h-10 items-center gap-2 px-4 text-xs"
         >
           <Plus className="w-3.5 h-3.5" />
-          Add Device
+          Add device
         </button>
       </div>
 
       {/* Main Split: Devices Table + Portal Topology */}
-      <div className="warehouse-grid grid grid-cols-1 xl:grid-cols-12 items-stretch">
-        <div className="xl:col-span-7 min-w-0 warehouse-panel warehouse-card space-y-5">
+      <div className="warehouse-grid grid grid-cols-1 2xl:grid-cols-12 items-stretch">
+        <div className="2xl:col-span-8 min-w-0 warehouse-panel warehouse-card space-y-5">
           <div className="flex items-center justify-between">
             <h2 className="warehouse-section-title">Devices</h2>
             <span className="text-xs text-slate-500">
@@ -268,16 +268,16 @@ export const DevicesPage: React.FC<{
             </span>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs text-left border-collapse">
+          <div tabIndex={0} role="region" aria-label="Device list" className="overflow-x-auto rounded-lg">
+            <table className="warehouse-table">
               <thead>
                 <tr className="border-b border-slate-200 text-slate-500 font-semibold">
-                  <th className="py-2.5 pr-3">Device</th>
+                  <th className="py-2.5 px-3">Device</th>
                   <th className="py-2.5 px-3">Type</th>
                   <th className="py-2.5 px-3">Model</th>
                   <th className="py-2.5 px-3">IP / ID</th>
                   <th className="py-2.5 px-3">Status</th>
-                  <th className="py-2.5 pl-3 text-right">Last Seen</th>
+                  <th className="py-2.5 px-3 text-right">Last seen</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -289,7 +289,7 @@ export const DevicesPage: React.FC<{
                       onClick={() => row.apiKey && void handleSelectApi(row.apiKey)}
                       className={row.apiKey ? 'cursor-pointer hover:bg-accent-tint/50' : 'hover:bg-slate-50'}
                     >
-                      <td className="py-3 pr-3 font-medium text-slate-900 whitespace-nowrap">
+                      <td className="py-3 px-3 font-medium text-slate-900 whitespace-nowrap">
                         <span className="inline-flex items-center gap-2">
                           <Icon className="w-4 h-4 text-slate-600 shrink-0" />
                           <span>{row.name}</span>
@@ -311,7 +311,7 @@ export const DevicesPage: React.FC<{
                           </span>
                         )}
                       </td>
-                      <td className="py-3 pl-3 text-right text-slate-600 whitespace-nowrap">
+                      <td className="py-3 px-3 text-right text-slate-600 whitespace-nowrap">
                         {row.lastSeen}
                       </td>
                     </tr>
@@ -323,11 +323,8 @@ export const DevicesPage: React.FC<{
         </div>
 
         {/* Right: 3D Portal Topology */}
-        <div className="xl:col-span-5 min-w-0 warehouse-panel warehouse-card flex flex-col justify-between gap-4">
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="warehouse-section-title">Dock door view</h2>
-            <span className="text-xs text-slate-500">ANT-1..4 · IR-1/2 · 2.5m Rack</span>
-          </div>
+        <div className="2xl:col-span-4 min-w-0 warehouse-panel warehouse-card flex flex-col justify-between gap-4">
+          <h2 className="warehouse-section-title">Dock-door topology</h2>
           <div className="flex-1">
             <Warehouse3DScene
               showTopologyLabels={true}
@@ -547,8 +544,8 @@ export const DevicesPage: React.FC<{
             ) : (
               <div className="overflow-x-auto max-h-96 overflow-y-auto">
                 {activeApi === 'rfid_latest' && (
-                  <table className="w-full text-xs text-left border-collapse">
-                    <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                  <table className="warehouse-table">
+                    <thead className="sticky top-0">
                       <tr>
                         <th className="py-2 px-3">EPC</th>
                         <th className="py-2 px-3">Antenna</th>
@@ -587,8 +584,8 @@ export const DevicesPage: React.FC<{
                 )}
 
                 {activeApi === 'rfid_history' && (
-                  <table className="w-full text-xs text-left border-collapse">
-                    <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                  <table className="warehouse-table">
+                    <thead className="sticky top-0">
                       <tr>
                         <th className="py-2 px-3">Received At</th>
                         <th className="py-2 px-3">Reader Serials</th>
@@ -621,8 +618,8 @@ export const DevicesPage: React.FC<{
                 )}
 
                 {activeApi === 'ble_latest' && (
-                  <table className="w-full text-xs text-left border-collapse">
-                    <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                  <table className="warehouse-table">
+                    <thead className="sticky top-0">
                       <tr>
                         <th className="py-2 px-3">DMAC</th>
                         <th className="py-2 px-3">Frame Type</th>
@@ -667,8 +664,8 @@ export const DevicesPage: React.FC<{
                 )}
 
                 {activeApi === 'ble_history' && (
-                  <table className="w-full text-xs text-left border-collapse">
-                    <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                  <table className="warehouse-table">
+                    <thead className="sticky top-0">
                       <tr>
                         <th className="py-2 px-3">Received At</th>
                         <th className="py-2 px-3">Gateway MAC</th>
@@ -717,7 +714,7 @@ export const DevicesPage: React.FC<{
             </div>
             <form onSubmit={handleAddDevice} className="space-y-3 text-xs">
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Device Type</label>
+                <label className="block font-medium text-slate-700 mb-1">Device type</label>
                 <select
                   value={deviceType}
                   onChange={(e) => {
@@ -738,7 +735,7 @@ export const DevicesPage: React.FC<{
                 </select>
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">IP Address / Host</label>
+                <label className="block font-medium text-slate-700 mb-1">IP address or host</label>
                 <input
                   required
                   type="text"

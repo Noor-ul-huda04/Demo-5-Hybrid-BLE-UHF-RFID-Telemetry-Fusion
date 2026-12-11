@@ -118,12 +118,12 @@ export const DashboardPage: React.FC<{
       {/* Top 5 KPI Cards (Hidden when zero telemetry events exist; shows Guided Onboarding instead) */}
       {hasPredictions ? (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-4">
-        <div className="warehouse-panel relative min-h-32 bg-inset p-4 pt-5">
+        <div className="warehouse-panel relative min-h-32 p-4 pt-5">
           <div className="absolute top-3 right-3 w-8 h-8 rounded-lg bg-accent-tint text-accent flex items-center justify-center shrink-0">
             <Radio className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <div className="pr-8 text-xs font-semibold text-ink">RFID reads</div>
+            <div className="warehouse-metric-label min-h-[2lh] pr-8">RFID reads</div>
             <div className="mt-2 warehouse-metric">
               {isLive ? (rfidEp?.ok ? liveGateway.rfidLatest.totalReads.toLocaleString() : '—') : kpis.totalRfidReads.toLocaleString()}
             </div>
@@ -137,12 +137,12 @@ export const DashboardPage: React.FC<{
           </div>
         </div>
 
-        <div className="warehouse-panel relative min-h-32 bg-inset p-4 pt-5">
+        <div className="warehouse-panel relative min-h-32 p-4 pt-5">
           <div className="absolute top-3 right-3 w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
             <CheckCircle2 className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <div className="pr-8 text-xs font-semibold text-ink">Accepted crossings</div>
+            <div className="warehouse-metric-label min-h-[2lh] pr-8">Accepted crossings</div>
             <div className="mt-2 warehouse-metric">
               {verifiedCount.toLocaleString()}
             </div>
@@ -152,12 +152,12 @@ export const DashboardPage: React.FC<{
           </div>
         </div>
 
-        <div className="warehouse-panel relative min-h-32 bg-inset p-4 pt-5">
+        <div className="warehouse-panel relative min-h-32 p-4 pt-5">
           <div className="absolute top-3 right-3 w-8 h-8 rounded-lg bg-red-50 text-red-600 flex items-center justify-center shrink-0">
             <ShieldX className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <div className="pr-8 text-xs font-semibold text-ink">Rejected events</div>
+            <div className="warehouse-metric-label min-h-[2lh] pr-8">Rejected events</div>
             <div className="mt-2 warehouse-metric">
               {strayCount.toLocaleString()}
             </div>
@@ -167,12 +167,12 @@ export const DashboardPage: React.FC<{
           </div>
         </div>
 
-        <div className="warehouse-panel relative min-h-32 bg-inset p-4 pt-5">
+        <div className="warehouse-panel relative min-h-32 p-4 pt-5">
           <div className="absolute top-3 right-3 w-8 h-8 rounded-lg bg-sky-50 text-accent flex items-center justify-center shrink-0">
             <Clock className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <div className="pr-8 text-xs font-semibold text-ink">Average response time</div>
+            <div className="warehouse-metric-label min-h-[2lh] pr-8">Average response time</div>
             <div className="mt-2 warehouse-metric">
               {summary.meanLatencyMs === null ? '—' : fmtLatencyMs(summary.meanLatencyMs)}
             </div>
@@ -182,12 +182,12 @@ export const DashboardPage: React.FC<{
           </div>
         </div>
 
-        <div className="warehouse-panel relative min-h-32 bg-inset p-4 pt-5">
+        <div className="warehouse-panel relative min-h-32 p-4 pt-5">
           <div className="absolute top-3 right-3 w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
             <Activity className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <div className="pr-8 text-xs font-semibold text-ink">Sensor reliability</div>
+            <div className="warehouse-metric-label min-h-[2lh] pr-8">Sensor reliability</div>
             <div className="mt-2 warehouse-metric">
               {formatPercent(summary.meanReliabilityPct)}
             </div>
@@ -254,7 +254,7 @@ export const DashboardPage: React.FC<{
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="warehouse-section-title">
-                Dock-Door Portal <span className="font-normal text-slate-500">· Real-time</span>
+                Dock-door portal <span className="font-normal text-slate-500">· Real-time</span>
               </h2>
               {isLive && (
                 <div className="text-caption text-slate-500 mt-0.5">
@@ -265,7 +265,7 @@ export const DashboardPage: React.FC<{
             <button
               type="button"
               onClick={() => onNavigate('devices')}
-              className="warehouse-primary shrink-0 px-3 py-2 text-xs"
+              className="warehouse-secondary shrink-0"
             >
               View portal
             </button>
@@ -523,7 +523,7 @@ export const DashboardPage: React.FC<{
             <div>
               <h2 className="warehouse-section-title">Reads by antenna</h2>
               <p className="text-caption text-slate-500 mt-0.5">
-                Moving Crossing Reads vs Stationary Stray Reads · Mean RSSI
+                Reads from moving and stationary tags · Average signal strength
               </p>
             </div>
             <div className="flex items-center gap-3 text-caption text-slate-600">

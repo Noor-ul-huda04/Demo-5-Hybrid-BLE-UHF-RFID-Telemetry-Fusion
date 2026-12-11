@@ -219,13 +219,13 @@ export const EventsPage: React.FC<{
           </div>
           {tab === 'HISTORY_RFID' && snapshot.liveGateway.rfidHistory.staleFromCache && (
             <span className="mb-1.5 px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-caption font-semibold">
-              Cached Historical Records
+              Saved RFID history
             </span>
           )}
         </div>
 
         {/* Filters Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="warehouse-toolbar justify-between">
           <div className="flex min-w-0 flex-wrap items-center gap-3 flex-1">
             <div className="relative">
               <Calendar aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-500" />
@@ -238,8 +238,8 @@ export const EventsPage: React.FC<{
                 <option value="LAST_15M">Last 15 minutes</option>
                 <option value="LAST_1H">Last hour</option>
                 <option value="TODAY">Today</option>
-                <option value="ALL">All Recorded</option>
-                <option value="CUSTOM">Custom Range</option>
+                <option value="ALL">All time</option>
+                <option value="CUSTOM">Custom range</option>
               </select>
             </div>
 
@@ -271,10 +271,10 @@ export const EventsPage: React.FC<{
                   onChange={(e) => setDirectionFilter(e.target.value as 'ALL' | 'INBOUND' | 'OUTBOUND' | 'NONE')}
                   className="warehouse-field"
                 >
-                  <option value="ALL">All Directions</option>
-                  <option value="INBOUND">IN (Inbound)</option>
-                  <option value="OUTBOUND">OUT (Outbound)</option>
-                  <option value="NONE">Stationary (—)</option>
+                  <option value="ALL">All directions</option>
+                  <option value="INBOUND">Inbound</option>
+                  <option value="OUTBOUND">Outbound</option>
+                  <option value="NONE">Stationary</option>
                 </select>
 
                 <select
@@ -283,10 +283,10 @@ export const EventsPage: React.FC<{
                   onChange={(e) => setLocationFilter(e.target.value)}
                   className="warehouse-field"
                 >
-                  <option value="ALL">All Locations</option>
-                  <option value="PORTAL_TRANSIT">Portal Transit</option>
-                  <option value="DOCK_STAGING">Dock Portal</option>
-                  <option value="AISLE_OUTBOUND">Outbound Aisle</option>
+                  <option value="ALL">All locations</option>
+                  <option value="PORTAL_TRANSIT">Portal transit</option>
+                  <option value="DOCK_STAGING">Dock door</option>
+                  <option value="AISLE_OUTBOUND">Outbound aisle</option>
                   <option value="STEEL_RACK_2_5M">Rack A</option>
                 </select>
               </>
@@ -352,8 +352,8 @@ export const EventsPage: React.FC<{
         {/* Table Content */}
         {tab === 'HISTORY_RFID' ? (
           <div tabIndex={0} role="region" aria-label="RFID history results" className="max-h-[420px] overflow-auto rounded-lg border border-slate-200">
-            <table className="w-full text-xs text-left border-collapse">
-              <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+            <table className="warehouse-table">
+              <thead className="sticky top-0">
                 <tr>
                   <th className="py-2.5 px-4">Timestamp</th>
                   <th className="py-2.5 px-3">EPC (UHF)</th>
@@ -388,8 +388,8 @@ export const EventsPage: React.FC<{
           </div>
         ) : (
           <div tabIndex={0} role="region" aria-label="Event results" className="max-h-[380px] overflow-auto rounded-lg border border-slate-200">
-            <table className="w-full text-xs text-left border-collapse">
-              <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+            <table className="warehouse-table">
+              <thead className="sticky top-0">
                 <tr>
                   <th className="py-2.5 px-4">Time</th>
                   <th className="py-2.5 px-3">Tote ID</th>

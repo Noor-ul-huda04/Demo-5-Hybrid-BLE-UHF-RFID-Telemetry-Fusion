@@ -268,7 +268,7 @@ export const SettingsPage: React.FC<{
   return (
     <div className="warehouse-panel warehouse-card warehouse-stack">
       {/* Sub-navigation Tabs */}
-      <div role="group" aria-label="Settings sections" className="flex flex-wrap items-center gap-2 border-b border-outline pb-4 text-xs">
+      <div role="group" aria-label="Settings sections" className="warehouse-toggle-group flex flex-wrap items-center text-xs">
         {(
           [
             { id: 'SYSTEM', label: 'System' },
@@ -497,7 +497,7 @@ export const SettingsPage: React.FC<{
             <div className="border-t border-slate-200 pt-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h2 className="warehouse-subsection-title">Demo Simulation Controls</h2>
+                  <h2 className="warehouse-subsection-title">Demo controls</h2>
                   <div className="text-slate-500">Last action: {snapshot.simulationState.lastActionLabel}</div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -554,7 +554,7 @@ export const SettingsPage: React.FC<{
             <h3 className="warehouse-subsection-title">Sensor limits</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Shock Threshold (G)</label>
+                <label className="block font-medium text-slate-700 mb-1">Shock threshold (g)</label>
                 <input
                   type="number"
                   step="0.1"
@@ -572,7 +572,7 @@ export const SettingsPage: React.FC<{
                 />
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">Temp Deviation (°C)</label>
+                <label className="block font-medium text-slate-700 mb-1">Temperature deviation (°C)</label>
                 <input
                   type="number"
                   step="0.5"
@@ -590,7 +590,7 @@ export const SettingsPage: React.FC<{
                 />
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">BLE Stale Window (s)</label>
+                <label className="block font-medium text-slate-700 mb-1">BLE reading age limit (s)</label>
                 <input
                   type="number"
                   value={Number.isFinite(config.systemSettings.bleStaleThresholdSec) ? config.systemSettings.bleStaleThresholdSec : 6}
@@ -607,7 +607,7 @@ export const SettingsPage: React.FC<{
                 />
               </div>
               <div>
-                <label className="block font-medium text-slate-700 mb-1">RF Noise Floor (dBm)</label>
+                <label className="block font-medium text-slate-700 mb-1">RF noise floor (dBm)</label>
                 <input
                   type="number"
                   value={Number.isFinite(config.systemSettings.rfNoiseFloorDbm) ? config.systemSettings.rfNoiseFloorDbm : -82}
@@ -887,7 +887,7 @@ export const SettingsPage: React.FC<{
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="font-medium text-slate-700">UHF RFID Latest URL</label>
+                <label className="font-medium text-slate-700">Latest RFID readings URL</label>
                 {onInspectApi && (
                   <button
                     type="button"
@@ -912,7 +912,7 @@ export const SettingsPage: React.FC<{
             </div>
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="font-medium text-slate-700">UHF RFID History URL</label>
+                <label className="font-medium text-slate-700">RFID history URL</label>
                 {onInspectApi && (
                   <button
                     type="button"
@@ -937,7 +937,7 @@ export const SettingsPage: React.FC<{
             </div>
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="font-medium text-slate-700">BLE Latest URL</label>
+                <label className="font-medium text-slate-700">Latest BLE readings URL</label>
                 {onInspectApi && (
                   <button
                     type="button"
@@ -962,7 +962,7 @@ export const SettingsPage: React.FC<{
             </div>
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="font-medium text-slate-700">BLE History URL</label>
+                <label className="font-medium text-slate-700">BLE history URL</label>
                 {onInspectApi && (
                   <button
                     type="button"
@@ -1052,7 +1052,7 @@ export const SettingsPage: React.FC<{
                 </button>
               </div>
               <div className="overflow-x-auto border border-slate-200 rounded-lg">
-                <table className="w-full text-left border-collapse">
+                <table className="warehouse-table">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
                     <tr>
                       <th className="py-2.5 px-4">Operator</th>

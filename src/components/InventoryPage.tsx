@@ -210,7 +210,7 @@ export const InventoryPage: React.FC<{
           <button
             type="button"
             onClick={() => setShowImportModal(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+            className="warehouse-secondary whitespace-nowrap"
           >
             <Upload className="w-3.5 h-3.5" />
             Import
@@ -218,7 +218,7 @@ export const InventoryPage: React.FC<{
           <button
             type="button"
             onClick={() => void downloadWithAuth('/api/export?dataset=totes&format=csv', 'demo5_totes.csv')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 whitespace-nowrap"
+            className="warehouse-secondary whitespace-nowrap"
           >
             <Download className="w-3.5 h-3.5" />
             Export
@@ -233,7 +233,7 @@ export const InventoryPage: React.FC<{
             <Box className="w-4 h-4" />
           </div>
           <div>
-            <div className="text-xs text-slate-500">Total Totes</div>
+            <div className="warehouse-metric-label">Total totes</div>
             <div className="warehouse-metric">{snapshot.totes.length}</div>
           </div>
         </div>
@@ -243,7 +243,7 @@ export const InventoryPage: React.FC<{
             <PlayCircle className="w-4 h-4" />
           </div>
           <div>
-            <div className="text-xs text-slate-500">Moving</div>
+            <div className="warehouse-metric-label">Moving</div>
             <div className="warehouse-metric">{movingCount}</div>
           </div>
         </div>
@@ -253,7 +253,7 @@ export const InventoryPage: React.FC<{
             <PauseCircle className="w-4 h-4" />
           </div>
           <div>
-            <div className="text-xs text-slate-500">Stationary</div>
+            <div className="warehouse-metric-label">Stationary</div>
             <div className="warehouse-metric">{stationaryCount}</div>
           </div>
         </div>
@@ -263,7 +263,7 @@ export const InventoryPage: React.FC<{
             <MapPin className="w-4 h-4" />
           </div>
           <div>
-            <div className="text-xs text-slate-500">At Dock Portal</div>
+            <div className="warehouse-metric-label">At the dock door</div>
             <div className="warehouse-metric">{dockCount}</div>
           </div>
         </div>
@@ -273,7 +273,7 @@ export const InventoryPage: React.FC<{
             <Server className="w-4 h-4" />
           </div>
           <div>
-            <div className="text-xs text-slate-500">On Rack</div>
+            <div className="warehouse-metric-label">On the rack</div>
             <div className="warehouse-metric">{rackCount}</div>
           </div>
         </div>
@@ -282,8 +282,8 @@ export const InventoryPage: React.FC<{
       {/* Inventory Table */}
       <div className="warehouse-panel overflow-hidden">
         <div tabIndex={0} role="region" aria-label="Inventory results" className="max-h-[540px] overflow-auto focus-visible:outline-offset-[-2px]">
-          <table className="w-full text-xs text-left border-collapse">
-            <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+          <table className="warehouse-table">
+            <thead className="sticky top-0">
               <tr>
                 <th className="py-2.5 px-4 w-10">
                   <input
