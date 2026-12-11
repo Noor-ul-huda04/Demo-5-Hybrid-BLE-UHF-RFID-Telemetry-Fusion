@@ -35,13 +35,13 @@ def clamp(value, lower, upper):
     return round(max(lower, min(upper, value)), 4)
 
 
-def generate_sessions(split):
-    rng = Random(SEEDS[split])
+def generate_sessions(split, *, seed=None, session_count=None, group_prefix='SYNTH'):
+    rng = Random(SEEDS[split] if seed is None else seed)
     profiles = PROFILES + (TEST_ONLY_PROFILE,) if split == 'TEST' else PROFILES
     noise = 1.30 if split == 'TEST' else 1.0
     records = []
-    for session in range(SESSION_COUNTS[split]):
-        group = f'SYNTH-{split}-{session + 1:03d}'
+    for session in range(SESSION_COUNTS[split] if session_count is None else session_count):
+        group = f'{group_prefix}-{split}-{session + 1:03d}'
         profile = profiles[session % len(profiles)]
         weak_rfid = profile == 'weak_rfid'
         reflective = profile == 'reflective_rack'

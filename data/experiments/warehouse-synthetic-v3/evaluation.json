@@ -1,0 +1,1602 @@
+{
+  "modelVersion": "gbdt-fusion-synthetic-v3",
+  "dataset": {
+    "datasetVersionId": "SYNTH-WAREHOUSE-V3",
+    "createdAt": "2026-12-09T17:46:41.180658+00:00",
+    "sourceFilter": "SYNTHETIC_EXPERIMENT",
+    "splits": {
+      "TRAIN": {
+        "events": 1764,
+        "sessions": 196,
+        "classCounts": {
+          "GENUINE_CROSSING": 588,
+          "STATIONARY_STRAY": 588,
+          "UNCERTAIN": 588
+        },
+        "sourceCounts": {
+          "SYNTHETIC_EXPERIMENT": 1764
+        }
+      },
+      "VALIDATION": {
+        "events": 630,
+        "sessions": 70,
+        "classCounts": {
+          "GENUINE_CROSSING": 210,
+          "STATIONARY_STRAY": 210,
+          "UNCERTAIN": 210
+        },
+        "sourceCounts": {
+          "SYNTHETIC_EXPERIMENT": 630
+        }
+      },
+      "TEST": {
+        "events": 1152,
+        "sessions": 128,
+        "classCounts": {
+          "GENUINE_CROSSING": 384,
+          "STATIONARY_STRAY": 384,
+          "UNCERTAIN": 384
+        },
+        "sourceCounts": {
+          "SYNTHETIC_EXPERIMENT": 1152
+        }
+      }
+    },
+    "generation": {
+      "TRAIN": {
+        "seed": 327641,
+        "session_count": 196
+      },
+      "VALIDATION": {
+        "seed": 446869,
+        "session_count": 70
+      },
+      "TEST": {
+        "seed": 581221,
+        "session_count": 128
+      }
+    },
+    "testOnlyProfile": "dual_sensor_dropout"
+  },
+  "selectionRule": "0.8 \u00d7 validation macro F1 + 0.2 \u00d7 worst-profile validation macro F1 \u2212 0.25 \u00d7 validation false acceptance rate.",
+  "trials": [
+    {
+      "hyperparameters": {
+        "nEstimators": 24,
+        "learningRate": 0.1,
+        "maxDepth": 2,
+        "minSamplesLeaf": 18,
+        "l2Regularization": 5
+      },
+      "selectionScore": 0.68523,
+      "accuracy": 0.7587,
+      "macroF1": 0.7471,
+      "worstProfileMacroF1": 0.649,
+      "falseAcceptanceRate": 0.169
+    },
+    {
+      "hyperparameters": {
+        "nEstimators": 44,
+        "learningRate": 0.08,
+        "maxDepth": 2,
+        "minSamplesLeaf": 16,
+        "l2Regularization": 5
+      },
+      "selectionScore": 0.6914450000000001,
+      "accuracy": 0.7635,
+      "macroF1": 0.7528,
+      "worstProfileMacroF1": 0.6484,
+      "falseAcceptanceRate": 0.1619
+    },
+    {
+      "hyperparameters": {
+        "nEstimators": 42,
+        "learningRate": 0.08,
+        "maxDepth": 3,
+        "minSamplesLeaf": 16,
+        "l2Regularization": 5
+      },
+      "selectionScore": 0.69298,
+      "accuracy": 0.7635,
+      "macroF1": 0.7531,
+      "worstProfileMacroF1": 0.646,
+      "falseAcceptanceRate": 0.1548
+    },
+    {
+      "hyperparameters": {
+        "nEstimators": 64,
+        "learningRate": 0.065,
+        "maxDepth": 3,
+        "minSamplesLeaf": 18,
+        "l2Regularization": 6
+      },
+      "selectionScore": 0.70706,
+      "accuracy": 0.773,
+      "macroF1": 0.762,
+      "worstProfileMacroF1": 0.6748,
+      "falseAcceptanceRate": 0.15
+    },
+    {
+      "hyperparameters": {
+        "nEstimators": 60,
+        "learningRate": 0.06,
+        "maxDepth": 4,
+        "minSamplesLeaf": 22,
+        "l2Regularization": 7
+      },
+      "selectionScore": 0.6973200000000002,
+      "accuracy": 0.7683,
+      "macroF1": 0.7596,
+      "worstProfileMacroF1": 0.6297,
+      "falseAcceptanceRate": 0.1452
+    }
+  ],
+  "selected": {
+    "hyperparameters": {
+      "nEstimators": 64,
+      "learningRate": 0.065,
+      "maxDepth": 3,
+      "minSamplesLeaf": 18,
+      "l2Regularization": 6
+    },
+    "selectionScore": 0.70706,
+    "accuracy": 0.773,
+    "macroF1": 0.762,
+    "worstProfileMacroF1": 0.6748,
+    "falseAcceptanceRate": 0.15
+  },
+  "training": {
+    "sampleCount": 1764,
+    "accuracy": 0.7857,
+    "macroF1": 0.7754,
+    "falseAcceptanceRate": 0.1514,
+    "falseRejectionRate": 0.0901
+  },
+  "validation": {
+    "sampleCount": 630,
+    "accuracy": 0.773,
+    "macroF1": 0.762,
+    "falseAcceptanceRate": 0.15,
+    "falseRejectionRate": 0.1
+  },
+  "test": {
+    "modelVersion": "gbdt-fusion-synthetic-v3",
+    "runId": "gbdt-fusion-synthetic-v3",
+    "splitName": "TEST",
+    "sampleCount": 1152,
+    "accuracy": 0.7144,
+    "macroPrecision": 0.7137,
+    "macroRecall": 0.7144,
+    "macroF1": 0.702,
+    "falseAcceptanceRate": 0.1797,
+    "falseRejectionRate": 0.1641,
+    "confusionMatrix": {
+      "labels": [
+        "GENUINE_CROSSING",
+        "STATIONARY_STRAY",
+        "UNCERTAIN"
+      ],
+      "matrix": [
+        [
+          321,
+          28,
+          35
+        ],
+        [
+          21,
+          325,
+          38
+        ],
+        [
+          117,
+          90,
+          177
+        ]
+      ]
+    },
+    "perClass": [
+      {
+        "label": "GENUINE_CROSSING",
+        "support": 384,
+        "precision": 0.6993,
+        "recall": 0.8359,
+        "f1Score": 0.7616
+      },
+      {
+        "label": "STATIONARY_STRAY",
+        "support": 384,
+        "precision": 0.7336,
+        "recall": 0.8464,
+        "f1Score": 0.786
+      },
+      {
+        "label": "UNCERTAIN",
+        "support": 384,
+        "precision": 0.708,
+        "recall": 0.4609,
+        "f1Score": 0.5584
+      }
+    ],
+    "confidenceIntervals": {
+      "accuracy": {
+        "estimate": 0.7144,
+        "lower": 0.6876,
+        "upper": 0.7397,
+        "sampleCount": 1152
+      },
+      "far": {
+        "estimate": 0.1797,
+        "lower": 0.1541,
+        "upper": 0.2084,
+        "sampleCount": 768
+      },
+      "frr": {
+        "estimate": 0.1641,
+        "lower": 0.1304,
+        "upper": 0.2044,
+        "sampleCount": 384
+      }
+    },
+    "brierScore": 0.1328,
+    "ece": 0.0509,
+    "calibrationBins": [
+      {
+        "binLabel": "0.00-0.55",
+        "meanPredictedConf": 0.4732,
+        "empiricalAccuracy": 0.5161,
+        "count": 310
+      },
+      {
+        "binLabel": "0.55-0.75",
+        "meanPredictedConf": 0.659,
+        "empiricalAccuracy": 0.7021,
+        "count": 470
+      },
+      {
+        "binLabel": "0.75-0.90",
+        "meanPredictedConf": 0.8096,
+        "empiricalAccuracy": 0.877,
+        "count": 317
+      },
+      {
+        "binLabel": "0.90-1.00",
+        "meanPredictedConf": 0.9325,
+        "empiricalAccuracy": 1.0,
+        "count": 55
+      }
+    ],
+    "abstentionCurve": [
+      {
+        "confidenceThreshold": 0.4,
+        "coverage": 0.9696,
+        "acceptedCount": 1117,
+        "totalCount": 1152,
+        "accuracyOnAccepted": 0.7261,
+        "macroF1OnAccepted": 0.7129
+      },
+      {
+        "confidenceThreshold": 0.55,
+        "coverage": 0.7309,
+        "acceptedCount": 842,
+        "totalCount": 1152,
+        "accuracyOnAccepted": 0.7874,
+        "macroF1OnAccepted": 0.7717
+      },
+      {
+        "confidenceThreshold": 0.65,
+        "coverage": 0.5556,
+        "acceptedCount": 640,
+        "totalCount": 1152,
+        "accuracyOnAccepted": 0.825,
+        "macroF1OnAccepted": 0.8066
+      },
+      {
+        "confidenceThreshold": 0.75,
+        "coverage": 0.3229,
+        "acceptedCount": 372,
+        "totalCount": 1152,
+        "accuracyOnAccepted": 0.8952,
+        "macroF1OnAccepted": 0.889
+      },
+      {
+        "confidenceThreshold": 0.85,
+        "coverage": 0.1042,
+        "acceptedCount": 120,
+        "totalCount": 1152,
+        "accuracyOnAccepted": 0.975,
+        "macroF1OnAccepted": 0.9059
+      },
+      {
+        "confidenceThreshold": 0.92,
+        "coverage": 0.0304,
+        "acceptedCount": 35,
+        "totalCount": 1152,
+        "accuracyOnAccepted": 1.0,
+        "macroF1OnAccepted": 1.0
+      }
+    ],
+    "evaluatedAt": "2026-12-09T17:46:40.392250+00:00"
+  },
+  "testByProfile": {
+    "normal": {
+      "modelVersion": "gbdt-fusion-synthetic-v3",
+      "runId": "gbdt-fusion-synthetic-v3",
+      "splitName": "normal",
+      "sampleCount": 144,
+      "accuracy": 0.7708,
+      "macroPrecision": 0.786,
+      "macroRecall": 0.7708,
+      "macroF1": 0.7578,
+      "falseAcceptanceRate": 0.1354,
+      "falseRejectionRate": 0.0833,
+      "confusionMatrix": {
+        "labels": [
+          "GENUINE_CROSSING",
+          "STATIONARY_STRAY",
+          "UNCERTAIN"
+        ],
+        "matrix": [
+          [
+            44,
+            3,
+            1
+          ],
+          [
+            2,
+            43,
+            3
+          ],
+          [
+            11,
+            13,
+            24
+          ]
+        ]
+      },
+      "perClass": [
+        {
+          "label": "GENUINE_CROSSING",
+          "support": 48,
+          "precision": 0.7719,
+          "recall": 0.9167,
+          "f1Score": 0.8381
+        },
+        {
+          "label": "STATIONARY_STRAY",
+          "support": 48,
+          "precision": 0.7288,
+          "recall": 0.8958,
+          "f1Score": 0.8037
+        },
+        {
+          "label": "UNCERTAIN",
+          "support": 48,
+          "precision": 0.8571,
+          "recall": 0.5,
+          "f1Score": 0.6316
+        }
+      ],
+      "confidenceIntervals": {
+        "accuracy": {
+          "estimate": 0.7708,
+          "lower": 0.6957,
+          "upper": 0.8319,
+          "sampleCount": 144
+        },
+        "far": {
+          "estimate": 0.1354,
+          "lower": 0.0809,
+          "upper": 0.218,
+          "sampleCount": 96
+        },
+        "frr": {
+          "estimate": 0.0833,
+          "lower": 0.0329,
+          "upper": 0.1955,
+          "sampleCount": 48
+        }
+      },
+      "brierScore": 0.1153,
+      "ece": 0.0662,
+      "calibrationBins": [
+        {
+          "binLabel": "0.00-0.55",
+          "meanPredictedConf": 0.4939,
+          "empiricalAccuracy": 0.5926,
+          "count": 27
+        },
+        {
+          "binLabel": "0.55-0.75",
+          "meanPredictedConf": 0.6567,
+          "empiricalAccuracy": 0.66,
+          "count": 50
+        },
+        {
+          "binLabel": "0.75-0.90",
+          "meanPredictedConf": 0.8112,
+          "empiricalAccuracy": 0.9167,
+          "count": 60
+        },
+        {
+          "binLabel": "0.90-1.00",
+          "meanPredictedConf": 0.9456,
+          "empiricalAccuracy": 1.0,
+          "count": 7
+        }
+      ],
+      "abstentionCurve": [
+        {
+          "confidenceThreshold": 0.4,
+          "coverage": 0.9861,
+          "acceptedCount": 142,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.7817,
+          "macroF1OnAccepted": 0.7684
+        },
+        {
+          "confidenceThreshold": 0.55,
+          "coverage": 0.8125,
+          "acceptedCount": 117,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.812,
+          "macroF1OnAccepted": 0.8007
+        },
+        {
+          "confidenceThreshold": 0.65,
+          "coverage": 0.6806,
+          "acceptedCount": 98,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.8469,
+          "macroF1OnAccepted": 0.8329
+        },
+        {
+          "confidenceThreshold": 0.75,
+          "coverage": 0.4653,
+          "acceptedCount": 67,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.9254,
+          "macroF1OnAccepted": 0.9171
+        },
+        {
+          "confidenceThreshold": 0.85,
+          "coverage": 0.1319,
+          "acceptedCount": 19,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.9474,
+          "macroF1OnAccepted": 0.873
+        },
+        {
+          "confidenceThreshold": 0.92,
+          "coverage": 0.0417,
+          "acceptedCount": 6,
+          "totalCount": 144,
+          "accuracyOnAccepted": 1.0,
+          "macroF1OnAccepted": 1.0
+        }
+      ],
+      "evaluatedAt": "2026-12-09T17:46:40.419116+00:00"
+    },
+    "weak_rfid": {
+      "modelVersion": "gbdt-fusion-synthetic-v3",
+      "runId": "gbdt-fusion-synthetic-v3",
+      "splitName": "weak_rfid",
+      "sampleCount": 144,
+      "accuracy": 0.75,
+      "macroPrecision": 0.7489,
+      "macroRecall": 0.75,
+      "macroF1": 0.7364,
+      "falseAcceptanceRate": 0.1562,
+      "falseRejectionRate": 0.125,
+      "confusionMatrix": {
+        "labels": [
+          "GENUINE_CROSSING",
+          "STATIONARY_STRAY",
+          "UNCERTAIN"
+        ],
+        "matrix": [
+          [
+            42,
+            1,
+            5
+          ],
+          [
+            2,
+            43,
+            3
+          ],
+          [
+            13,
+            12,
+            23
+          ]
+        ]
+      },
+      "perClass": [
+        {
+          "label": "GENUINE_CROSSING",
+          "support": 48,
+          "precision": 0.7368,
+          "recall": 0.875,
+          "f1Score": 0.8
+        },
+        {
+          "label": "STATIONARY_STRAY",
+          "support": 48,
+          "precision": 0.7679,
+          "recall": 0.8958,
+          "f1Score": 0.8269
+        },
+        {
+          "label": "UNCERTAIN",
+          "support": 48,
+          "precision": 0.7419,
+          "recall": 0.4792,
+          "f1Score": 0.5823
+        }
+      ],
+      "confidenceIntervals": {
+        "accuracy": {
+          "estimate": 0.75,
+          "lower": 0.6734,
+          "upper": 0.8136,
+          "sampleCount": 144
+        },
+        "far": {
+          "estimate": 0.1562,
+          "lower": 0.097,
+          "upper": 0.2419,
+          "sampleCount": 96
+        },
+        "frr": {
+          "estimate": 0.125,
+          "lower": 0.0586,
+          "upper": 0.247,
+          "sampleCount": 48
+        }
+      },
+      "brierScore": 0.1268,
+      "ece": 0.0649,
+      "calibrationBins": [
+        {
+          "binLabel": "0.00-0.55",
+          "meanPredictedConf": 0.4641,
+          "empiricalAccuracy": 0.5938,
+          "count": 32
+        },
+        {
+          "binLabel": "0.55-0.75",
+          "meanPredictedConf": 0.6521,
+          "empiricalAccuracy": 0.66,
+          "count": 50
+        },
+        {
+          "binLabel": "0.75-0.90",
+          "meanPredictedConf": 0.8113,
+          "empiricalAccuracy": 0.8909,
+          "count": 55
+        },
+        {
+          "binLabel": "0.90-1.00",
+          "meanPredictedConf": 0.94,
+          "empiricalAccuracy": 1.0,
+          "count": 7
+        }
+      ],
+      "abstentionCurve": [
+        {
+          "confidenceThreshold": 0.4,
+          "coverage": 0.9792,
+          "acceptedCount": 141,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.7589,
+          "macroF1OnAccepted": 0.7433
+        },
+        {
+          "confidenceThreshold": 0.55,
+          "coverage": 0.7778,
+          "acceptedCount": 112,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.7946,
+          "macroF1OnAccepted": 0.7705
+        },
+        {
+          "confidenceThreshold": 0.65,
+          "coverage": 0.5903,
+          "acceptedCount": 85,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.8471,
+          "macroF1OnAccepted": 0.8212
+        },
+        {
+          "confidenceThreshold": 0.75,
+          "coverage": 0.4306,
+          "acceptedCount": 62,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.9032,
+          "macroF1OnAccepted": 0.8931
+        },
+        {
+          "confidenceThreshold": 0.85,
+          "coverage": 0.125,
+          "acceptedCount": 18,
+          "totalCount": 144,
+          "accuracyOnAccepted": 1.0,
+          "macroF1OnAccepted": 1.0
+        },
+        {
+          "confidenceThreshold": 0.92,
+          "coverage": 0.0347,
+          "acceptedCount": 5,
+          "totalCount": 144,
+          "accuracyOnAccepted": 1.0,
+          "macroF1OnAccepted": 1.0
+        }
+      ],
+      "evaluatedAt": "2026-12-09T17:46:40.445872+00:00"
+    },
+    "reflective_rack": {
+      "modelVersion": "gbdt-fusion-synthetic-v3",
+      "runId": "gbdt-fusion-synthetic-v3",
+      "splitName": "reflective_rack",
+      "sampleCount": 144,
+      "accuracy": 0.75,
+      "macroPrecision": 0.7445,
+      "macroRecall": 0.75,
+      "macroF1": 0.743,
+      "falseAcceptanceRate": 0.1042,
+      "falseRejectionRate": 0.1458,
+      "confusionMatrix": {
+        "labels": [
+          "GENUINE_CROSSING",
+          "STATIONARY_STRAY",
+          "UNCERTAIN"
+        ],
+        "matrix": [
+          [
+            41,
+            1,
+            6
+          ],
+          [
+            1,
+            41,
+            6
+          ],
+          [
+            9,
+            13,
+            26
+          ]
+        ]
+      },
+      "perClass": [
+        {
+          "label": "GENUINE_CROSSING",
+          "support": 48,
+          "precision": 0.8039,
+          "recall": 0.8542,
+          "f1Score": 0.8283
+        },
+        {
+          "label": "STATIONARY_STRAY",
+          "support": 48,
+          "precision": 0.7455,
+          "recall": 0.8542,
+          "f1Score": 0.7961
+        },
+        {
+          "label": "UNCERTAIN",
+          "support": 48,
+          "precision": 0.6842,
+          "recall": 0.5417,
+          "f1Score": 0.6047
+        }
+      ],
+      "confidenceIntervals": {
+        "accuracy": {
+          "estimate": 0.75,
+          "lower": 0.6734,
+          "upper": 0.8136,
+          "sampleCount": 144
+        },
+        "far": {
+          "estimate": 0.1042,
+          "lower": 0.0576,
+          "upper": 0.1812,
+          "sampleCount": 96
+        },
+        "frr": {
+          "estimate": 0.1458,
+          "lower": 0.0725,
+          "upper": 0.2717,
+          "sampleCount": 48
+        }
+      },
+      "brierScore": 0.115,
+      "ece": 0.061,
+      "calibrationBins": [
+        {
+          "binLabel": "0.00-0.55",
+          "meanPredictedConf": 0.4877,
+          "empiricalAccuracy": 0.4706,
+          "count": 34
+        },
+        {
+          "binLabel": "0.55-0.75",
+          "meanPredictedConf": 0.6613,
+          "empiricalAccuracy": 0.7447,
+          "count": 47
+        },
+        {
+          "binLabel": "0.75-0.90",
+          "meanPredictedConf": 0.815,
+          "empiricalAccuracy": 0.8824,
+          "count": 51
+        },
+        {
+          "binLabel": "0.90-1.00",
+          "meanPredictedConf": 0.9292,
+          "empiricalAccuracy": 1.0,
+          "count": 12
+        }
+      ],
+      "abstentionCurve": [
+        {
+          "confidenceThreshold": 0.4,
+          "coverage": 1.0,
+          "acceptedCount": 144,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.75,
+          "macroF1OnAccepted": 0.743
+        },
+        {
+          "confidenceThreshold": 0.55,
+          "coverage": 0.7639,
+          "acceptedCount": 110,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.8364,
+          "macroF1OnAccepted": 0.822
+        },
+        {
+          "confidenceThreshold": 0.65,
+          "coverage": 0.625,
+          "acceptedCount": 90,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.8778,
+          "macroF1OnAccepted": 0.8612
+        },
+        {
+          "confidenceThreshold": 0.75,
+          "coverage": 0.4375,
+          "acceptedCount": 63,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.9048,
+          "macroF1OnAccepted": 0.8961
+        },
+        {
+          "confidenceThreshold": 0.85,
+          "coverage": 0.1736,
+          "acceptedCount": 25,
+          "totalCount": 144,
+          "accuracyOnAccepted": 1.0,
+          "macroF1OnAccepted": 1.0
+        },
+        {
+          "confidenceThreshold": 0.92,
+          "coverage": 0.0486,
+          "acceptedCount": 7,
+          "totalCount": 144,
+          "accuracyOnAccepted": 1.0,
+          "macroF1OnAccepted": 1.0
+        }
+      ],
+      "evaluatedAt": "2026-12-09T17:46:40.474649+00:00"
+    },
+    "delayed_ble": {
+      "modelVersion": "gbdt-fusion-synthetic-v3",
+      "runId": "gbdt-fusion-synthetic-v3",
+      "splitName": "delayed_ble",
+      "sampleCount": 144,
+      "accuracy": 0.7431,
+      "macroPrecision": 0.7423,
+      "macroRecall": 0.7431,
+      "macroF1": 0.7392,
+      "falseAcceptanceRate": 0.1042,
+      "falseRejectionRate": 0.25,
+      "confusionMatrix": {
+        "labels": [
+          "GENUINE_CROSSING",
+          "STATIONARY_STRAY",
+          "UNCERTAIN"
+        ],
+        "matrix": [
+          [
+            36,
+            5,
+            7
+          ],
+          [
+            1,
+            42,
+            5
+          ],
+          [
+            9,
+            10,
+            29
+          ]
+        ]
+      },
+      "perClass": [
+        {
+          "label": "GENUINE_CROSSING",
+          "support": 48,
+          "precision": 0.7826,
+          "recall": 0.75,
+          "f1Score": 0.766
+        },
+        {
+          "label": "STATIONARY_STRAY",
+          "support": 48,
+          "precision": 0.7368,
+          "recall": 0.875,
+          "f1Score": 0.8
+        },
+        {
+          "label": "UNCERTAIN",
+          "support": 48,
+          "precision": 0.7073,
+          "recall": 0.6042,
+          "f1Score": 0.6517
+        }
+      ],
+      "confidenceIntervals": {
+        "accuracy": {
+          "estimate": 0.7431,
+          "lower": 0.666,
+          "upper": 0.8075,
+          "sampleCount": 144
+        },
+        "far": {
+          "estimate": 0.1042,
+          "lower": 0.0576,
+          "upper": 0.1812,
+          "sampleCount": 96
+        },
+        "frr": {
+          "estimate": 0.25,
+          "lower": 0.1492,
+          "upper": 0.3878,
+          "sampleCount": 48
+        }
+      },
+      "brierScore": 0.1209,
+      "ece": 0.0412,
+      "calibrationBins": [
+        {
+          "binLabel": "0.00-0.55",
+          "meanPredictedConf": 0.4751,
+          "empiricalAccuracy": 0.5556,
+          "count": 27
+        },
+        {
+          "binLabel": "0.55-0.75",
+          "meanPredictedConf": 0.6584,
+          "empiricalAccuracy": 0.661,
+          "count": 59
+        },
+        {
+          "binLabel": "0.75-0.90",
+          "meanPredictedConf": 0.8228,
+          "empiricalAccuracy": 0.8864,
+          "count": 44
+        },
+        {
+          "binLabel": "0.90-1.00",
+          "meanPredictedConf": 0.9418,
+          "empiricalAccuracy": 1.0,
+          "count": 14
+        }
+      ],
+      "abstentionCurve": [
+        {
+          "confidenceThreshold": 0.4,
+          "coverage": 0.9931,
+          "acceptedCount": 143,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.7483,
+          "macroF1OnAccepted": 0.7444
+        },
+        {
+          "confidenceThreshold": 0.55,
+          "coverage": 0.8125,
+          "acceptedCount": 117,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.7863,
+          "macroF1OnAccepted": 0.7835
+        },
+        {
+          "confidenceThreshold": 0.65,
+          "coverage": 0.625,
+          "acceptedCount": 90,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.8222,
+          "macroF1OnAccepted": 0.8143
+        },
+        {
+          "confidenceThreshold": 0.75,
+          "coverage": 0.4028,
+          "acceptedCount": 58,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.9138,
+          "macroF1OnAccepted": 0.91
+        },
+        {
+          "confidenceThreshold": 0.85,
+          "coverage": 0.1875,
+          "acceptedCount": 27,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.963,
+          "macroF1OnAccepted": 0.6581
+        },
+        {
+          "confidenceThreshold": 0.92,
+          "coverage": 0.0694,
+          "acceptedCount": 10,
+          "totalCount": 144,
+          "accuracyOnAccepted": 1.0,
+          "macroF1OnAccepted": 1.0
+        }
+      ],
+      "evaluatedAt": "2026-12-09T17:46:40.504362+00:00"
+    },
+    "ble_dropout": {
+      "modelVersion": "gbdt-fusion-synthetic-v3",
+      "runId": "gbdt-fusion-synthetic-v3",
+      "splitName": "ble_dropout",
+      "sampleCount": 144,
+      "accuracy": 0.7569,
+      "macroPrecision": 0.7563,
+      "macroRecall": 0.7569,
+      "macroF1": 0.7471,
+      "falseAcceptanceRate": 0.1771,
+      "falseRejectionRate": 0.0417,
+      "confusionMatrix": {
+        "labels": [
+          "GENUINE_CROSSING",
+          "STATIONARY_STRAY",
+          "UNCERTAIN"
+        ],
+        "matrix": [
+          [
+            46,
+            0,
+            2
+          ],
+          [
+            1,
+            38,
+            9
+          ],
+          [
+            16,
+            7,
+            25
+          ]
+        ]
+      },
+      "perClass": [
+        {
+          "label": "GENUINE_CROSSING",
+          "support": 48,
+          "precision": 0.7302,
+          "recall": 0.9583,
+          "f1Score": 0.8288
+        },
+        {
+          "label": "STATIONARY_STRAY",
+          "support": 48,
+          "precision": 0.8444,
+          "recall": 0.7917,
+          "f1Score": 0.8172
+        },
+        {
+          "label": "UNCERTAIN",
+          "support": 48,
+          "precision": 0.6944,
+          "recall": 0.5208,
+          "f1Score": 0.5952
+        }
+      ],
+      "confidenceIntervals": {
+        "accuracy": {
+          "estimate": 0.7569,
+          "lower": 0.6808,
+          "upper": 0.8197,
+          "sampleCount": 144
+        },
+        "far": {
+          "estimate": 0.1771,
+          "lower": 0.1136,
+          "upper": 0.2654,
+          "sampleCount": 96
+        },
+        "frr": {
+          "estimate": 0.0417,
+          "lower": 0.0115,
+          "upper": 0.1398,
+          "sampleCount": 48
+        }
+      },
+      "brierScore": 0.1193,
+      "ece": 0.1192,
+      "calibrationBins": [
+        {
+          "binLabel": "0.00-0.55",
+          "meanPredictedConf": 0.4893,
+          "empiricalAccuracy": 0.4516,
+          "count": 31
+        },
+        {
+          "binLabel": "0.55-0.75",
+          "meanPredictedConf": 0.6687,
+          "empiricalAccuracy": 0.8471,
+          "count": 85
+        },
+        {
+          "binLabel": "0.75-0.90",
+          "meanPredictedConf": 0.7919,
+          "empiricalAccuracy": 0.8214,
+          "count": 28
+        },
+        {
+          "binLabel": "0.90-1.00",
+          "meanPredictedConf": 0.0,
+          "empiricalAccuracy": 0.0,
+          "count": 0
+        }
+      ],
+      "abstentionCurve": [
+        {
+          "confidenceThreshold": 0.4,
+          "coverage": 0.9931,
+          "acceptedCount": 143,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.7622,
+          "macroF1OnAccepted": 0.7524
+        },
+        {
+          "confidenceThreshold": 0.55,
+          "coverage": 0.7847,
+          "acceptedCount": 113,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.8407,
+          "macroF1OnAccepted": 0.8236
+        },
+        {
+          "confidenceThreshold": 0.65,
+          "coverage": 0.5764,
+          "acceptedCount": 83,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.8795,
+          "macroF1OnAccepted": 0.817
+        },
+        {
+          "confidenceThreshold": 0.75,
+          "coverage": 0.1944,
+          "acceptedCount": 28,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.8214,
+          "macroF1OnAccepted": 0.6075
+        },
+        {
+          "confidenceThreshold": 0.85,
+          "coverage": 0.0,
+          "acceptedCount": 0,
+          "totalCount": 144,
+          "accuracyOnAccepted": null,
+          "macroF1OnAccepted": null
+        },
+        {
+          "confidenceThreshold": 0.92,
+          "coverage": 0.0,
+          "acceptedCount": 0,
+          "totalCount": 144,
+          "accuracyOnAccepted": null,
+          "macroF1OnAccepted": null
+        }
+      ],
+      "evaluatedAt": "2026-12-09T17:46:40.530456+00:00"
+    },
+    "ir_dropout": {
+      "modelVersion": "gbdt-fusion-synthetic-v3",
+      "runId": "gbdt-fusion-synthetic-v3",
+      "splitName": "ir_dropout",
+      "sampleCount": 144,
+      "accuracy": 0.6667,
+      "macroPrecision": 0.6803,
+      "macroRecall": 0.6667,
+      "macroF1": 0.6604,
+      "falseAcceptanceRate": 0.1667,
+      "falseRejectionRate": 0.25,
+      "confusionMatrix": {
+        "labels": [
+          "GENUINE_CROSSING",
+          "STATIONARY_STRAY",
+          "UNCERTAIN"
+        ],
+        "matrix": [
+          [
+            36,
+            8,
+            4
+          ],
+          [
+            7,
+            37,
+            4
+          ],
+          [
+            9,
+            16,
+            23
+          ]
+        ]
+      },
+      "perClass": [
+        {
+          "label": "GENUINE_CROSSING",
+          "support": 48,
+          "precision": 0.6923,
+          "recall": 0.75,
+          "f1Score": 0.72
+        },
+        {
+          "label": "STATIONARY_STRAY",
+          "support": 48,
+          "precision": 0.6066,
+          "recall": 0.7708,
+          "f1Score": 0.6789
+        },
+        {
+          "label": "UNCERTAIN",
+          "support": 48,
+          "precision": 0.7419,
+          "recall": 0.4792,
+          "f1Score": 0.5823
+        }
+      ],
+      "confidenceIntervals": {
+        "accuracy": {
+          "estimate": 0.6667,
+          "lower": 0.5862,
+          "upper": 0.7384,
+          "sampleCount": 144
+        },
+        "far": {
+          "estimate": 0.1667,
+          "lower": 0.1053,
+          "upper": 0.2537,
+          "sampleCount": 96
+        },
+        "frr": {
+          "estimate": 0.25,
+          "lower": 0.1492,
+          "upper": 0.3878,
+          "sampleCount": 48
+        }
+      },
+      "brierScore": 0.1558,
+      "ece": 0.078,
+      "calibrationBins": [
+        {
+          "binLabel": "0.00-0.55",
+          "meanPredictedConf": 0.4674,
+          "empiricalAccuracy": 0.569,
+          "count": 58
+        },
+        {
+          "binLabel": "0.55-0.75",
+          "meanPredictedConf": 0.6393,
+          "empiricalAccuracy": 0.6111,
+          "count": 54
+        },
+        {
+          "binLabel": "0.75-0.90",
+          "meanPredictedConf": 0.7949,
+          "empiricalAccuracy": 0.9231,
+          "count": 26
+        },
+        {
+          "binLabel": "0.90-1.00",
+          "meanPredictedConf": 0.9191,
+          "empiricalAccuracy": 1.0,
+          "count": 6
+        }
+      ],
+      "abstentionCurve": [
+        {
+          "confidenceThreshold": 0.4,
+          "coverage": 0.9306,
+          "acceptedCount": 134,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.6791,
+          "macroF1OnAccepted": 0.6734
+        },
+        {
+          "confidenceThreshold": 0.55,
+          "coverage": 0.5972,
+          "acceptedCount": 86,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.7326,
+          "macroF1OnAccepted": 0.7283
+        },
+        {
+          "confidenceThreshold": 0.65,
+          "coverage": 0.3958,
+          "acceptedCount": 57,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.7719,
+          "macroF1OnAccepted": 0.7691
+        },
+        {
+          "confidenceThreshold": 0.75,
+          "coverage": 0.2222,
+          "acceptedCount": 32,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.9375,
+          "macroF1OnAccepted": 0.9444
+        },
+        {
+          "confidenceThreshold": 0.85,
+          "coverage": 0.0694,
+          "acceptedCount": 10,
+          "totalCount": 144,
+          "accuracyOnAccepted": 1.0,
+          "macroF1OnAccepted": 1.0
+        },
+        {
+          "confidenceThreshold": 0.92,
+          "coverage": 0.0139,
+          "acceptedCount": 2,
+          "totalCount": 144,
+          "accuracyOnAccepted": 1.0,
+          "macroF1OnAccepted": 1.0
+        }
+      ],
+      "evaluatedAt": "2026-12-09T17:46:40.558493+00:00"
+    },
+    "antenna_bias": {
+      "modelVersion": "gbdt-fusion-synthetic-v3",
+      "runId": "gbdt-fusion-synthetic-v3",
+      "splitName": "antenna_bias",
+      "sampleCount": 144,
+      "accuracy": 0.7569,
+      "macroPrecision": 0.7583,
+      "macroRecall": 0.7569,
+      "macroF1": 0.7423,
+      "falseAcceptanceRate": 0.1458,
+      "falseRejectionRate": 0.0625,
+      "confusionMatrix": {
+        "labels": [
+          "GENUINE_CROSSING",
+          "STATIONARY_STRAY",
+          "UNCERTAIN"
+        ],
+        "matrix": [
+          [
+            45,
+            1,
+            2
+          ],
+          [
+            2,
+            41,
+            5
+          ],
+          [
+            12,
+            13,
+            23
+          ]
+        ]
+      },
+      "perClass": [
+        {
+          "label": "GENUINE_CROSSING",
+          "support": 48,
+          "precision": 0.7627,
+          "recall": 0.9375,
+          "f1Score": 0.8411
+        },
+        {
+          "label": "STATIONARY_STRAY",
+          "support": 48,
+          "precision": 0.7455,
+          "recall": 0.8542,
+          "f1Score": 0.7961
+        },
+        {
+          "label": "UNCERTAIN",
+          "support": 48,
+          "precision": 0.7667,
+          "recall": 0.4792,
+          "f1Score": 0.5897
+        }
+      ],
+      "confidenceIntervals": {
+        "accuracy": {
+          "estimate": 0.7569,
+          "lower": 0.6808,
+          "upper": 0.8197,
+          "sampleCount": 144
+        },
+        "far": {
+          "estimate": 0.1458,
+          "lower": 0.0889,
+          "upper": 0.23,
+          "sampleCount": 96
+        },
+        "frr": {
+          "estimate": 0.0625,
+          "lower": 0.0215,
+          "upper": 0.1684,
+          "sampleCount": 48
+        }
+      },
+      "brierScore": 0.1164,
+      "ece": 0.052,
+      "calibrationBins": [
+        {
+          "binLabel": "0.00-0.55",
+          "meanPredictedConf": 0.4931,
+          "empiricalAccuracy": 0.52,
+          "count": 25
+        },
+        {
+          "binLabel": "0.55-0.75",
+          "meanPredictedConf": 0.675,
+          "empiricalAccuracy": 0.75,
+          "count": 60
+        },
+        {
+          "binLabel": "0.75-0.90",
+          "meanPredictedConf": 0.809,
+          "empiricalAccuracy": 0.84,
+          "count": 50
+        },
+        {
+          "binLabel": "0.90-1.00",
+          "meanPredictedConf": 0.9156,
+          "empiricalAccuracy": 1.0,
+          "count": 9
+        }
+      ],
+      "abstentionCurve": [
+        {
+          "confidenceThreshold": 0.4,
+          "coverage": 1.0,
+          "acceptedCount": 144,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.7569,
+          "macroF1OnAccepted": 0.7423
+        },
+        {
+          "confidenceThreshold": 0.55,
+          "coverage": 0.8264,
+          "acceptedCount": 119,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.8067,
+          "macroF1OnAccepted": 0.7909
+        },
+        {
+          "confidenceThreshold": 0.65,
+          "coverage": 0.7083,
+          "acceptedCount": 102,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.8039,
+          "macroF1OnAccepted": 0.7934
+        },
+        {
+          "confidenceThreshold": 0.75,
+          "coverage": 0.4097,
+          "acceptedCount": 59,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.8644,
+          "macroF1OnAccepted": 0.8651
+        },
+        {
+          "confidenceThreshold": 0.85,
+          "coverage": 0.1458,
+          "acceptedCount": 21,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.9524,
+          "macroF1OnAccepted": 0.962
+        },
+        {
+          "confidenceThreshold": 0.92,
+          "coverage": 0.0347,
+          "acceptedCount": 5,
+          "totalCount": 144,
+          "accuracyOnAccepted": 1.0,
+          "macroF1OnAccepted": 1.0
+        }
+      ],
+      "evaluatedAt": "2026-12-09T17:46:40.584947+00:00"
+    },
+    "dual_sensor_dropout": {
+      "modelVersion": "gbdt-fusion-synthetic-v3",
+      "runId": "gbdt-fusion-synthetic-v3",
+      "splitName": "dual_sensor_dropout",
+      "sampleCount": 144,
+      "accuracy": 0.5208,
+      "macroPrecision": 0.471,
+      "macroRecall": 0.5208,
+      "macroF1": 0.4706,
+      "falseAcceptanceRate": 0.4479,
+      "falseRejectionRate": 0.3542,
+      "confusionMatrix": {
+        "labels": [
+          "GENUINE_CROSSING",
+          "STATIONARY_STRAY",
+          "UNCERTAIN"
+        ],
+        "matrix": [
+          [
+            31,
+            9,
+            8
+          ],
+          [
+            5,
+            40,
+            3
+          ],
+          [
+            38,
+            6,
+            4
+          ]
+        ]
+      },
+      "perClass": [
+        {
+          "label": "GENUINE_CROSSING",
+          "support": 48,
+          "precision": 0.4189,
+          "recall": 0.6458,
+          "f1Score": 0.5082
+        },
+        {
+          "label": "STATIONARY_STRAY",
+          "support": 48,
+          "precision": 0.7273,
+          "recall": 0.8333,
+          "f1Score": 0.7767
+        },
+        {
+          "label": "UNCERTAIN",
+          "support": 48,
+          "precision": 0.2667,
+          "recall": 0.0833,
+          "f1Score": 0.127
+        }
+      ],
+      "confidenceIntervals": {
+        "accuracy": {
+          "estimate": 0.5208,
+          "lower": 0.4398,
+          "upper": 0.6008,
+          "sampleCount": 144
+        },
+        "far": {
+          "estimate": 0.4479,
+          "lower": 0.3524,
+          "upper": 0.5475,
+          "sampleCount": 96
+        },
+        "frr": {
+          "estimate": 0.3542,
+          "lower": 0.2343,
+          "upper": 0.4956,
+          "sampleCount": 48
+        }
+      },
+      "brierScore": 0.1925,
+      "ece": 0.0296,
+      "calibrationBins": [
+        {
+          "binLabel": "0.00-0.55",
+          "meanPredictedConf": 0.4538,
+          "empiricalAccuracy": 0.4474,
+          "count": 76
+        },
+        {
+          "binLabel": "0.55-0.75",
+          "meanPredictedConf": 0.6536,
+          "empiricalAccuracy": 0.6154,
+          "count": 65
+        },
+        {
+          "binLabel": "0.75-0.90",
+          "meanPredictedConf": 0.7652,
+          "empiricalAccuracy": 0.3333,
+          "count": 3
+        },
+        {
+          "binLabel": "0.90-1.00",
+          "meanPredictedConf": 0.0,
+          "empiricalAccuracy": 0.0,
+          "count": 0
+        }
+      ],
+      "abstentionCurve": [
+        {
+          "confidenceThreshold": 0.4,
+          "coverage": 0.875,
+          "acceptedCount": 126,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.5476,
+          "macroF1OnAccepted": 0.4752
+        },
+        {
+          "confidenceThreshold": 0.55,
+          "coverage": 0.4722,
+          "acceptedCount": 68,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.6029,
+          "macroF1OnAccepted": 0.4935
+        },
+        {
+          "confidenceThreshold": 0.65,
+          "coverage": 0.2431,
+          "acceptedCount": 35,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.6,
+          "macroF1OnAccepted": 0.5077
+        },
+        {
+          "confidenceThreshold": 0.75,
+          "coverage": 0.0208,
+          "acceptedCount": 3,
+          "totalCount": 144,
+          "accuracyOnAccepted": 0.3333,
+          "macroF1OnAccepted": 0.25
+        },
+        {
+          "confidenceThreshold": 0.85,
+          "coverage": 0.0,
+          "acceptedCount": 0,
+          "totalCount": 144,
+          "accuracyOnAccepted": null,
+          "macroF1OnAccepted": null
+        },
+        {
+          "confidenceThreshold": 0.92,
+          "coverage": 0.0,
+          "acceptedCount": 0,
+          "totalCount": 144,
+          "accuracyOnAccepted": null,
+          "macroF1OnAccepted": null
+        }
+      ],
+      "evaluatedAt": "2026-12-09T17:46:40.612525+00:00"
+    }
+  },
+  "referenceModelsOnSameTest": {
+    "gbdt-fusion-v2.1.2612081646": {
+      "sampleCount": 1152,
+      "accuracy": 0.421,
+      "macroF1": 0.419,
+      "falseAcceptanceRate": 0.293,
+      "falseRejectionRate": 0.6068
+    },
+    "gbdt-fusion-synthetic-v2": {
+      "sampleCount": 1152,
+      "accuracy": 0.691,
+      "macroF1": 0.679,
+      "falseAcceptanceRate": 0.1823,
+      "falseRejectionRate": 0.1849
+    }
+  }
+}

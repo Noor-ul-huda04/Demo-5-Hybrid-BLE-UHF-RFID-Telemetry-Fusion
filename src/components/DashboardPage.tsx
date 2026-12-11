@@ -278,7 +278,7 @@ export const DashboardPage: React.FC<{
                 rfidActive={rfidOnline}
                 irActive={irOnline}
                 bleOnline={bleOnline}
-                compactHeightPx={270}
+                compactHeightPx={350}
               />
             </div>
 

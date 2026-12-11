@@ -335,7 +335,7 @@ export const DevicesPage: React.FC<{
               rfidActive={isLive ? Boolean(rfidEp?.ok && rfidEp.serviceStatus === 'CONNECTED') : true}
               irActive={isLive ? false : snapshot.simulationState.irSensorsOperational}
               bleOnline={isLive ? Boolean(bleEp?.ok && bleEp.serviceStatus === 'CONNECTED') : snapshot.simulationState.gw1Connected}
-              compactHeightPx={285}
+              compactHeightPx={340}
             />
           </div>
         </div>
