@@ -220,21 +220,20 @@ export function evaluateSensorReliability(params: {
   const warnings: string[] = [];
 
   // RSSI stability across window
-  let rssiStability = 0.92;
-  if (observations.length >= 2) {
-    const rssis = observations.map((o) => o.rssiDbm);
-    const mean = rssis.reduce((a, b) => a + b, 0) / rssis.length;
-    const variance = rssis.reduce((a, b) => a + (b - mean) ** 2, 0) / rssis.length;
+  const rssis = observations.map((observation) => observation.rssiDbm).filter(Number.isFinite);
+  const meanRssi = rssis.length > 0 ? rssis.reduce((sum, rssi) => sum + rssi, 0) / rssis.length : null;
+  let rssiStability = 0.25;
+  if (rssis.length >= 2 && meanRssi !== null) {
+    const variance = rssis.reduce((sum, rssi) => sum + (rssi - meanRssi) ** 2, 0) / rssis.length;
     const std = Math.sqrt(variance);
     rssiStability = Math.max(0.35, Math.min(0.99, 1 - std / 24));
     if (std > 7.5) {
       warnings.push(`High RF RSSI variance (${std.toFixed(1)} dBm std) indicating multipath or tag tilt`);
     }
-  } else if (observations.length === 1) {
+  } else if (rssis.length === 1) {
     rssiStability = 0.62;
     warnings.push('Single RFID observation window — insufficient temporal RSSI slope');
   } else {
-    rssiStability = 0.25;
     warnings.push('No UHF RFID observations available in current window');
   }
 
@@ -262,10 +261,15 @@ export function evaluateSensorReliability(params: {
     bleFreshnessScore = 0.45;
     bleMissingPenalty = 0.26;
     warnings.push(`BLE beacon ${bleBeacon.bleDeviceId} provides environmental telemetry only (no accelerometer)`);
-  } else if (bleBeacon.connectionStatus === 'STALE' || bleBeacon.packetFreshnessSec > config.systemSettings.bleStaleThresholdSec) {
-    bleFreshnessScore = Math.max(0.3, 1 - bleBeacon.packetFreshnessSec / 25);
-    bleMissingPenalty = 0.22;
-    warnings.push(`Stale BLE telemetry (${bleBeacon.packetFreshnessSec.toFixed(1)}s old)`);
+  } else {
+    const staleThreshold = config.systemSettings.bleStaleThresholdSec;
+    const isStale = bleBeacon.connectionStatus === 'STALE' || bleBeacon.packetFreshnessSec > staleThreshold;
+    const age = Math.max(isStale ? staleThreshold : 0, bleBeacon.packetFreshnessSec);
+    bleFreshnessScore = Math.max(0.3, 0.96 - age / 25);
+    if (isStale) {
+      bleMissingPenalty = 0.22;
+      warnings.push(`Stale BLE telemetry (${bleBeacon.packetFreshnessSec.toFixed(1)}s old)`);
+    }
   }
 
   const irAvailabilityScore = irAvailable ? 1.0 : 0.35;
@@ -274,8 +278,11 @@ export function evaluateSensorReliability(params: {
   }
 
   const rfNoiseFloorDbm = config.systemSettings.rfNoiseFloorDbm;
+  // Keep the conservative single-read stability estimate, while letting weak RF evidence lower its contribution.
+  const rfMargin = meanRssi === null ? null : Math.max(0, Math.min(1, (meanRssi - rfNoiseFloorDbm) / 20));
+  const rfEvidenceScore = rfMargin === null ? rssiStability : rssiStability * (0.5 + 0.5 * rfMargin);
   const rawScore =
-    0.22 * rssiStability +
+    0.22 * rfEvidenceScore +
     0.26 * bleFreshnessScore +
     0.22 * gatewayConnectivityScore +
     0.15 * epcBleMappingScore +
@@ -293,6 +300,7 @@ export function evaluateSensorReliability(params: {
   return {
     overallScore,
     rssiStability: Number(rssiStability.toFixed(3)),
+    rfEvidenceScore: Number(rfEvidenceScore.toFixed(3)),
     bleFreshnessScore: Number(bleFreshnessScore.toFixed(3)),
     bleMissingPenalty: Number(bleMissingPenalty.toFixed(3)),
     gatewayConnectivityScore: Number(gatewayConnectivityScore.toFixed(3)),
@@ -463,9 +471,9 @@ export function classifyFusionEvent(params: {
   const expUnc = Math.exp(Math.max(-35, Math.min(35, (logitUncertain - maxLogit) / temperature)));
   const denom = expCross + expStray + expUnc;
 
-  const pCross = Number((expCross / denom).toFixed(4));
-  const pStray = Number((expStray / denom).toFixed(4));
-  const pUnc = Number(Math.max(0, 1 - pCross - pStray).toFixed(4));
+  const pCross = expCross / denom;
+  const pStray = expStray / denom;
+  const pUnc = expUnc / denom;
 
   let predictedClass: FusionClassification = 'UNCERTAIN';
   let calibratedConfidence = pUnc;
@@ -488,11 +496,12 @@ export function classifyFusionEvent(params: {
   // Reliability downgrade guard: never auto-accept or auto-reject with high certainty when BLE IMU is missing
   if (!bleMotionAvailable && predictedClass === 'STATIONARY_STRAY') {
     predictedClass = 'UNCERTAIN';
-    calibratedConfidence = Math.min(0.62, Math.max(pUnc, 0.48));
-  } else if (activeArtifact && reliability.overallScore < 0.62 && calibratedConfidence > 0.72) {
-    calibratedConfidence = Number((calibratedConfidence * (0.68 + reliability.overallScore * 0.3)).toFixed(4));
+    calibratedConfidence = pUnc;
+  } else if (activeArtifact && predictedClass !== 'UNCERTAIN' && reliability.overallScore < 0.62 && calibratedConfidence > 0.72) {
+    calibratedConfidence *= 0.68 + reliability.overallScore * 0.3;
     if (calibratedConfidence < config.systemSettings.confidenceAcceptThreshold) {
       predictedClass = 'UNCERTAIN';
+      calibratedConfidence = pUnc;
     }
   }
 
@@ -589,9 +598,9 @@ export function classifyFusionEvent(params: {
     confidenceBand,
     confidenceReasons,
     classProbabilities: {
-      GENUINE_CROSSING: pCross,
-      STATIONARY_STRAY: pStray,
-      UNCERTAIN: pUnc,
+      GENUINE_CROSSING: Number(pCross.toFixed(4)),
+      STATIONARY_STRAY: Number(pStray.toFixed(4)),
+      UNCERTAIN: Number(pUnc.toFixed(4)),
     },
     disposition,
     direction,

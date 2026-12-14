@@ -1,25 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Bluetooth,
   Calendar,
   CheckCircle2,
-  ChevronRight,
-  DoorOpen,
   Download,
   Eye,
-  Radio,
   XCircle,
 } from 'lucide-react';
-import type { ConfidenceBand, DashboardSnapshot, FusionPrediction } from '../types/telemetry.ts';
+import type { DashboardSnapshot, FusionPrediction } from '../types/telemetry.ts';
 import { useAuth } from '../lib/authContext.tsx';
 import { decisionLabel, formatConfidenceScore, isScoredDecision } from '../lib/fusionMetrics.ts';
+import { EventDetails } from './EventDetails.tsx';
 import { SearchField } from './SearchField.tsx';
-
-function formatConfidenceBand(band?: ConfidenceBand): { label: string; cls: string } {
-  if (band === 'HIGH') return { label: 'High', cls: 'bg-emerald-50 text-emerald-800 border-emerald-200' };
-  if (band === 'MEDIUM') return { label: 'Medium', cls: 'bg-accent-tint text-accent border-accent/25' };
-  return { label: 'Needs Check', cls: 'bg-amber-50 text-amber-900 border-amber-200' };
-}
 
 function fmtTime(iso: string): string {
   const d = new Date(iso);
@@ -38,15 +29,15 @@ function fmtDir(dir: string): string {
 }
 
 function fmtEvidenceSource(p: FusionPrediction): string {
-  const parts = ['RFID'];
+  const parts = p.features.readCount > 0 ? ['RFID'] : [];
   const bleOk = p.reliability.bleMotionAvailable !== false && p.features.blePacketFreshnessSec < 999;
-  if (bleOk && p.features.bleMotionEnergy > 0.08) {
+  if (bleOk) {
     parts.push('BLE');
   }
   if (p.features.irGateConfirmed > 0) {
     parts.push('IR');
   }
-  return parts.length === 1 ? 'RFID Only' : parts.join(' + ');
+  return parts.join(' + ') || 'N/A';
 }
 
 export const EventsPage: React.FC<{
@@ -66,6 +57,7 @@ export const EventsPage: React.FC<{
   const [resolving, setResolving] = useState(false);
   const [exportErr, setExportErr] = useState<string | null>(null);
   const allEventsRef = useRef<HTMLButtonElement>(null);
+  const eventDetailsRef = useRef<HTMLElement>(null);
   const isLive = snapshot.operatingMode === 'LIVE_HARDWARE';
 
   useEffect(() => {
@@ -444,20 +436,10 @@ export const EventsPage: React.FC<{
                           {decisionLabel(ev.disposition)}
                         </span>
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums text-slate-900 whitespace-nowrap">
-                        {!isScoredDecision(ev) ? 'N/A' : (() => {
-                          const bandMeta = ev.confidenceBand ? formatConfidenceBand(ev.confidenceBand) : null;
-                          return (
-                            <div className="inline-flex items-center gap-2 justify-end">
-                              {bandMeta && (
-                                <span className={`px-1.5 py-0.5 rounded border text-caption font-sans font-semibold ${bandMeta.cls}`}>
-                                  {bandMeta.label}
-                                </span>
-                              )}
-                              <span>{formatConfidenceScore(ev)}</span>
-                            </div>
-                          );
-                        })()}
+                      <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">
+                        <span className={isScoredDecision(ev) ? 'rounded-md bg-selected px-2 py-1 font-semibold text-action' : 'px-2 text-slate-600'}>
+                          {formatConfidenceScore(ev)}
+                        </span>
                       </td>
                       <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">
                         {fmtEvidenceSource(ev)}
@@ -466,9 +448,11 @@ export const EventsPage: React.FC<{
                         <button
                           type="button"
                           aria-label={`Inspect ${ev.toteId}`}
+                          aria-controls="event-details"
                           onClick={(e) => {
                             e.stopPropagation();
                             setSelectedEventId(ev.id);
+                            window.requestAnimationFrame(() => eventDetailsRef.current?.focus());
                           }}
                           className="p-1 rounded text-accent hover:bg-accent-tint/70"
                         >
@@ -493,159 +477,16 @@ export const EventsPage: React.FC<{
           </div>
         )}
 
-        {/* Bottom Event Evidence Strip */}
-        {tab !== 'HISTORY_RFID' && selectedEvent && (
-          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="text-xs font-semibold text-slate-900">
-                Decision details · <span className="tabular-nums">{selectedEvent.toteId}</span>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-caption tabular-nums text-slate-500">
-                  Decision {selectedEvent.inferenceLatencyMs.toFixed(2)} ms · Total{' '}
-                  {selectedEvent.endToEndLatencyMs.toFixed(1)} ms
-                </span>
-                {matchingException && (
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={resolving}
-                      onClick={() => handleResolve('VERIFIED_CROSSING')}
-                      className="px-2.5 py-1 text-caption font-medium rounded bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50"
-                    >
-                      Verify Crossing
-                    </button>
-                    <button
-                      type="button"
-                      disabled={resolving}
-                      onClick={() => handleResolve('CONFIRMED_STRAY')}
-                      className="px-2.5 py-1 text-caption font-medium rounded border border-red-300 text-red-700 bg-white hover:bg-red-50 disabled:opacity-50"
-                    >
-                      Confirm Stray
-                    </button>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="text-xs">
-              <div className="bg-white border border-slate-200 rounded-lg p-3 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-slate-800">Sensor readings</span>
-                  <span className="tabular-nums text-caption font-semibold text-slate-900">
-                    Overall {(selectedEvent.reliability.overallScore * 100).toFixed(0)}%
-                  </span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-caption">
-                  {[
-                    {
-                      label: 'RF Signal',
-                      score: selectedEvent.reliability.rssiStability,
-                      available: true,
-                      color: 'bg-accent',
-                    },
-                    {
-                      label: 'BLE Motion',
-                      score: selectedEvent.reliability.bleFreshnessScore,
-                      available:
-                        selectedEvent.reliability.bleMotionAvailable !== false &&
-                        selectedEvent.features.blePacketFreshnessSec < 999,
-                      color: 'bg-accent-light ring-1 ring-inset ring-accent/60',
-                    },
-                    {
-                      label: 'EPC–BLE Map',
-                      score: selectedEvent.reliability.epcBleMappingScore,
-                      available: selectedEvent.reliability.epcBleMappingScore > 0,
-                      color: 'bg-gold ring-1 ring-inset ring-gold-ink/65',
-                    },
-                    {
-                      label: 'IR Gate',
-                      score: selectedEvent.reliability.irAvailabilityScore,
-                      available: selectedEvent.reliability.irAvailabilityScore > 0,
-                      color: 'bg-emerald-600',
-                    },
-                  ].map((item) => (
-                    <div key={item.label} className="space-y-1">
-                      <div className="flex items-center justify-between tabular-nums">
-                        <span className="text-slate-600">{item.label}</span>
-                        <span className="text-slate-900 font-semibold">
-                          {item.available ? `${Math.round(item.score * 100)}%` : 'N/A'}
-                        </span>
-                      </div>
-                      <div className="h-1.5 rounded-sm bg-slate-100 overflow-hidden">
-                        <div
-                          className={`h-full ${item.available ? item.color : 'bg-slate-300'}`}
-                          style={{ width: item.available ? `${Math.round(item.score * 100)}%` : '0%' }}
-                        />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-              <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 flex items-center gap-3">
-                <Radio className="w-4 h-4 text-accent shrink-0" />
-                <div>
-                  <div className="font-semibold text-slate-900">RFID</div>
-                  <div className="text-slate-500">
-                    {selectedEvent.features.readCount} Reads · {Math.round(selectedEvent.features.rssiMeanDbm)} dBm
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 flex items-center gap-3">
-                <Bluetooth className="w-4 h-4 text-accent shrink-0" />
-                <div>
-                  <div className="font-semibold text-slate-900">BLE Motion</div>
-                  <div className="text-slate-500">
-                    {selectedEvent.reliability.bleMotionAvailable === false ||
-                    selectedEvent.features.blePacketFreshnessSec >= 999
-                      ? 'Motion data unavailable'
-                      : `${selectedEvent.features.bleMotionEnergy > 0.12 ? 'Moving' : 'Stationary'} (${selectedEvent.features.bleMotionEnergy.toFixed(2)} g)`}
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 flex items-center gap-3">
-                <DoorOpen className="w-4 h-4 text-slate-600 shrink-0" />
-                <div>
-                  <div className="font-semibold text-slate-900">IR Gate</div>
-                  <div className="text-slate-500">
-                    {selectedEvent.features.irGateConfirmed > 0
-                      ? selectedEvent.direction === 'OUTBOUND'
-                        ? '2 → 1 (OUT)'
-                        : '1 → 2 (IN)'
-                      : 'No passage recorded'}
-                  </div>
-                </div>
-              </div>
-
-              <div className="bg-white border border-slate-200 rounded-lg px-3.5 py-2.5 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <CheckCircle2
-                    className={`w-4 h-4 shrink-0 ${
-                      selectedEvent.disposition === 'ACCEPTED'
-                        ? 'text-emerald-600'
-                        : selectedEvent.disposition === 'REJECTED'
-                          ? 'text-red-600'
-                          : 'text-amber-600'
-                    }`}
-                  />
-                  <div>
-                    <div className="font-semibold text-slate-900">Decision</div>
-                    <div className="text-slate-600">
-                      {decisionLabel(selectedEvent.disposition)}
-                    </div>
-                  </div>
-                </div>
-                <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-              </div>
-            </div>
-          </div>
-        )}
       </div>
+      {!isHistory && selectedEvent && (
+        <EventDetails
+          event={selectedEvent}
+          panelRef={eventDetailsRef}
+          reviewPending={matchingException !== null}
+          resolving={resolving}
+          onResolve={handleResolve}
+        />
+      )}
     </div>
   );
 };

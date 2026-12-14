@@ -144,6 +144,7 @@ export interface FusionFeatureVector {
 export interface SensorReliabilityReport {
   overallScore: number;
   rssiStability: number;
+  rfEvidenceScore?: number;
   bleFreshnessScore: number;
   bleMissingPenalty: number;
   gatewayConnectivityScore: number;
@@ -620,6 +621,12 @@ export interface DecisionActivity {
   };
 }
 
+export interface InventoryChangeBucket {
+  start: number;
+  end: number;
+  totes: Array<{ toteId: string; added: number; moved: number }>;
+}
+
 export interface DashboardSnapshot {
   operatingMode: OperatingMode;
   systemStatus: SystemConnectivityStatus;
@@ -649,6 +656,7 @@ export interface DashboardSnapshot {
     openExceptions: number;
   };
   totes: ToteRecord[];
+  inventoryChanges?: InventoryChangeBucket[];
   bleBeacons: BleBeaconState[];
   rfidObservations: RfidObservation[];
   irEvents: IrGateEvent[];

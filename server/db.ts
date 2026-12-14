@@ -12,6 +12,7 @@ import type {
   HardwareConfig,
   HardwareDeviceStatus,
   InspectionRecord,
+  InventoryChangeBucket,
   InspectionResultStatus,
   IrGateEvent,
   NotificationRuleConfig,
@@ -33,6 +34,7 @@ if (!fs.existsSync(DATA_DIR)) {
 }
 
 const DB_PATH = path.join(DATA_DIR, 'demo5_telemetry.db');
+const inventoryBucketSeconds = 10 * 60;
 
 function removeCorruptDbFiles(): void {
   for (const suffix of ['', '-wal', '-shm', '-journal']) {
@@ -98,6 +100,34 @@ export function initSchema(): void {
       anomaly_score REAL NOT NULL DEFAULT 0,
       source_mode TEXT NOT NULL DEFAULT 'SIMULATED'
     );
+
+    CREATE TABLE IF NOT EXISTS inventory_change_buckets (
+      source_mode TEXT NOT NULL,
+      bucket_start INTEGER NOT NULL,
+      tote_id TEXT NOT NULL,
+      added INTEGER NOT NULL DEFAULT 0,
+      moved INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (source_mode, bucket_start, tote_id)
+    );
+
+    CREATE TRIGGER IF NOT EXISTS capture_inventory_addition
+    AFTER INSERT ON totes
+    BEGIN
+      INSERT INTO inventory_change_buckets (source_mode, bucket_start, tote_id, added)
+      VALUES (NEW.source_mode, unixepoch() / ${inventoryBucketSeconds} * ${inventoryBucketSeconds}, NEW.tote_id, 1)
+      ON CONFLICT (source_mode, bucket_start, tote_id) DO UPDATE SET added = added + 1;
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS capture_inventory_location_change
+    AFTER UPDATE OF current_location, source_mode ON totes
+    WHEN OLD.current_location <> NEW.current_location OR OLD.source_mode <> NEW.source_mode
+    BEGIN
+      INSERT INTO inventory_change_buckets (source_mode, bucket_start, tote_id, added, moved)
+      VALUES (NEW.source_mode, unixepoch() / ${inventoryBucketSeconds} * ${inventoryBucketSeconds}, NEW.tote_id,
+        OLD.source_mode <> NEW.source_mode, OLD.source_mode = NEW.source_mode)
+      ON CONFLICT (source_mode, bucket_start, tote_id) DO UPDATE SET
+        added = added + excluded.added, moved = moved + excluded.moved;
+    END;
 
     CREATE TABLE IF NOT EXISTS ble_beacons (
       ble_device_id TEXT PRIMARY KEY,
@@ -516,6 +546,7 @@ export function seedInitialInventory(forceReset = false): void {
       DELETE FROM ble_telemetry_history;
       DELETE FROM ble_beacons;
       DELETE FROM totes;
+      DELETE FROM inventory_change_buckets;
       DELETE FROM hardware_devices;
       DELETE FROM operator_actions;
       DELETE FROM system_logs;
@@ -1180,6 +1211,27 @@ export function getRecentPredictions(limit = 160, sourceMode?: FusionPrediction[
     deterministicRuleDecision: r.deterministic_rule_decision as FusionPrediction['deterministicRuleDecision'],
     sourceMode: r.source_mode as FusionPrediction['sourceMode'],
   }));
+}
+
+export function getInventoryChanges(source: SourceTag, asOf: Date): InventoryChangeBucket[] {
+  const bucketCount = 6;
+  const end = asOf.getTime();
+  const lastStart = Math.floor(end / (inventoryBucketSeconds * 1000)) * inventoryBucketSeconds;
+  const firstStart = lastStart - (bucketCount - 1) * inventoryBucketSeconds;
+  const buckets: InventoryChangeBucket[] = Array.from({ length: bucketCount }, (_, index) => {
+    const start = (firstStart + index * inventoryBucketSeconds) * 1000;
+    return { start, end: Math.min(start + inventoryBucketSeconds * 1000, end), totes: [] };
+  });
+  const rows = db.prepare(`
+    SELECT bucket_start, tote_id, added, moved
+    FROM inventory_change_buckets
+    WHERE source_mode = ? AND bucket_start BETWEEN ? AND ?
+  `).all(source, firstStart, lastStart) as Array<{ bucket_start: number; tote_id: string; added: number; moved: number }>;
+  for (const row of rows) {
+    const index = (row.bucket_start - firstStart) / inventoryBucketSeconds;
+    buckets[index].totes.push({ toteId: row.tote_id, added: row.added, moved: row.moved });
+  }
+  return buckets;
 }
 
 export function getDecisionActivity(source: SourceTag, from: Date, to: Date): DecisionActivity {

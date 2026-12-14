@@ -175,6 +175,13 @@ function runChecks(): void {
     }
     const probSum = probs.GENUINE_CROSSING + probs.STATIONARY_STRAY + probs.UNCERTAIN;
     assert.ok(Math.abs(probSum - 1) <= 1e-3, `${s.name}: probability sum ${probSum} != 1.0`);
+    assert.ok(
+      p1.calibratedConfidence <= probs[p1.predictedClass],
+      `${s.name}: confidence must not exceed the reported class probability`
+    );
+    if (p1.predictedClass === 'UNCERTAIN') {
+      assert.equal(p1.calibratedConfidence, probs.UNCERTAIN, `${s.name}: review confidence should use the uncertainty probability`);
+    }
 
     assert.ok(
       p1.confidenceBand === 'HIGH' || p1.confidenceBand === 'MEDIUM' || p1.confidenceBand === 'NEEDS_CHECK',
@@ -202,6 +209,44 @@ function runChecks(): void {
       );
       assert.equal(p1.confidenceBand, 'NEEDS_CHECK');
     }
+  }
+
+  const nominal = scenarios[0];
+  const scoreAtAge = (packetFreshnessSec: number) => classifyFusionEvent({
+    ...nominal,
+    bleBeacon: makeBle({ motionEnergy: 0.72, packetFreshnessSec }),
+    config: DEFAULT_HARDWARE_CONFIG,
+    groundTruthLabel: 'UNKNOWN',
+    sourceMode: 'LIVE_HARDWARE',
+  });
+  const fresh = scoreAtAge(0.2);
+  const aging = scoreAtAge(DEFAULT_HARDWARE_CONFIG.systemSettings.bleStaleThresholdSec - 0.1);
+  const stale = scoreAtAge(DEFAULT_HARDWARE_CONFIG.systemSettings.bleStaleThresholdSec + 0.1);
+  assert.ok(fresh.reliability.bleFreshnessScore > aging.reliability.bleFreshnessScore);
+  assert.ok(aging.reliability.bleFreshnessScore > stale.reliability.bleFreshnessScore);
+  assert.ok(fresh.reliability.overallScore > aging.reliability.overallScore);
+  assert.ok(aging.reliability.overallScore > stale.reliability.overallScore);
+  if (activeInfo.isTrainedModel) {
+    assert.notDeepEqual(fresh.classProbabilities, aging.classProbabilities, 'Packet age should affect estimated confidence');
+  }
+
+  const stationary = scenarios[1];
+  const scoreAtRssi = (rssiDbm: number) => classifyFusionEvent({
+    ...stationary,
+    observations: [makeRfidObs(2, rssiDbm, 'ANT-1')],
+    config: DEFAULT_HARDWARE_CONFIG,
+    groundTruthLabel: 'STATIONARY',
+    sourceMode: 'SIMULATED',
+  });
+  const weakSignal = scoreAtRssi(-75);
+  const strongerSignal = scoreAtRssi(-67);
+  assert.equal(weakSignal.reliability.rssiStability, strongerSignal.reliability.rssiStability);
+  assert.ok(strongerSignal.reliability.overallScore > weakSignal.reliability.overallScore);
+  if (activeInfo.isTrainedModel) {
+    assert.notDeepEqual(weakSignal.classProbabilities, strongerSignal.classProbabilities, 'Single-read RF strength should affect confidence');
+    assert.notEqual(weakSignal.calibratedConfidence, strongerSignal.calibratedConfidence);
+    assert.notEqual(weakSignal.disposition, 'ACCEPTED');
+    assert.notEqual(strongerSignal.disposition, 'ACCEPTED');
   }
 
   // Wilson 95% CI mathematical invariant checks
@@ -243,7 +288,8 @@ function runChecks(): void {
       checkedScenarios: scenarios.length,
       activeModelTrained: activeInfo.isTrainedModel,
       modelVersion: activeInfo.modelVersion,
-      message: 'All probability simplex, abstention, missing-BLE safety, determinism, and Wilson CI invariants passed.',
+      stationaryConfidence: { weak: weakSignal.calibratedConfidence, stronger: strongerSignal.calibratedConfidence },
+      message: 'Probability, signal and freshness response, abstention, determinism, and Wilson CI checks passed.',
     })
   );
 }

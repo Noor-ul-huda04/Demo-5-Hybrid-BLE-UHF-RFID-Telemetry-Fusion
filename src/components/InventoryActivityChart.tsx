@@ -1,9 +1,12 @@
 import { useState } from 'react';
-import { ArrowUpRight, BarChart3, MapPin, PackageCheck } from 'lucide-react';
-import type { FusionPrediction, ToteRecord } from '../types/telemetry.ts';
+import { ArrowUpRight, BarChart3, ChartNoAxesCombined, History, MapPin, PackageCheck } from 'lucide-react';
+import type { FusionPrediction, InventoryChangeBucket, ToteRecord } from '../types/telemetry.ts';
+import { buildRecentDecisionActivity } from '../lib/fusionMetrics.ts';
+import { InventoryChangesChart } from './InventoryChangesChart.tsx';
+import { InventoryCrossingTimeline } from './InventoryCrossingTimeline.tsx';
 
 const presentationLimit = 6;
-const locationColors = ['var(--color-accent)', 'var(--color-chart-accepted)', 'var(--color-chart-review)'];
+const locationColors = ['var(--color-accent)', 'var(--color-chart-accepted)', 'var(--color-accent-light)', 'var(--color-chart-review)'];
 const crossingColor = 'var(--color-chart-accepted)';
 const numberFormat = new Intl.NumberFormat();
 const percentFormat = new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 });
@@ -11,24 +14,27 @@ const percentFormat = new Intl.NumberFormat(undefined, { style: 'percent', maxim
 export function InventoryActivityChart({
   totes,
   predictions,
+  inventoryChanges = [],
   locationLabels,
   onInspectTote,
 }: {
   totes: readonly ToteRecord[];
   predictions: readonly FusionPrediction[];
+  inventoryChanges?: readonly InventoryChangeBucket[];
   locationLabels: Record<ToteRecord['currentLocation'], string>;
   onInspectTote: (tote: ToteRecord) => void;
 }) {
-  const [view, setView] = useState<'location' | 'crossings'>('location');
+  const [view, setView] = useState<'location' | 'crossings' | 'timeline' | 'stock'>('location');
   const totalsByLocation = new Map<string, number>();
   for (const tote of totes) {
-    const location = locationLabels[tote.currentLocation];
+    const location = locationLabels[tote.currentLocation] ?? tote.currentLocation;
     totalsByLocation.set(location, (totalsByLocation.get(location) ?? 0) + 1);
   }
   const toteById = new Map(totes.map((tote) => [tote.toteId, tote]));
+  const matchingEvents = predictions.filter((event) => toteById.has(event.toteId));
   const crossingsByTote = new Map<string, number>();
-  for (const event of predictions) {
-    if (event.disposition !== 'ACCEPTED' || !toteById.has(event.toteId)) continue;
+  for (const event of matchingEvents) {
+    if (event.disposition !== 'ACCEPTED') continue;
     crossingsByTote.set(event.toteId, (crossingsByTote.get(event.toteId) ?? 0) + 1);
   }
   const isLocation = view === 'location';
@@ -60,7 +66,7 @@ export function InventoryActivityChart({
           <div>
             <h2 id="inventory-activity-title" className="warehouse-section-title">Inventory activity</h2>
             <p className="text-caption text-slate-600">
-              {isLocation ? 'Current locations of matching totes' : 'Recent accepted crossings for matching totes'}
+              {isLocation ? 'Current locations of matching totes' : view === 'stock' ? 'Recorded additions and location changes' : 'Recent accepted crossings for matching totes'}
             </p>
           </div>
         </div>
@@ -68,12 +74,22 @@ export function InventoryActivityChart({
           <button className="warehouse-toggle-option inline-flex items-center gap-1.5" type="button" aria-pressed={isLocation} onClick={() => setView('location')}>
             <MapPin className="size-3.5" aria-hidden="true" /> By location
           </button>
-          <button className="warehouse-toggle-option inline-flex items-center gap-1.5" type="button" data-tone="green" aria-pressed={!isLocation} onClick={() => setView('crossings')}>
-            <PackageCheck className="size-3.5" aria-hidden="true" /> Recent crossings
+          <button className="warehouse-toggle-option inline-flex items-center gap-1.5" type="button" aria-pressed={view === 'stock'} onClick={() => setView('stock')}>
+            <History className="size-3.5" aria-hidden="true" /> Stock changes
+          </button>
+          <button className="warehouse-toggle-option inline-flex items-center gap-1.5" type="button" data-tone="green" aria-pressed={view === 'crossings'} onClick={() => setView('crossings')}>
+            <PackageCheck className="size-3.5" aria-hidden="true" /> Crossings by tote
+          </button>
+          <button className="warehouse-toggle-option inline-flex items-center gap-1.5" type="button" data-tone="green" aria-pressed={view === 'timeline'} onClick={() => setView('timeline')}>
+            <ChartNoAxesCombined className="size-3.5" aria-hidden="true" /> Crossing timeline
           </button>
         </div>
       </div>
-      {entries.length ? (
+      {view === 'stock' ? (
+        <InventoryChangesChart buckets={inventoryChanges} matchingToteIds={new Set(toteById.keys())} />
+      ) : view === 'timeline' ? (
+        <InventoryCrossingTimeline activity={buildRecentDecisionActivity(matchingEvents)} />
+      ) : entries.length ? (
         <figure className="grid overflow-hidden rounded-2xl border border-outline bg-white md:grid-cols-[minmax(11rem,0.55fr)_minmax(0,1.65fr)]">
           <figcaption className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-outline bg-linear-to-br from-selected/75 to-canvas px-5 py-4 md:flex-col md:justify-center md:border-r md:border-b-0 md:text-center">
             <div

@@ -8,10 +8,10 @@
   --text-xs--line-height: 1.5;
   --text-sm: 0.9375rem;
   --text-sm--line-height: 1.55;
-  --color-canvas: #f4f7fc;
+  --color-canvas: #f5f7fb;
   --color-ink: #15233d;
   --color-inset: #edf2fa;
-  --color-outline: #dae3f1;
+  --color-outline: #dce3ee;
   --color-control: #687a96;
   --color-selected: #e7eefc;
   --color-brand: #0e3690;
@@ -60,7 +60,7 @@
 @layer components {
   .warehouse-panel {
     @apply rounded-2xl border border-outline bg-white;
-    box-shadow: 0 1px 2px rgb(21 35 61 / 5%), 0 8px 24px -18px rgb(21 35 61 / 22%);
+    box-shadow: 0 1px 2px rgb(21 35 61 / 4%), 0 5px 16px -12px rgb(21 35 61 / 18%);
   }
 
   .warehouse-content {
@@ -88,15 +88,19 @@
   }
 
   .warehouse-secondary:hover:not(:disabled) {
-    @apply border-gold bg-gold-tint text-gold-ink;
+    @apply border-accent/35 bg-selected text-action;
   }
 
   .warehouse-field {
-    @apply min-h-10 min-w-0 max-w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs text-ink transition-colors hover:border-control;
+    @apply min-h-10 min-w-0 max-w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-ink transition-colors hover:border-control;
+  }
+
+  .warehouse-field:focus-visible {
+    border-color: var(--color-accent);
   }
 
   .warehouse-toolbar {
-    @apply flex flex-wrap items-center gap-3 rounded-xl border border-outline bg-inset p-3 sm:p-4;
+    @apply flex flex-wrap items-center gap-3 rounded-xl border border-outline bg-canvas p-3 sm:p-4;
   }
 
   .warehouse-table {
@@ -104,16 +108,20 @@
   }
 
   .warehouse-table thead {
-    @apply border-b border-outline bg-selected text-slate-700;
+    @apply border-b border-outline bg-inset text-slate-700;
   }
 
   .warehouse-table th {
-    font-weight: 700;
+    font-weight: 650;
     white-space: nowrap;
   }
 
   .warehouse-table td {
     vertical-align: middle;
+  }
+
+  .warehouse-table tbody tr + tr {
+    border-top: 1px solid var(--color-outline);
   }
 
   .warehouse-table tbody tr:focus-within {
@@ -153,15 +161,19 @@
     text-wrap: pretty;
   }
 
+  .warehouse-header-control {
+    @apply min-h-10 rounded-lg border border-outline bg-white text-slate-700;
+  }
+
   .warehouse-page-header {
     --warehouse-header-position: center 48%;
     --warehouse-header-wash: linear-gradient(
       90deg,
-      color-mix(in srgb, var(--color-selected) 98%, transparent) 0%,
-      color-mix(in srgb, var(--color-canvas) 92%, transparent) 30%,
-      color-mix(in srgb, var(--color-canvas) 37%, transparent) 100%
+      var(--color-canvas) 0%,
+      color-mix(in srgb, var(--color-canvas) 98%, transparent) 24%,
+      color-mix(in srgb, var(--color-canvas) 90%, transparent) 56%,
+      color-mix(in srgb, var(--color-canvas) 42%, transparent) 100%
     );
-    min-height: 8.5rem;
     border-color: var(--color-outline);
     background-color: var(--color-canvas);
     background-image: var(--warehouse-header-wash), var(--warehouse-header-image, none);
@@ -169,12 +181,20 @@
     background-size: cover;
   }
 
+  .warehouse-header-inner {
+    min-height: 6.75rem;
+  }
+
+  .warehouse-page-header[data-section='dashboard'] .warehouse-header-inner {
+    min-height: 8rem;
+  }
+
   .warehouse-page-header::after {
     content: "";
     position: absolute;
     inset-inline: 0;
     bottom: -1px;
-    height: 2px;
+    height: 1px;
     pointer-events: none;
     background: linear-gradient(90deg, var(--color-brand), var(--color-accent-light) 58%, var(--color-gold));
   }
@@ -195,8 +215,8 @@
     .warehouse-page-header {
       --warehouse-header-wash: linear-gradient(
         90deg,
-        color-mix(in srgb, var(--color-selected) 96%, transparent),
-        color-mix(in srgb, var(--color-canvas) 78%, transparent)
+        color-mix(in srgb, var(--color-canvas) 98%, transparent),
+        color-mix(in srgb, var(--color-canvas) 81%, transparent)
       );
       background-position: center, 65% center;
     }

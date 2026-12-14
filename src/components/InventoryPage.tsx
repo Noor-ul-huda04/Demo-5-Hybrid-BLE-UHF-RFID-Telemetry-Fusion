@@ -29,8 +29,8 @@ function fmtShortEpc(epc: string): string {
 }
 
 const LOCATION_LABELS: Record<ToteRecord['currentLocation'], string> = {
-  PORTAL_TRANSIT: 'Dock Portal',
-  DOCK_STAGING: 'Dock Portal',
+  PORTAL_TRANSIT: 'Dock portal',
+  DOCK_STAGING: 'Dock staging',
   AISLE_OUTBOUND: 'Outbound Bay',
   STEEL_RACK_2_5M: 'Rack A',
 };
@@ -189,8 +189,8 @@ export const InventoryPage: React.FC<{
   return (
     <div className="warehouse-stack">
       {/* Top Action Toolbar */}
-      <div className="warehouse-panel warehouse-card flex flex-wrap items-center justify-between gap-4">
-        <div className="w-full sm:w-64">
+      <div className="warehouse-panel flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5">
+        <div className="w-full sm:min-w-56 sm:max-w-96 sm:flex-1">
           <SearchField
             label="Search inventory"
             value={search}
@@ -206,7 +206,7 @@ export const InventoryPage: React.FC<{
             className="warehouse-primary inline-flex min-h-10 items-center gap-1.5 px-3.5 text-xs whitespace-nowrap"
           >
             <Plus className="w-3.5 h-3.5" />
-            Add Tote
+            Add tote
           </button>
           <button
             type="button"
@@ -283,6 +283,7 @@ export const InventoryPage: React.FC<{
       <InventoryActivityChart
         totes={filtered}
         predictions={snapshot.predictions}
+        inventoryChanges={snapshot.inventoryChanges}
         locationLabels={LOCATION_LABELS}
         onInspectTote={setDetailTote}
       />

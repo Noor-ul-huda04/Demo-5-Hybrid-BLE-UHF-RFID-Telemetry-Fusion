@@ -20,7 +20,6 @@ export type NavSection =
   | 'inventory'
   | 'analytics'
   | 'devices'
-  | 'alerts'
   | 'settings';
 
 function formatConfidenceBand(band?: ConfidenceBand): { label: string; cls: string } {
@@ -125,7 +124,7 @@ export const DashboardPage: React.FC<{
             <div className="mt-2 warehouse-metric">
               {isLive ? (rfidEp?.ok ? liveGateway.rfidLatest.totalReads.toLocaleString() : 'N/A') : kpis.totalRfidReads.toLocaleString()}
             </div>
-            <div className={`text-caption font-medium mt-0.5 truncate ${isLive && !rfidEp?.ok ? 'text-red-700' : 'text-emerald-700'}`}>
+            <div className={`mt-0.5 text-caption font-medium ${isLive && !rfidEp?.ok ? 'text-red-700' : 'text-emerald-700'}`}>
               {isLive
                 ? rfidEp?.ok
                   ? `${liveGateway.rfidLatest.uniqueEpcCount} unique EPCs · ${kpis.totalRfidReads} total`
@@ -190,7 +189,7 @@ export const DashboardPage: React.FC<{
               {formatPercent(summary.meanReliabilityPct)}
             </div>
             <div
-              className={`text-caption font-medium mt-0.5 truncate ${
+              className={`mt-0.5 text-caption font-medium tabular-nums ${
                 isLive
                   ? liveGateway.liveUnavailable
                     ? 'text-red-700'
@@ -206,7 +205,7 @@ export const DashboardPage: React.FC<{
                   : rfidOnline && bleOnline
                     ? rfidEp?.freshnessSec == null ? 'Live' : `Live · Updated ${rfidEp.freshnessSec}s ago`
                     : `Partial · ${sourceLabel}`
-                : `Demo · Updated ${fmtTime(snapshot.generatedAt)}`}
+                : `Updated ${fmtTime(snapshot.generatedAt)}`}
             </div>
           </div>
         </div>

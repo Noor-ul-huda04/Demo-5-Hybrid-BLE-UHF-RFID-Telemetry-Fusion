@@ -20,7 +20,7 @@ import { DashboardPage, type NavSection } from './components/DashboardPage.tsx';
 import { DevicesPage, type GatewayApiKey } from './components/DevicesPage.tsx';
 import { EventsPage } from './components/EventsPage.tsx';
 import { InventoryPage } from './components/InventoryPage.tsx';
-import { SettingsPage } from './components/SettingsPage.tsx';
+import { SettingsPage, type SettingsTab } from './components/SettingsPage.tsx';
 import { AuthProvider, useAuth } from './lib/authContext.tsx';
 import type {
   DashboardSnapshot,
@@ -32,23 +32,36 @@ import type {
   UserRole,
 } from './types/telemetry.ts';
 
-const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: React.FC<{ className?: string }> }> = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
-  { id: 'events', label: 'Events', icon: ListTodo },
-  { id: 'inventory', label: 'Inventory', icon: Box },
-  { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-  { id: 'devices', label: 'Devices', icon: Cpu },
-  { id: 'settings', label: 'Settings', icon: Settings },
+const NAV_GROUPS: Array<{
+  label: string;
+  items: Array<{ id: NavSection; label: string; icon: React.FC<{ className?: string }> }>;
+}> = [
+  {
+    label: 'Operations',
+    items: [
+      { id: 'dashboard', label: 'Dashboard', icon: LayoutGrid },
+      { id: 'events', label: 'Events', icon: ListTodo },
+      { id: 'inventory', label: 'Inventory', icon: Box },
+    ],
+  },
+  {
+    label: 'Management',
+    items: [
+      { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+      { id: 'devices', label: 'Devices', icon: Cpu },
+      { id: 'settings', label: 'Settings', icon: Settings },
+    ],
+  },
 ];
 const APP_LOGO_URL = '/images/app-logo.png';
 const APP_BRAND_NAME = 'Aperture Venture Studio';
 
-const warehouseBannerUrl = (section: NavSection) => `/images/warehouse-${section === 'alerts' ? 'devices' : section}.webp`;
+const warehouseBannerUrl = (section: NavSection) => `/images/warehouse-${section}.webp`;
 
 const ROLE_NAV_ALLOWLIST: Record<UserRole, NavSection[]> = {
-  OPERATOR: ['dashboard', 'events', 'inventory', 'devices', 'alerts'],
-  MANAGER: ['dashboard', 'events', 'inventory', 'analytics', 'devices', 'alerts'],
-  ADMIN: ['dashboard', 'events', 'inventory', 'analytics', 'devices', 'alerts', 'settings'],
+  OPERATOR: ['dashboard', 'events', 'inventory', 'devices', 'settings'],
+  MANAGER: ['dashboard', 'events', 'inventory', 'analytics', 'devices', 'settings'],
+  ADMIN: ['dashboard', 'events', 'inventory', 'analytics', 'devices', 'settings'],
 };
 
 const PAGE_HEADERS: Record<NavSection, { title: string; subtitle: string }> = {
@@ -72,13 +85,9 @@ const PAGE_HEADERS: Record<NavSection, { title: string; subtitle: string }> = {
     title: 'Devices',
     subtitle: 'Check connections and sensor readings',
   },
-  alerts: {
-    title: 'Alerts',
-    subtitle: 'Review warehouse alerts and exceptions',
-  },
   settings: {
     title: 'Settings',
-    subtitle: 'Manage warehouse preferences',
+    subtitle: 'Warehouse preferences and alerts',
   },
 };
 
@@ -90,7 +99,7 @@ function systemStatusBadge(status: SystemConnectivityStatus): {
 } {
   if (status === 'LIVE') {
     return {
-      label: 'LIVE',
+      label: 'Live',
       pillCls: 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100',
       dotCls: 'bg-emerald-500',
       title: 'Receiving live readings. Select to switch mode.',
@@ -98,7 +107,7 @@ function systemStatusBadge(status: SystemConnectivityStatus): {
   }
   if (status === 'DEGRADED') {
     return {
-      label: 'DEGRADED',
+      label: 'Partial connection',
       pillCls: 'border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100',
       dotCls: 'bg-amber-500',
       title: 'Some devices are offline. Select to switch mode.',
@@ -106,14 +115,14 @@ function systemStatusBadge(status: SystemConnectivityStatus): {
   }
   if (status === 'OFFLINE') {
     return {
-      label: 'OFFLINE',
+      label: 'Offline',
       pillCls: 'border-red-200 bg-red-50 text-red-800 hover:bg-red-100',
       dotCls: 'bg-red-500',
       title: 'Live readings are unavailable. Select to switch mode.',
     };
   }
   return {
-    label: 'SIMULATED',
+    label: 'Demo mode',
     pillCls: 'border-accent/25 bg-accent-tint text-accent hover:bg-accent/15',
     dotCls: 'bg-accent',
     title: 'Showing demo data. Select for live readings.',
@@ -137,6 +146,7 @@ function AppShell() {
 
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
   const [section, setSection] = useState<NavSection>('dashboard');
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('SYSTEM');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -167,6 +177,8 @@ function AppShell() {
 
   const allowedSections = ROLE_NAV_ALLOWLIST[effectiveRole];
   const canViewSection = allowedSections.includes(section);
+  const canManageSettings = effectiveRole === 'ADMIN';
+  const activeSettingsTab = canManageSettings ? settingsTab : 'ALERTS';
 
   const applySnapshot = useCallback((next: DashboardSnapshot) => {
     setSnapshot((current) => !current || next.generatedAt >= current.generatedAt ? next : current);
@@ -220,9 +232,15 @@ function AppShell() {
   }, [fetchSnapshot]);
 
   useEffect(() => {
+    if (section !== 'inventory' || wsConnected) return;
+    const timer = window.setInterval(() => void fetchSnapshot(), 10_000);
+    return () => window.clearInterval(timer);
+  }, [fetchSnapshot, section, wsConnected]);
+
+  useEffect(() => {
     if (!dashboardReady || window.matchMedia('(forced-colors: active)').matches) return;
     const warmBanners = () => {
-      for (const { id } of NAV_ITEMS) {
+      for (const { id } of NAV_GROUPS.flatMap((group) => group.items)) {
         if (id === 'dashboard') continue;
         const image = new Image();
         image.fetchPriority = 'low';
@@ -526,12 +544,12 @@ function AppShell() {
             }
           }
         }}
-        className={`fixed inset-y-0 left-0 z-40 w-72 max-w-[calc(100%_-_2rem)] border-r border-outline bg-white text-ink flex flex-col transition-transform duration-150 motion-reduce:transition-none lg:visible lg:w-60 lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-72 max-w-[calc(100%_-_2rem)] flex-col border-r border-outline bg-white text-ink transition-transform duration-150 motion-reduce:transition-none lg:visible lg:w-60 lg:translate-x-0 ${
           mobileMenuOpen ? 'visible translate-x-0' : 'invisible -translate-x-full'
         }`}
       >
         {/* Brand Header */}
-        <div className="px-4 py-5 flex items-center justify-between">
+        <div className="flex items-center justify-between border-b border-outline px-4 py-5">
           <div className="flex items-center gap-3 min-w-0">
             <img src={APP_LOGO_URL} width={28} height={28} alt="" className="size-9 shrink-0 rounded-lg" />
             <div className="min-w-0">
@@ -551,49 +569,56 @@ function AppShell() {
         </div>
 
         {/* Navigation stays visible so users can see which pages require a different role. */}
-        <nav className="min-h-0 flex-1 overflow-y-auto px-3 py-2 space-y-1.5" aria-label="Sidebar Navigation">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            const active = section === item.id;
-            const restricted = !allowedSections.includes(item.id);
-            return (
-              <button
-                key={item.id}
-                type="button"
-                aria-current={active ? 'page' : undefined}
-                onClick={() => {
-                  setSection(item.id);
-                  if (mobileMenuOpen) {
-                    setMobileMenuOpen(false);
-                    window.requestAnimationFrame(() => pageTitleRef.current?.focus());
-                  }
-                }}
-                className={`warehouse-nav-item relative min-h-11 w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors whitespace-nowrap ${
-                  active
-                    ? 'font-semibold before:absolute before:inset-y-2.5 before:left-0 before:w-0.5 before:rounded-full before:bg-brand'
-                    : 'text-slate-600 hover:bg-inset hover:text-ink'
-                }`}
-              >
-                <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
-                <span>{item.label}</span>
-                {restricted && (
-                  <>
-                    <Lock aria-hidden="true" className="ml-auto h-3.5 w-3.5 shrink-0 text-slate-500" />
-                    <span className="sr-only"> (role required)</span>
-                  </>
-                )}
-              </button>
-            );
-          })}
+        <nav className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3" aria-label="Sidebar Navigation">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label} role="group" aria-label={group.label} className="space-y-1">
+              <p aria-hidden="true" className="px-3.5 pb-1 text-caption font-semibold text-slate-500">{group.label}</p>
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const active = section === item.id;
+                const restricted = !allowedSections.includes(item.id);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-current={active ? 'page' : undefined}
+                    onClick={() => {
+                      setSection(item.id);
+                      if (mobileMenuOpen) {
+                        setMobileMenuOpen(false);
+                        window.requestAnimationFrame(() => pageTitleRef.current?.focus());
+                      }
+                    }}
+                    className={`warehouse-nav-item relative flex min-h-10 w-full items-center gap-3 rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors motion-reduce:transition-none ${
+                      active
+                        ? 'font-semibold before:absolute before:inset-y-2.5 before:left-0 before:w-0.5 before:rounded-full before:bg-brand'
+                        : 'text-slate-600 hover:bg-inset hover:text-ink'
+                    }`}
+                  >
+                    <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
+                    <span>{item.label}</span>
+                    {restricted && (
+                      <>
+                        <Lock aria-hidden="true" className="ml-auto h-3.5 w-3.5 shrink-0 text-slate-500" />
+                        <span className="sr-only"> (role required)</span>
+                      </>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         {/* Bottom Mode Quick Switcher */}
-        <div className="m-3 shrink-0 rounded-2xl border border-outline bg-inset p-3.5 text-xs space-y-2">
+        <div className="m-3 shrink-0 space-y-2.5 rounded-xl border border-outline bg-canvas p-3 text-xs">
           <div className="flex items-center justify-between font-semibold text-ink">
             <span>Data mode</span>
             <span
-              title={wsConnected ? 'WebSocket Connected' : 'Reconnecting'}
-              className={`w-2 h-2 rounded-full ${wsConnected ? 'bg-emerald-400' : 'bg-amber-400'}`}
+              title={wsConnected ? 'Updates connected' : 'Reconnecting'}
+              role="img"
+              aria-label={wsConnected ? 'Updates connected' : 'Reconnecting'}
+              className={`size-2 rounded-full ${wsConnected ? 'bg-emerald-600' : 'bg-chart-review'}`}
             />
           </div>
           <div role="group" aria-label="Data mode" className="warehouse-toggle-group grid grid-cols-2 text-xs">
@@ -631,176 +656,179 @@ function AppShell() {
         <header
           data-section={section}
           style={{ '--warehouse-header-image': `url("${warehouseBannerUrl(section)}")` } as React.CSSProperties}
-          className="warehouse-page-header relative z-30 flex flex-wrap items-center justify-between gap-x-5 gap-y-3 border-b px-4 py-3 sm:px-6 sm:py-4 xl:px-8"
+          className="warehouse-page-header relative z-30 border-b"
         >
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              ref={navigationTriggerRef}
-              type="button"
-              aria-label="Open navigation"
-              aria-expanded={mobileMenuOpen}
-              aria-controls="warehouse-navigation"
-              onClick={() => setMobileMenuOpen(true)}
-              className="lg:hidden grid size-10 shrink-0 place-items-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-inset"
-            >
-              <Menu className="w-4 h-4" />
-            </button>
-            <div className="min-w-0">
-              <h1 ref={pageTitleRef} tabIndex={-1} className="warehouse-page-title">{header.title}</h1>
-              <p className="warehouse-page-subtitle mt-1 text-xs sm:text-sm">{header.subtitle}</p>
+          <div className="warehouse-header-inner mx-auto flex w-full max-w-[1440px] flex-wrap items-center justify-between gap-x-5 gap-y-3 px-4 py-4 sm:px-6 xl:px-8">
+            <div className="flex items-center gap-3 min-w-0">
+              <button
+                ref={navigationTriggerRef}
+                type="button"
+                aria-label="Open navigation"
+                aria-expanded={mobileMenuOpen}
+                aria-controls="warehouse-navigation"
+                onClick={() => setMobileMenuOpen(true)}
+                className="lg:hidden grid size-10 shrink-0 place-items-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-inset"
+              >
+                <Menu className="w-4 h-4" />
+              </button>
+              <div className="min-w-0">
+                <h1 ref={pageTitleRef} tabIndex={-1} className="warehouse-page-title">{header.title}</h1>
+                <p className="warehouse-page-subtitle mt-1 text-xs sm:text-sm">{header.subtitle}</p>
+              </div>
             </div>
-          </div>
 
-          <div className="relative ml-auto flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto sm:gap-3">
-            {/* Canonical System Connectivity Status Indicator */}
-            <button
-              type="button"
-              disabled={switchingMode}
-              onClick={() => void handleSwitchMode(isLive ? 'SIMULATION' : 'LIVE_HARDWARE')}
-              className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3 text-xs font-semibold whitespace-nowrap transition-colors motion-reduce:transition-none ${statusInfo.pillCls}`}
-              title={statusInfo.title}
-            >
-              <span className={`w-2 h-2 rounded-full ${statusInfo.dotCls}`} />
-              <span>{statusInfo.label}</span>
-            </button>
-
-            {warehouseName && (
-              <span className="inline-flex min-h-10 min-w-0 max-w-full items-center gap-2 rounded-xl border border-gold/45 bg-gold-tint px-3 py-1.5 text-xs font-semibold text-gold-ink">
-                <Warehouse className="size-4 shrink-0" aria-hidden="true" />
-                <span className="min-w-0 wrap-anywhere">{warehouseName}</span>
-              </span>
-            )}
-
-            {!session.authenticated && (
+            <div className="relative flex w-full flex-wrap items-center gap-2 sm:ml-auto sm:w-auto sm:justify-end">
+              {/* Canonical System Connectivity Status Indicator */}
               <button
                 type="button"
-                onClick={openAuthModal}
-                className="warehouse-primary hidden min-h-10 items-center gap-1.5 px-3 text-xs md:inline-flex"
+                disabled={switchingMode}
+                onClick={() => void handleSwitchMode(isLive ? 'SIMULATION' : 'LIVE_HARDWARE')}
+                className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-2.5 text-caption font-semibold whitespace-nowrap transition-colors motion-reduce:transition-none ${statusInfo.pillCls}`}
+                title={statusInfo.title}
               >
-                <Lock className="w-3.5 h-3.5" />
-                <span>Sign In</span>
+                <span className={`w-2 h-2 rounded-full ${statusInfo.dotCls}`} />
+                <span>{statusInfo.label}</span>
               </button>
-            )}
 
-            <button
-              type="button"
-              aria-label="Alerts"
-              aria-current={section === 'alerts' ? 'page' : undefined}
-              title={totalNotifs > 0 ? totalNotifs.toLocaleString() + ' open alerts and reviews' : 'Open alerts'}
-              onClick={() => {
-                setShowProfile(false);
-                setSection('alerts');
-                window.requestAnimationFrame(() => pageTitleRef.current?.focus());
-              }}
-              className="relative grid size-10 shrink-0 place-items-center rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-inset hover:text-ink aria-[current=page]:border-accent aria-[current=page]:text-accent"
-            >
-              <Bell className="size-4" aria-hidden="true" />
-              {totalNotifs > 0 && (
-                <span aria-hidden="true" className="absolute -top-1 -right-1 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-caption font-semibold text-white tabular-nums">
-                  {totalNotifs > 9 ? '9+' : totalNotifs}
+              {warehouseName && (
+                <span className="warehouse-header-control inline-flex min-w-0 max-w-full items-center gap-2 px-2.5 py-1.5 text-caption font-semibold">
+                  <Warehouse className="size-4 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 wrap-anywhere">{warehouseName}</span>
                 </span>
               )}
-            </button>
 
-            {/* Profile & Role View Button */}
-            <div ref={profileRef}>
+              {!session.authenticated && (
+                <button
+                  type="button"
+                  onClick={openAuthModal}
+                  className="warehouse-primary hidden min-h-10 items-center gap-1.5 px-3 text-xs md:inline-flex"
+                >
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>Sign In</span>
+                </button>
+              )}
+
               <button
                 type="button"
-                aria-label="User profile and role view"
-                aria-expanded={showProfile}
+                aria-label="Alerts"
+                  aria-current={section === 'settings' && activeSettingsTab === 'ALERTS' ? 'location' : undefined}
+                title={totalNotifs > 0 ? totalNotifs.toLocaleString() + ' open alerts and reviews' : 'Open alerts'}
                 onClick={() => {
-                  setShowProfile((p) => !p);
+                  setShowProfile(false);
+                    setSettingsTab('ALERTS');
+                    setSection('settings');
+                  window.requestAnimationFrame(() => pageTitleRef.current?.focus());
                 }}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 text-slate-700 hover:bg-inset hover:text-ink"
+                  className="warehouse-header-control relative grid size-10 shrink-0 place-items-center hover:bg-inset hover:text-ink aria-[current=location]:border-accent aria-[current=location]:text-accent"
               >
-                <User className="w-4 h-4" />
-                <span className="hidden sm:inline text-caption font-semibold text-slate-700">
-                  {effectiveRole}
-                </span>
+                <Bell className="size-4" aria-hidden="true" />
+                {totalNotifs > 0 && (
+                  <span aria-hidden="true" className="absolute -top-1 -right-1 flex min-h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1 text-caption font-semibold text-white tabular-nums">
+                    {totalNotifs > 9 ? '9+' : totalNotifs}
+                  </span>
+                )}
               </button>
 
-              {showProfile && (
-                <div className="absolute top-full right-0 z-40 mt-2 w-[min(18rem,calc(100vw-2rem))] warehouse-panel space-y-3 p-4 text-xs shadow-lg">
-                  <div>
-                    <div className="font-semibold text-slate-900">
-                      {session.operatorName || 'Unauthenticated Viewer'}
-                    </div>
-                    <div className="text-slate-600 truncate">
-                      {session.email || warehouseName}
-                    </div>
-                    <div className="mt-1 flex items-center gap-2 text-caption">
-                      <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-800">
-                        Role: {session.role}
-                      </span>
-                      {previewRole && previewRole !== session.role && (
-                        <span className="px-1.5 py-0.5 rounded bg-accent-tint border border-accent/25 text-accent">
-                          Preview: {previewRole}
-                        </span>
-                      )}
-                    </div>
-                  </div>
+              {/* Profile & Role View Button */}
+              <div ref={profileRef}>
+                <button
+                  type="button"
+                  aria-label="User profile and role view"
+                  aria-expanded={showProfile}
+                  onClick={() => {
+                    setShowProfile((p) => !p);
+                  }}
+                  className="warehouse-header-control inline-flex items-center gap-1.5 px-2.5 hover:bg-inset hover:text-ink"
+                >
+                  <User className="w-4 h-4" />
+                  <span className="hidden sm:inline text-caption font-semibold text-slate-700">
+                    {effectiveRole}
+                  </span>
+                </button>
 
-                  {session.authenticated && session.role === 'ADMIN' && (
-                    <div className="border-t border-slate-100 pt-2 space-y-1.5">
-                      <div className="text-caption font-semibold text-slate-700">Admin View-As Preview</div>
-                      <div role="group" aria-label="Preview role" className="warehouse-toggle-group grid grid-cols-3">
-                        {(['ADMIN', 'MANAGER', 'OPERATOR'] as const).map((r) => (
-                          <button
-                            key={r}
-                            type="button"
-                            onClick={() => setPreviewRole(r === 'ADMIN' ? null : r)}
-                            aria-pressed={effectiveRole === r}
-                            className="warehouse-toggle-option px-1.5 text-caption"
-                          >
-                            {r}
-                          </button>
-                        ))}
+                {showProfile && (
+                  <div className="absolute top-full right-0 z-40 mt-2 w-[min(18rem,calc(100vw-2rem))] warehouse-panel space-y-3 p-4 text-xs shadow-lg">
+                    <div>
+                      <div className="font-semibold text-slate-900">
+                        {session.operatorName || 'Guest'}
+                      </div>
+                      <div className="text-slate-600 truncate">
+                        {session.email || warehouseName}
+                      </div>
+                      <div className="mt-1 flex items-center gap-2 text-caption">
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200 text-slate-800">
+                          Role: {session.role}
+                        </span>
+                        {previewRole && previewRole !== session.role && (
+                          <span className="px-1.5 py-0.5 rounded bg-accent-tint border border-accent/25 text-accent">
+                            Preview: {previewRole}
+                          </span>
+                        )}
                       </div>
                     </div>
-                  )}
 
-                  <div className="border-t border-slate-100 pt-2 space-y-1 text-caption text-slate-600">
-                    <div>Status: {snapshot.systemStatus}</div>
-                    <div>Updates: {wsConnected ? 'Connected' : 'Reconnecting'}</div>
-                    <div>Storage: On this computer</div>
-                  </div>
+                    {session.authenticated && session.role === 'ADMIN' && (
+                      <div className="border-t border-slate-100 pt-2 space-y-1.5">
+                        <div className="text-caption font-semibold text-slate-700">Preview a role</div>
+                        <div role="group" aria-label="Preview role" className="warehouse-toggle-group grid grid-cols-3">
+                          {(['ADMIN', 'MANAGER', 'OPERATOR'] as const).map((r) => (
+                            <button
+                              key={r}
+                              type="button"
+                              onClick={() => setPreviewRole(r === 'ADMIN' ? null : r)}
+                              aria-pressed={effectiveRole === r}
+                              className="warehouse-toggle-option px-1.5 text-caption"
+                            >
+                              {r}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
 
-                  <div className="border-t border-slate-100 pt-2 flex flex-col gap-1.5">
-                    {session.authenticated ? (
-                      <>
+                    <div className="border-t border-slate-100 pt-2 space-y-1 text-caption text-slate-600">
+                      <div>Status: {statusInfo.label}</div>
+                      <div>Updates: {wsConnected ? 'Connected' : 'Reconnecting'}</div>
+                      <div>Storage: On this computer</div>
+                    </div>
+
+                    <div className="border-t border-slate-100 pt-2 flex flex-col gap-1.5">
+                      {session.authenticated ? (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowProfile(false);
+                              openAuthModal();
+                            }}
+                            className="w-full py-1.5 px-2.5 rounded-md border border-slate-300 text-slate-700 hover:bg-slate-50"
+                          >
+                            Switch Account
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void signOutAll()}
+                            className="w-full py-1.5 px-2.5 rounded-md bg-slate-900 text-white font-medium hover:bg-slate-800"
+                          >
+                            Sign Out
+                          </button>
+                        </>
+                      ) : (
                         <button
                           type="button"
                           onClick={() => {
                             setShowProfile(false);
                             openAuthModal();
                           }}
-                          className="w-full py-1.5 px-2.5 rounded-md border border-slate-300 text-slate-700 hover:bg-slate-50"
+                          className="w-full py-1.5 px-2.5 rounded-md bg-action text-white font-medium hover:bg-action-hover"
                         >
-                          Switch Account
+                          Sign In
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => void signOutAll()}
-                          className="w-full py-1.5 px-2.5 rounded-md bg-slate-900 text-white font-medium hover:bg-slate-800"
-                        >
-                          Sign Out
-                        </button>
-                      </>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowProfile(false);
-                          openAuthModal();
-                        }}
-                        className="w-full py-1.5 px-2.5 rounded-md bg-action text-white font-medium hover:bg-action-hover"
-                      >
-                        Sign In
-                      </button>
-                    )}
+                      )}
+                    </div>
                   </div>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </div>
         </header>
@@ -888,20 +916,6 @@ function AppShell() {
             />
           )}
 
-          {section === 'alerts' && (
-            <AlertsPage
-              snapshot={snapshot}
-              openReviewsCount={openReviewsCount}
-              onViewEvents={() => {
-                setEventSearchSeed('');
-                setSection('events');
-              }}
-              onAcknowledge={handleAcknowledgeAlert}
-              pendingAlertKey={pendingAlertKey}
-              feedback={alertFeedback}
-            />
-          )}
-
           {!canViewSection && (
             <section className="warehouse-panel max-w-xl space-y-3 p-5 sm:p-6" aria-labelledby="page-access-title">
               <h2 id="page-access-title" className="warehouse-section-title flex items-center gap-2">
@@ -909,9 +923,7 @@ function AppShell() {
                 {header.title} access
               </h2>
               <p className="text-sm text-slate-600">
-                {section === 'settings'
-                  ? 'Settings is available to administrators.'
-                  : 'Analytics is available to managers and administrators.'}
+                Analytics is available to managers and administrators.
               </p>
               {session.authenticated && session.role === 'ADMIN' && previewRole ? (
                 <button type="button" className="warehouse-primary px-4 py-2 text-sm" onClick={() => setPreviewRole(null)}>
@@ -941,6 +953,22 @@ function AppShell() {
 
           {canViewSection && section === 'settings' && (
             <SettingsPage
+              tab={activeSettingsTab}
+              canManageSettings={canManageSettings}
+              onChangeTab={setSettingsTab}
+              alerts={
+                <AlertsPage
+                  snapshot={snapshot}
+                  openReviewsCount={openReviewsCount}
+                  onViewEvents={() => {
+                    setEventSearchSeed('');
+                    setSection('events');
+                  }}
+                  onAcknowledge={handleAcknowledgeAlert}
+                  pendingAlertKey={pendingAlertKey}
+                  feedback={alertFeedback}
+                />
+              }
               snapshot={snapshot}
               warehouseName={warehouseName}
               switchingMode={switchingMode}

@@ -20,7 +20,7 @@ import type {
 } from '../types/telemetry.ts';
 import type { NavSection } from './DashboardPage.tsx';
 
-type SettingsTab = 'SYSTEM' | 'AI_MODEL' | 'RULES' | 'ALERTS' | 'INTEGRATION' | 'USERS';
+export type SettingsTab = 'SYSTEM' | 'AI_MODEL' | 'RULES' | 'ALERTS' | 'INTEGRATION' | 'USERS';
 
 interface OperatorRow {
   operatorId: string;
@@ -31,6 +31,10 @@ interface OperatorRow {
 }
 
 export const SettingsPage: React.FC<{
+  tab: SettingsTab;
+  canManageSettings: boolean;
+  onChangeTab: (tab: SettingsTab) => void;
+  alerts: React.ReactNode;
   snapshot: DashboardSnapshot;
   warehouseName: string;
   switchingMode: boolean;
@@ -47,6 +51,10 @@ export const SettingsPage: React.FC<{
   onNavigate?: (section: NavSection) => void;
   onRefreshSnapshot?: () => Promise<void>;
 }> = ({
+  tab: requestedTab,
+  canManageSettings,
+  onChangeTab,
+  alerts,
   snapshot,
   warehouseName,
   switchingMode,
@@ -62,7 +70,7 @@ export const SettingsPage: React.FC<{
   onRefreshSnapshot,
 }) => {
   const { session, authFetch, openAuthModal } = useAuth();
-  const [tab, setTab] = useState<SettingsTab>('SYSTEM');
+  const tab = canManageSettings ? requestedTab : 'ALERTS';
   const [config, setConfig] = useState<HardwareConfig>(snapshot.hardwareConfig);
   const [warehouseDraft, setWarehouseDraft] = useState<string | null>(null);
   const [ruleDrafts, setRuleDrafts] = useState<NotificationRuleConfig[]>(snapshot.notificationRules ?? []);
@@ -261,39 +269,40 @@ export const SettingsPage: React.FC<{
   };
 
   return (
-    <div className="warehouse-panel warehouse-card warehouse-stack">
-      {/* Sub-navigation Tabs */}
-      <div role="group" aria-label="Settings sections" className="warehouse-toggle-group flex flex-wrap items-center text-xs">
-        {(
-          [
-            { id: 'SYSTEM', label: 'System' },
-            { id: 'AI_MODEL', label: 'Decisions' },
-            { id: 'RULES', label: 'Rules' },
-            { id: 'ALERTS', label: 'Alerts' },
-            { id: 'INTEGRATION', label: 'Connections' },
-            { id: 'USERS', label: 'Users' },
-          ] as const
-        ).map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setTab(item.id)}
-            aria-pressed={tab === item.id}
-            className="warehouse-tab"
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+    <div className={tab === 'ALERTS' ? 'warehouse-stack' : 'warehouse-panel warehouse-card warehouse-stack'}>
+      {canManageSettings && (
+        <div role="group" aria-label="Settings sections" className="warehouse-toggle-group flex flex-wrap items-center text-xs">
+          {(
+            [
+              { id: 'SYSTEM', label: 'System' },
+              { id: 'AI_MODEL', label: 'Decisions' },
+              { id: 'RULES', label: 'Rules' },
+              { id: 'ALERTS', label: 'Alerts' },
+              { id: 'INTEGRATION', label: 'Connections' },
+              { id: 'USERS', label: 'Users' },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onChangeTab(item.id)}
+              aria-pressed={tab === item.id}
+              className="warehouse-tab"
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
 
-      {savedMsg && (
+      {canManageSettings && savedMsg && (
         <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs text-emerald-800 flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-emerald-600" />
           <span>{savedMsg}</span>
         </div>
       )}
 
-      {errorMsg && (
+      {canManageSettings && errorMsg && (
         <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-xs text-red-800 flex items-center gap-2">
           <AlertTriangle className="w-4 h-4 text-red-600" />
           <span>{errorMsg}</span>
@@ -743,11 +752,10 @@ export const SettingsPage: React.FC<{
         </div>
       )}
 
-      {/* TAB 4: ALERTS & AI MONITORING */}
-      {tab === 'ALERTS' && (
-        <div className="space-y-5 text-xs">
-          {/* AI Validation & Drift Monitoring Summary */}
-          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-2.5">
+      {tab === 'ALERTS' && alerts}
+
+      {tab === 'ALERTS' && canManageSettings && (
+          <section className="warehouse-panel warehouse-card space-y-3 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="font-semibold text-slate-900 flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-accent" />
@@ -787,14 +795,7 @@ export const SettingsPage: React.FC<{
                 </div>
               </div>
             </div>
-          </div>
-
-          {onNavigate && (
-            <button type="button" onClick={() => onNavigate('alerts')} className="warehouse-secondary">
-              Open alerts
-            </button>
-          )}
-        </div>
+          </section>
       )}
 
       {/* TAB 5: INTEGRATION */}
