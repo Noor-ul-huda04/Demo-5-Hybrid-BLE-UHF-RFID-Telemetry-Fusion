@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  Lock,
   Pause,
   Play,
   RefreshCw,
@@ -21,6 +22,15 @@ import type {
 import type { NavSection } from './DashboardPage.tsx';
 
 export type SettingsTab = 'SYSTEM' | 'AI_MODEL' | 'RULES' | 'ALERTS' | 'INTEGRATION' | 'USERS';
+
+const settingsSections = [
+  { id: 'SYSTEM', label: 'System' },
+  { id: 'AI_MODEL', label: 'Decisions' },
+  { id: 'RULES', label: 'Rules' },
+  { id: 'ALERTS', label: 'Alerts' },
+  { id: 'INTEGRATION', label: 'Connections' },
+  { id: 'USERS', label: 'Users' },
+] as const;
 
 interface OperatorRow {
   operatorId: string;
@@ -69,8 +79,8 @@ export const SettingsPage: React.FC<{
   onNavigate,
   onRefreshSnapshot,
 }) => {
-  const { session, authFetch, openAuthModal } = useAuth();
-  const tab = canManageSettings ? requestedTab : 'ALERTS';
+  const { session, authFetch, openAuthModal, previewRole, setPreviewRole } = useAuth();
+  const tab = canManageSettings || requestedTab === 'ALERTS' ? requestedTab : null;
   const [config, setConfig] = useState<HardwareConfig>(snapshot.hardwareConfig);
   const [warehouseDraft, setWarehouseDraft] = useState<string | null>(null);
   const [ruleDrafts, setRuleDrafts] = useState<NotificationRuleConfig[]>(snapshot.notificationRules ?? []);
@@ -270,29 +280,43 @@ export const SettingsPage: React.FC<{
 
   return (
     <div className={tab === 'ALERTS' ? 'warehouse-stack' : 'warehouse-panel warehouse-card warehouse-stack'}>
-      {canManageSettings && (
-        <div role="group" aria-label="Settings sections" className="warehouse-toggle-group flex flex-wrap items-center text-xs">
-          {(
-            [
-              { id: 'SYSTEM', label: 'System' },
-              { id: 'AI_MODEL', label: 'Decisions' },
-              { id: 'RULES', label: 'Rules' },
-              { id: 'ALERTS', label: 'Alerts' },
-              { id: 'INTEGRATION', label: 'Connections' },
-              { id: 'USERS', label: 'Users' },
-            ] as const
-          ).map((item) => (
+      <div role="group" aria-label="Settings sections" className="warehouse-toggle-group flex flex-wrap items-center text-xs">
+        {settingsSections.map((item) => {
+          const locked = !canManageSettings && item.id !== 'ALERTS';
+          return (
             <button
               key={item.id}
               type="button"
               onClick={() => onChangeTab(item.id)}
-              aria-pressed={tab === item.id}
-              className="warehouse-tab"
+              aria-pressed={requestedTab === item.id}
+              className="warehouse-tab inline-flex items-center gap-1.5"
             >
               {item.label}
+              {locked && (
+                <>
+                  <Lock className="size-3.5" aria-hidden="true" />
+                  <span className="sr-only"> (administrator access)</span>
+                </>
+              )}
             </button>
-          ))}
-        </div>
+          );
+        })}
+      </div>
+
+      {tab === null && (
+        <section className="space-y-3" aria-labelledby="settings-access-title">
+          <h2 id="settings-access-title" className="warehouse-subsection-title">
+            {settingsSections.find((item) => item.id === requestedTab)?.label} access
+          </h2>
+          <p className="text-sm text-slate-600">This section requires an administrator account.</p>
+          {session.authenticated && session.role === 'ADMIN' && previewRole ? (
+            <button type="button" className="warehouse-secondary" onClick={() => setPreviewRole(null)}>Exit role preview</button>
+          ) : (
+            <button type="button" className="warehouse-secondary" onClick={openAuthModal}>
+              {session.authenticated ? 'Switch account' : 'Sign in'}
+            </button>
+          )}
+        </section>
       )}
 
       {canManageSettings && savedMsg && (

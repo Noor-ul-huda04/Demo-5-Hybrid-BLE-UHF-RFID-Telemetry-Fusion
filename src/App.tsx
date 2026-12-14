@@ -146,7 +146,7 @@ function AppShell() {
 
   const [snapshot, setSnapshot] = useState<DashboardSnapshot | null>(null);
   const [section, setSection] = useState<NavSection>('dashboard');
-  const [settingsTab, setSettingsTab] = useState<SettingsTab>('SYSTEM');
+  const [settingsTab, setSettingsTab] = useState<SettingsTab | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
@@ -178,7 +178,7 @@ function AppShell() {
   const allowedSections = ROLE_NAV_ALLOWLIST[effectiveRole];
   const canViewSection = allowedSections.includes(section);
   const canManageSettings = effectiveRole === 'ADMIN';
-  const activeSettingsTab = canManageSettings ? settingsTab : 'ALERTS';
+  const activeSettingsTab = settingsTab ?? (canManageSettings ? 'SYSTEM' : 'ALERTS');
 
   const applySnapshot = useCallback((next: DashboardSnapshot) => {
     setSnapshot((current) => !current || next.generatedAt >= current.generatedAt ? next : current);
