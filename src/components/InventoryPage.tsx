@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { SearchField } from './SearchField.tsx';
 import { InventoryActivityChart } from './InventoryActivityChart.tsx';
+import { MetricCard } from './MetricCard.tsx';
 import type { DashboardSnapshot, ToteRecord } from '../types/telemetry.ts';
 import { useAuth } from '../lib/authContext.tsx';
 
@@ -199,11 +200,11 @@ export const InventoryPage: React.FC<{
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
           <button
             type="button"
             onClick={() => setShowAddModal(true)}
-            className="warehouse-primary inline-flex min-h-10 items-center gap-1.5 px-3.5 text-xs whitespace-nowrap"
+            className="warehouse-primary inline-flex min-h-10 items-center gap-1.5 px-2.5 text-xs whitespace-nowrap sm:px-3.5"
           >
             <Plus className="w-3.5 h-3.5" />
             Add tote
@@ -211,7 +212,7 @@ export const InventoryPage: React.FC<{
           <button
             type="button"
             onClick={() => setShowImportModal(true)}
-            className="warehouse-secondary whitespace-nowrap"
+            className="warehouse-secondary gap-1.5 px-2.5 whitespace-nowrap sm:px-3.5"
           >
             <Upload className="w-3.5 h-3.5" />
             Import
@@ -219,7 +220,7 @@ export const InventoryPage: React.FC<{
           <button
             type="button"
             onClick={() => void downloadWithAuth('/api/export?dataset=totes&format=csv', 'demo5_totes.csv')}
-            className="warehouse-secondary whitespace-nowrap"
+            className="warehouse-secondary gap-1.5 px-2.5 whitespace-nowrap sm:px-3.5"
           >
             <Download className="w-3.5 h-3.5" />
             Export
@@ -227,58 +228,13 @@ export const InventoryPage: React.FC<{
         </div>
       </div>
 
-      {/* 5 Summary KPI Cards */}
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-4">
-        <div className="warehouse-panel p-4 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-accent-tint text-accent flex items-center justify-center shrink-0">
-            <Box className="w-4 h-4" />
-          </div>
-          <div>
-            <div className="warehouse-metric-label">Total totes</div>
-            <div className="warehouse-metric">{snapshot.totes.length}</div>
-          </div>
-        </div>
-
-        <div className="warehouse-panel p-4 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-            <PlayCircle className="w-4 h-4" />
-          </div>
-          <div>
-            <div className="warehouse-metric-label">Moving</div>
-            <div className="warehouse-metric">{movingCount}</div>
-          </div>
-        </div>
-
-        <div className="warehouse-panel p-4 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
-            <PauseCircle className="w-4 h-4" />
-          </div>
-          <div>
-            <div className="warehouse-metric-label">Stationary</div>
-            <div className="warehouse-metric">{stationaryCount}</div>
-          </div>
-        </div>
-
-        <div className="warehouse-panel p-4 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-accent-tint text-accent flex items-center justify-center shrink-0">
-            <MapPin className="w-4 h-4" />
-          </div>
-          <div>
-            <div className="warehouse-metric-label">At the dock door</div>
-            <div className="warehouse-metric">{dockCount}</div>
-          </div>
-        </div>
-
-        <div className="warehouse-panel p-4 flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-gold-tint text-gold-ink flex items-center justify-center shrink-0">
-            <Server className="w-4 h-4" />
-          </div>
-          <div>
-            <div className="warehouse-metric-label">On the rack</div>
-            <div className="warehouse-metric">{rackCount}</div>
-          </div>
-        </div>
-      </div>
+      <dl className="warehouse-metric-grid" data-layout="inventory">
+        <MetricCard label="Total totes" value={snapshot.totes.length} icon={Box} />
+        <MetricCard label="Moving" value={movingCount} icon={PlayCircle} tone="green" />
+        <MetricCard label="Stationary" value={stationaryCount} icon={PauseCircle} tone="neutral" />
+        <MetricCard label="At the dock door" value={dockCount} icon={MapPin} />
+        <MetricCard label="On the rack" value={rackCount} icon={Server} tone="gold" />
+      </dl>
 
       <InventoryActivityChart
         totes={filtered}
@@ -289,10 +245,16 @@ export const InventoryPage: React.FC<{
       />
 
       {/* Inventory Table */}
-      <div className="warehouse-panel overflow-hidden">
-        <div tabIndex={0} role="region" aria-label="Inventory results" className="max-h-[540px] overflow-auto focus-visible:outline-offset-[-2px]">
+      <div className="warehouse-panel warehouse-card space-y-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <h2 id="inventory-list-title" className="warehouse-section-title">Tote list</h2>
+          <span className="text-caption text-slate-600 tabular-nums">
+            {filtered.length.toLocaleString()} {filtered.length === 1 ? 'tote' : 'totes'}
+          </span>
+        </div>
+        <div tabIndex={0} role="region" aria-labelledby="inventory-list-title" className="warehouse-table-frame max-h-[540px]">
           <table className="warehouse-table">
-            <thead className="sticky top-0">
+            <thead>
               <tr>
                 <th className="py-2.5 px-4 w-10">
                   <input
@@ -308,7 +270,7 @@ export const InventoryPage: React.FC<{
                 <th className="py-2.5 px-3">BLE ID</th>
                 <th className="py-2.5 px-3">Status</th>
                 <th className="py-2.5 px-3">Location</th>
-                <th className="py-2.5 px-3">Last Seen</th>
+                <th className="py-2.5 px-3">Last seen</th>
                 <th className="py-2.5 px-4 text-right">Actions</th>
               </tr>
             </thead>
@@ -365,7 +327,7 @@ export const InventoryPage: React.FC<{
                           type="button"
                           aria-label={`Edit or view ${item.toteId}`}
                           onClick={() => setDetailTote(item)}
-                          className="p-1 text-slate-500 hover:text-slate-900"
+                          className="warehouse-icon-action"
                         >
                           <Pencil className="w-3.5 h-3.5" />
                         </button>
@@ -373,7 +335,7 @@ export const InventoryPage: React.FC<{
                           type="button"
                           aria-label={`View events for ${item.toteId}`}
                           onClick={() => onInspectEvents(item.toteId)}
-                          className="p-1 text-slate-500 hover:text-accent"
+                          className="warehouse-icon-action"
                         >
                           <MoreHorizontal className="w-3.5 h-3.5" />
                         </button>

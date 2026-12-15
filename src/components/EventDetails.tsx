@@ -1,6 +1,6 @@
 import type { Ref } from 'react';
 import { Activity, Bluetooth, DoorOpen, Radio } from 'lucide-react';
-import { decisionLabel, formatConfidenceScore, formatPercent, fusionClassLabels, isScoredDecision } from '../lib/fusionMetrics.ts';
+import { decisionLabel, decisionReason, decisionReasonDetail, formatPercent } from '../lib/fusionMetrics.ts';
 import type { FusionPrediction } from '../types/telemetry.ts';
 
 const outcomeColors = {
@@ -25,7 +25,6 @@ export function EventDetails({
   const { features, reliability } = event;
   const hasMotion = reliability.bleMotionAvailable !== false && features.blePacketFreshnessSec < 999;
   const gateAvailable = reliability.irAvailabilityScore === 1;
-  const scored = isScoredDecision(event);
   const observedAt = new Date(event.timestamp);
   const timeLabel = Number.isNaN(observedAt.getTime()) ? event.timestamp : observedAt.toLocaleTimeString([], { hour12: false });
   const sensorRows = [
@@ -68,11 +67,13 @@ export function EventDetails({
         </span>
       </div>
 
-      <dl className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-outline bg-canvas px-4 py-3">
-          <dt className="text-caption font-medium text-slate-600">Confidence</dt>
-          <dd className="mt-1 text-xl leading-tight font-semibold text-ink tabular-nums">{formatConfidenceScore(event)}</dd>
-          {scored && <dd className="mt-0.5 text-caption text-slate-600">{fusionClassLabels[event.predictedClass]}</dd>}
+      <dl className="grid gap-3 sm:grid-cols-4">
+        <div className="rounded-xl border border-outline bg-canvas px-4 py-3 sm:col-span-2">
+          <dt className="text-caption font-medium text-slate-600">Reason</dt>
+          <dd className="mt-1 space-y-1.5">
+            <p className="text-sm font-semibold text-ink">{decisionReason(event)}</p>
+            <p className="text-caption leading-relaxed text-slate-600">{decisionReasonDetail(event)}</p>
+          </dd>
         </div>
         <div className="rounded-xl border border-outline bg-canvas px-4 py-3">
           <dt className="text-caption font-medium text-slate-600">Sensor reliability</dt>

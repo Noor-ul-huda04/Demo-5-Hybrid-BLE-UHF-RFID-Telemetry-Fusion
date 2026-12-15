@@ -1,6 +1,7 @@
 import { useId, useState, type CSSProperties } from 'react';
 import { ChevronLeft, ChevronRight, TrendingUp } from 'lucide-react';
 import type { DecisionActivity } from '../types/telemetry.ts';
+import { formatPercent, percentage } from '../lib/fusionMetrics.ts';
 
 const filters = [
   { key: 'all', summaryKey: 'total', label: 'All decisions', color: 'var(--color-accent)' },
@@ -76,7 +77,14 @@ export function DecisionTrendChart({ activity }: { activity?: DecisionActivity }
               <span className="decision-trend-swatch size-2 shrink-0 rounded-full" aria-hidden="true" />
               {option.label}
             </span>
-            <strong className="text-base leading-tight tabular-nums text-ink">{counts.format(activity?.summary[option.summaryKey] ?? 0)}</strong>
+            <span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+              <strong className="text-base leading-tight tabular-nums text-ink">{counts.format(activity?.summary[option.summaryKey] ?? 0)}</strong>
+              {option.key !== 'all' && activity && activity.summary.total > 0 && (
+                <span className="text-caption font-medium text-slate-700 tabular-nums">
+                  {formatPercent(percentage(activity.summary[option.summaryKey], activity.summary.total))}
+                </span>
+              )}
+            </span>
           </button>
         ))}
       </div>

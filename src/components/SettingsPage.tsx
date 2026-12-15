@@ -280,7 +280,7 @@ export const SettingsPage: React.FC<{
 
   return (
     <div className={tab === 'ALERTS' ? 'warehouse-stack' : 'warehouse-panel warehouse-card warehouse-stack'}>
-      <div role="group" aria-label="Settings sections" className="warehouse-toggle-group flex flex-wrap items-center text-xs">
+      <div role="group" aria-label="Settings sections" className="warehouse-toggle-group flex max-w-full flex-wrap items-center text-xs">
         {settingsSections.map((item) => {
           const locked = !canManageSettings && item.id !== 'ALERTS';
           return (
@@ -289,7 +289,7 @@ export const SettingsPage: React.FC<{
               type="button"
               onClick={() => onChangeTab(item.id)}
               aria-pressed={requestedTab === item.id}
-              className="warehouse-tab inline-flex items-center gap-1.5"
+              className="warehouse-tab inline-flex min-w-0 flex-auto items-center justify-center gap-1.5 whitespace-normal sm:flex-none"
             >
               {item.label}
               {locked && (
@@ -992,7 +992,7 @@ export const SettingsPage: React.FC<{
                   Refresh List
                 </button>
               </div>
-              <div className="overflow-x-auto border border-slate-200 rounded-lg">
+              <div tabIndex={0} role="region" aria-label="Operator accounts" className="warehouse-table-frame">
                 <table className="warehouse-table">
                   <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
                     <tr>

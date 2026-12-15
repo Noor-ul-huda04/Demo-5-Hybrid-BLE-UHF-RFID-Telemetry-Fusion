@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  Activity,
   CheckCircle2,
   Clock,
   Radio,
@@ -12,7 +11,8 @@ import { Warehouse3DScene } from './Warehouse3DScene.tsx';
 import { EventActivityChart } from './EventActivityChart.tsx';
 import { AntennaReadsChart } from './AntennaReadsChart.tsx';
 import { DecisionBreakdownCard } from './DecisionBreakdownCard.tsx';
-import { decisionLabel, formatPercent, percentage, summarizeFusionDecisions } from '../lib/fusionMetrics.ts';
+import { MetricCard } from './MetricCard.tsx';
+import { decisionLabel, percentage, summarizeFusionDecisions } from '../lib/fusionMetrics.ts';
 
 export type NavSection =
   | 'dashboard'
@@ -112,104 +112,42 @@ export const DashboardPage: React.FC<{
 
   return (
     <div className="warehouse-stack">
-      {/* Top 5 KPI Cards (Hidden when zero telemetry events exist; shows Guided Onboarding instead) */}
+      {/* Dashboard totals or onboarding when no events exist */}
       {hasPredictions ? (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-4">
-        <div className="warehouse-panel relative min-h-32 p-4 pt-5">
-          <div className="absolute top-3 right-3 w-8 h-8 rounded-lg bg-accent-tint text-accent flex items-center justify-center shrink-0">
-            <Radio className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <div className="warehouse-metric-label min-h-[2lh] pr-8">RFID reads</div>
-            <div className="mt-2 warehouse-metric">
-              {isLive ? (rfidEp?.ok ? liveGateway.rfidLatest.totalReads.toLocaleString() : 'N/A') : kpis.totalRfidReads.toLocaleString()}
-            </div>
-            <div className={`mt-0.5 text-caption font-medium ${isLive && !rfidEp?.ok ? 'text-red-700' : 'text-emerald-700'}`}>
-              {isLive
-                ? rfidEp?.ok
-                  ? `${liveGateway.rfidLatest.uniqueEpcCount} unique EPCs · ${kpis.totalRfidReads} total`
-                  : 'RFID reader disconnected'
-                : 'Recorded in simulation'}
-            </div>
-          </div>
-        </div>
-
-        <div className="warehouse-panel relative min-h-32 p-4 pt-5">
-          <div className="absolute top-3 right-3 w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-            <CheckCircle2 className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <div className="warehouse-metric-label min-h-[2lh] pr-8">Accepted crossings</div>
-            <div className="mt-2 warehouse-metric">
-              {verifiedCount.toLocaleString()}
-            </div>
-            <div className="text-caption text-slate-500 mt-0.5 tabular-nums">
-              {`${verifiedPct.toFixed(1)}% of decisions ${decisionPeriod}`}
-            </div>
-          </div>
-        </div>
-
-        <div className="warehouse-panel relative min-h-32 p-4 pt-5">
-          <div className="absolute top-3 right-3 w-8 h-8 rounded-lg bg-red-50 text-red-600 flex items-center justify-center shrink-0">
-            <ShieldX className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <div className="warehouse-metric-label min-h-[2lh] pr-8">Rejected events</div>
-            <div className="mt-2 warehouse-metric">
-              {strayCount.toLocaleString()}
-            </div>
-            <div className="text-caption text-slate-500 mt-0.5 tabular-nums">
-              {`${strayPct.toFixed(1)}% of decisions ${decisionPeriod}`}
-            </div>
-          </div>
-        </div>
-
-        <div className="warehouse-panel relative min-h-32 p-4 pt-5">
-          <div className="absolute top-3 right-3 w-8 h-8 rounded-lg bg-gold-tint text-gold-ink flex items-center justify-center shrink-0">
-            <Clock className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <div className="warehouse-metric-label min-h-[2lh] pr-8">Average response time</div>
-            <div className="mt-2 warehouse-metric">
-              {summary.meanLatencyMs === null ? 'N/A' : fmtLatencyMs(summary.meanLatencyMs)}
-            </div>
-            <div className="text-caption text-slate-500 mt-0.5 tabular-nums">
-              {decisionActivity ? 'From today’s decisions' : 'From recent decisions'}
-            </div>
-          </div>
-        </div>
-
-        <div className="warehouse-panel relative min-h-32 p-4 pt-5">
-          <div className="absolute top-3 right-3 w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
-            <Activity className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <div className="warehouse-metric-label min-h-[2lh] pr-8">Sensor reliability</div>
-            <div className="mt-2 warehouse-metric">
-              {formatPercent(summary.meanReliabilityPct)}
-            </div>
-            <div
-              className={`mt-0.5 text-caption font-medium tabular-nums ${
-                isLive
-                  ? liveGateway.liveUnavailable
-                    ? 'text-red-700'
-                    : rfidOnline && bleOnline
-                      ? 'text-emerald-700'
-                      : 'text-amber-700'
-                  : 'text-emerald-700'
-              }`}
-            >
-              {isLive
-                ? liveGateway.liveUnavailable
-                  ? 'Unavailable'
-                  : rfidOnline && bleOnline
-                    ? rfidEp?.freshnessSec == null ? 'Live' : `Live · Updated ${rfidEp.freshnessSec}s ago`
-                    : `Partial · ${sourceLabel}`
-                : `Updated ${fmtTime(snapshot.generatedAt)}`}
-            </div>
-          </div>
-        </div>
-      </div>
+        <dl className="warehouse-metric-grid">
+          <MetricCard
+            label="RFID reads"
+            icon={Radio}
+            value={isLive ? (rfidEp?.ok ? liveGateway.rfidLatest.totalReads : 'N/A') : kpis.totalRfidReads}
+            detail={isLive
+              ? rfidEp?.ok
+                ? `${liveGateway.rfidLatest.uniqueEpcCount.toLocaleString()} unique tags · ${kpis.totalRfidReads.toLocaleString()} total`
+                : 'RFID reader disconnected'
+              : 'Recorded in simulation'}
+            unavailable={isLive && !rfidEp?.ok}
+          />
+          <MetricCard
+            label="Accepted crossings"
+            icon={CheckCircle2}
+            tone="green"
+            value={verifiedCount}
+            detail={`${verifiedPct.toFixed(1)}% of decisions ${decisionPeriod}`}
+          />
+          <MetricCard
+            label="Rejected events"
+            icon={ShieldX}
+            tone="red"
+            value={strayCount}
+            detail={`${strayPct.toFixed(1)}% of decisions ${decisionPeriod}`}
+          />
+          <MetricCard
+            label="Average response time"
+            icon={Clock}
+            tone="gold"
+            value={summary.meanLatencyMs === null ? 'N/A' : fmtLatencyMs(summary.meanLatencyMs)}
+            detail={decisionActivity ? 'From today’s decisions' : 'From recent decisions'}
+          />
+        </dl>
       ) : (
         <div className="warehouse-panel warehouse-card space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">

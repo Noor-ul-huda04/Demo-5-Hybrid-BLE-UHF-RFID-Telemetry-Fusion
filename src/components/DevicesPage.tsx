@@ -268,7 +268,7 @@ export const DevicesPage: React.FC<{
             </span>
           </div>
 
-          <div tabIndex={0} role="region" aria-label="Device list" className="overflow-x-auto rounded-lg">
+          <div tabIndex={0} role="region" aria-label="Device list" className="warehouse-table-frame">
             <table className="warehouse-table">
               <thead>
                 <tr className="border-b border-slate-200 text-slate-500 font-semibold">

@@ -544,7 +544,7 @@ function AppShell() {
             }
           }
         }}
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 max-w-[calc(100%_-_2rem)] flex-col border-r border-outline bg-white text-ink transition-transform duration-150 motion-reduce:transition-none lg:visible lg:w-60 lg:translate-x-0 ${
+        className={`warehouse-sidebar fixed inset-y-0 left-0 z-40 flex w-72 max-w-[calc(100%_-_2rem)] flex-col border-r border-outline bg-white text-ink transition-transform duration-150 motion-reduce:transition-none lg:visible lg:w-60 lg:translate-x-0 ${
           mobileMenuOpen ? 'visible translate-x-0' : 'invisible -translate-x-full'
         }`}
       >
@@ -569,10 +569,10 @@ function AppShell() {
         </div>
 
         {/* Navigation stays visible so users can see which pages require a different role. */}
-        <nav className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-3" aria-label="Sidebar Navigation">
+        <nav className="min-h-0 flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Sidebar Navigation">
           {NAV_GROUPS.map((group) => (
             <div key={group.label} role="group" aria-label={group.label} className="space-y-1">
-              <p aria-hidden="true" className="px-3.5 pb-1 text-caption font-semibold text-slate-500">{group.label}</p>
+              <p aria-hidden="true" className="px-3.5 pb-1 text-caption font-semibold text-slate-600">{group.label}</p>
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const active = section === item.id;
@@ -937,7 +937,7 @@ function AppShell() {
             </section>
           )}
 
-          {canViewSection && section === 'analytics' && <AnalyticsPage snapshot={snapshot} onNavigate={setSection} />}
+          {canViewSection && section === 'analytics' && <AnalyticsPage snapshot={snapshot} />}
 
           {section === 'devices' && (
             <DevicesPage

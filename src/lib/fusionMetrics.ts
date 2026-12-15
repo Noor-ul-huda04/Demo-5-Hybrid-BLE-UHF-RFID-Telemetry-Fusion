@@ -12,8 +12,74 @@ export function decisionLabel(disposition: FusionPrediction['disposition']): str
   return 'Review required';
 }
 
+export function decisionReason(event: FusionPrediction): string {
+  if (event.disposition === 'ACCEPTED') {
+    return event.features.irGateConfirmed > 0
+      ? 'The gate confirmed a passage.'
+      : 'The readings support a crossing.';
+  }
+  if (event.disposition === 'REJECTED') return 'The read looked like a stationary tag.';
+  if (event.predictionBasis === 'ABSTAIN_NO_MODEL') return 'Automatic checks were unavailable.';
+  if (event.features.readCount === 0) return 'No RFID reads were available.';
+  if (event.reliability.bleMotionAvailable === false) return 'Motion readings were unavailable.';
+  return 'The readings did not clearly confirm a crossing.';
+}
+
+export function decisionReasonDetail(event: FusionPrediction): string {
+  const { features, reliability } = event;
+  const gateDetectedPassage = features.irGateConfirmed > 0;
+  const gateAvailable = reliability.irAvailabilityScore === 1;
+  const hasMotionReadings = reliability.bleMotionAvailable !== false && features.blePacketFreshnessSec < 999;
+  const motionDetected = hasMotionReadings && features.bleMotionEnergy > 0.12;
+
+  if (event.disposition === 'ACCEPTED') {
+    if (gateDetectedPassage && motionDetected) return 'The motion readings showed movement and the gate registered a passage during the same event.';
+    if (gateDetectedPassage) return 'The gate registered a passage during this event.';
+    if (motionDetected) return 'The tag reads and recorded movement supported a crossing. No gate passage was confirmed for this event.';
+    return 'The available readings supported a crossing. Motion or gate confirmation was limited for this event.';
+  }
+
+  if (event.disposition === 'REJECTED') {
+    if (gateDetectedPassage) return 'The gate recorded a passage during this event. The readings for this tag still matched a stationary read, so it was excluded from the crossing count.';
+    if (hasMotionReadings && !motionDetected && gateAvailable) return 'BLE showed little movement and the gate recorded no passage. This read was excluded from the crossing count.';
+    return 'The readings for this tag matched a stationary read, so it was excluded from the crossing count.';
+  }
+
+  if (event.predictionBasis === 'ABSTAIN_NO_MODEL') return 'An operator must verify the event before it can be confirmed as a crossing or a stationary read.';
+  if (features.readCount === 0) return 'There was no tag read to associate with a passage. Scan the tote again or verify it manually.';
+  if (!hasMotionReadings) return 'RFID detected the tag, but the motion readings needed to check whether the tote moved were unavailable. Verify the movement before counting a crossing.';
+  if (gateDetectedPassage) return 'The gate recorded a passage, but the readings did not clearly link this tote to it. Verify that the tote went through.';
+  return gateAvailable
+    ? 'The tag was detected, but the gate recorded no passage and the readings were inconclusive. Verify the tote’s movement.'
+    : 'The tag was detected while gate data was unavailable. The remaining readings were inconclusive, so the event needs verification.';
+}
+
 export function percentage(part: number, total: number): number | null {
   return total > 0 ? 100 * part / total : null;
+}
+
+export function buildAnalyticsBreakdowns(events: readonly FusionPrediction[]) {
+  const directions = [
+    { label: 'Inbound', count: 0 },
+    { label: 'Outbound', count: 0 },
+    { label: 'Direction unknown', count: 0 },
+  ];
+  const reviews = new Map<string, number>();
+  for (const event of events) {
+    if (event.disposition === 'ACCEPTED') {
+      const index = event.direction === 'INBOUND' ? 0 : event.direction === 'OUTBOUND' ? 1 : 2;
+      directions[index].count++;
+    } else if (event.disposition === 'REVIEW_REQUIRED') {
+      const label = event.toteId || 'Unknown tote';
+      reviews.set(label, (reviews.get(label) ?? 0) + 1);
+    }
+  }
+  const ranked = [...reviews].map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+  const reviewsByTote = ranked.slice(0, 5);
+  const otherTotes = ranked.slice(5);
+  const otherReviews = otherTotes.reduce((sum, row) => sum + row.count, 0);
+  return { directions, reviewsByTote, otherTotes, otherReviews };
 }
 
 export function formatPercent(value: number | null): string {

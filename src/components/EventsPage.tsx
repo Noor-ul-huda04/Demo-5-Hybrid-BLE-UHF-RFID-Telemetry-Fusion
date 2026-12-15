@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import type { DashboardSnapshot, FusionPrediction } from '../types/telemetry.ts';
 import { useAuth } from '../lib/authContext.tsx';
-import { decisionLabel, formatConfidenceScore, isScoredDecision } from '../lib/fusionMetrics.ts';
+import { decisionLabel, decisionReason } from '../lib/fusionMetrics.ts';
 import { EventDetails } from './EventDetails.tsx';
 import { SearchField } from './SearchField.tsx';
 
@@ -187,7 +187,7 @@ export const EventsPage: React.FC<{
           <div role="group" aria-label="Filter events" className="warehouse-toggle-group flex flex-wrap items-center">
             {(
               [
-                { id: 'ALL', label: 'All Events', tone: 'accent' },
+                { id: 'ALL', label: 'All events', tone: 'accent' },
                 { id: 'VERIFIED', label: 'Accepted', tone: 'green' },
                 { id: 'REJECTED', label: 'Rejected', tone: 'rejected' },
                 { id: 'UNCERTAIN', label: 'Needs review', tone: 'warm' },
@@ -343,9 +343,9 @@ export const EventsPage: React.FC<{
 
         {/* Table Content */}
         {tab === 'HISTORY_RFID' ? (
-          <div tabIndex={0} role="region" aria-label="RFID history results" className="max-h-[420px] overflow-auto rounded-lg border border-slate-200">
+          <div tabIndex={0} role="region" aria-label="RFID history results" className="warehouse-table-frame max-h-[420px]">
             <table className="warehouse-table">
-              <thead className="sticky top-0">
+              <thead>
                 <tr>
                   <th className="py-2.5 px-4">Timestamp</th>
                   <th className="py-2.5 px-3">EPC (UHF)</th>
@@ -379,16 +379,16 @@ export const EventsPage: React.FC<{
             </table>
           </div>
         ) : (
-          <div tabIndex={0} role="region" aria-label="Event results" className="max-h-[380px] overflow-auto rounded-lg border border-slate-200">
+          <div tabIndex={0} role="region" aria-label="Event results" className="warehouse-table-frame max-h-[380px]">
             <table className="warehouse-table">
-              <thead className="sticky top-0">
+              <thead>
                 <tr>
                   <th className="py-2.5 px-4">Time</th>
                   <th className="py-2.5 px-3">Tote ID</th>
                   <th className="py-2.5 px-3">EPC (UHF)</th>
                   <th className="py-2.5 px-3">Direction</th>
                   <th className="py-2.5 px-3">Decision</th>
-                  <th className="py-2.5 px-3 text-right" title="Estimated confidence in this event’s classification">Confidence</th>
+                  <th className="py-2.5 px-3">Reason</th>
                   <th className="py-2.5 px-3">Evidence</th>
                   <th className="py-2.5 px-4 text-right">Inspect</th>
                 </tr>
@@ -436,10 +436,8 @@ export const EventsPage: React.FC<{
                           {decisionLabel(ev.disposition)}
                         </span>
                       </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">
-                        <span className={isScoredDecision(ev) ? 'rounded-md bg-selected px-2 py-1 font-semibold text-action' : 'px-2 text-slate-600'}>
-                          {formatConfidenceScore(ev)}
-                        </span>
+                      <td className="min-w-44 py-2.5 px-3 text-slate-700">
+                        {decisionReason(ev)}
                       </td>
                       <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap">
                         {fmtEvidenceSource(ev)}

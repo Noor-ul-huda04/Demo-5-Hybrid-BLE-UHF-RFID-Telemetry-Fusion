@@ -1,13 +1,20 @@
 import React, { useMemo, useState } from 'react';
-import { CheckCircle2, Gauge, ShieldCheck, Zap } from 'lucide-react';
+import { ArrowLeftRight, Calendar, ClipboardList, Download } from 'lucide-react';
 import type { DashboardSnapshot } from '../types/telemetry.ts';
-import type { NavSection } from './DashboardPage.tsx';
-import { ConfidenceAccuracyCard } from './ConfidenceAccuracyCard.tsx';
 import { DecisionTrendChart } from './DecisionTrendChart.tsx';
 import { AntennaReadsChart } from './AntennaReadsChart.tsx';
-import { buildRecentDecisionActivity, formatPercent, percentage, summarizeFusionDecisions } from '../lib/fusionMetrics.ts';
+import { AnalyticsBreakdownChart } from './AnalyticsBreakdownChart.tsx';
+import { buildAnalyticsBreakdowns, buildRecentDecisionActivity, summarizeFusionDecisions } from '../lib/fusionMetrics.ts';
 
 type AnalyticsRange = 'LAST_15M' | 'LAST_1H' | '7D' | 'ALL' | 'CUSTOM';
+
+const rangeLabels: Record<AnalyticsRange, string> = {
+  LAST_15M: 'Last 15 minutes',
+  LAST_1H: 'Last hour',
+  '7D': 'Last 7 days',
+  ALL: 'All recent events',
+  CUSTOM: 'Custom range',
+};
 
 function fmtLatency(ms: number | null): string {
   if (ms === null || !Number.isFinite(ms)) return 'N/A';
@@ -17,11 +24,12 @@ function fmtLatency(ms: number | null): string {
 
 export const AnalyticsPage: React.FC<{
   snapshot: DashboardSnapshot;
-  onNavigate?: (section: NavSection) => void;
-}> = ({ snapshot, onNavigate }) => {
+}> = ({ snapshot }) => {
   const [range, setRange] = useState<AnalyticsRange>('7D');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState('');
 
   const { predictions, antennaDistribution } = snapshot;
   const isLive = snapshot.operatingMode === 'LIVE_HARDWARE';
@@ -48,30 +56,9 @@ export const AnalyticsPage: React.FC<{
   );
 
   const summary = summarizeFusionDecisions(filteredPreds);
-  const { total: totalPreds, accepted: verifiedCount, rejected: rejectedCount, review: uncertainCount } = summary;
-  const verifiedPct = percentage(verifiedCount, totalPreds) ?? 0;
-  const rejectedPct = percentage(rejectedCount, totalPreds) ?? 0;
-  const uncertainPct = percentage(uncertainCount, totalPreds) ?? 0;
-
+  const totalPreds = summary.total;
   const activity = useMemo(() => buildRecentDecisionActivity(filteredPreds), [filteredPreds]);
-
-  const labeled = filteredPreds.filter((p) => p.groundTruthLabel !== 'UNKNOWN' && p.predictionBasis === 'TRAINED_GBDT');
-  const labeledCrossings = labeled.filter((p) => p.groundTruthLabel === 'CROSSING');
-  const labeledAccepted = labeled.filter((p) => p.disposition === 'ACCEPTED');
-  const correctCrossings = labeledAccepted.filter((p) => p.groundTruthLabel === 'CROSSING').length;
-  const rawFalseAccepts = labeled.filter((p) => p.groundTruthLabel === 'STATIONARY' && p.rawRfidBaselineDecision === 'CROSSING').length;
-  const modelFalseAccepts = labeledAccepted.length - correctCrossings;
-  const precisionPct = percentage(correctCrossings, labeledAccepted.length);
-  const recallPct = percentage(correctCrossings, labeledCrossings.length);
-  const falseReadReduction = percentage(rawFalseAccepts - modelFalseAccepts, rawFalseAccepts);
-  const avgProcMs = summary.meanLatencyMs;
-
-  // 3-segment donut geometry
-  const radius = 54;
-  const circ = 2 * Math.PI * radius;
-  const verifiedArc = (verifiedPct / 100) * circ;
-  const rejectedArc = (rejectedPct / 100) * circ;
-  const uncertainArc = (uncertainPct / 100) * circ;
+  const breakdowns = useMemo(() => buildAnalyticsBreakdowns(filteredPreds), [filteredPreds]);
 
   const inferenceTimes = filteredPreds.map((event) => event.inferenceLatencyMs).filter(Number.isFinite).sort((a, b) => a - b);
   const percentile = (q: number) => inferenceTimes[Math.min(inferenceTimes.length - 1, Math.floor(inferenceTimes.length * q))] ?? null;
@@ -79,56 +66,94 @@ export const AnalyticsPage: React.FC<{
     { label: 'Typical decision time', value: percentile(0.5), color: 'bg-accent' },
     { label: 'Decision time (95th percentile)', value: percentile(0.95), color: 'bg-accent-light ring-1 ring-inset ring-accent/60' },
     { label: 'Decision time (99th percentile)', value: percentile(0.99), color: 'bg-gold ring-1 ring-inset ring-gold-ink/65' },
-    { label: 'Average total time', value: avgProcMs, color: 'bg-action' },
+    { label: 'Average total time', value: summary.meanLatencyMs, color: 'bg-action' },
   ];
   const maxLatencyScale = Math.max(...latencyRows.map(({ value }) => value ?? 0)) || 1;
 
+  const exportPdf = async () => {
+    setExporting(true);
+    setExportError('');
+    try {
+      const { createAnalyticsPdf } = await import('../lib/analyticsPdf.ts');
+      const bytes = await createAnalyticsPdf({
+        activity,
+        rangeLabel: rangeLabels[range],
+        snapshotTime,
+        source: isLive ? 'Live' : 'Demo',
+        responseTimes: totalPreds ? latencyRows.map(({ label, value }) => ({ label, value: fmtLatency(value) })) : [],
+        antennas: antennaDistribution,
+        breakdowns,
+      });
+      const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'warehouse-analytics.pdf';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      setExportError('Could not export the report. Please try again.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   return (
     <div className="warehouse-stack">
-      <div className="warehouse-toolbar justify-between">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span className="warehouse-metric-label tabular-nums">
-            {totalPreds.toLocaleString()} {totalPreds === 1 ? 'decision' : 'decisions'}
-          </span>
-          <span className="text-caption text-slate-600 tabular-nums">
-            {isLive ? 'Live readings' : 'Demo readings'} · Recent events · Updated{' '}
-            {new Date(snapshot.generatedAt).toLocaleTimeString('en-US', { hour12: false })}
-          </span>
+      <div className="warehouse-panel space-y-4 p-4 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
+          <div>
+            <p className="text-sm font-semibold text-ink tabular-nums">
+              {totalPreds.toLocaleString()} {totalPreds === 1 ? 'decision' : 'decisions'}
+            </p>
+            <p className="text-caption text-slate-600 tabular-nums">
+              {isLive ? 'Live readings' : 'Demo readings'} · Updated{' '}
+              {new Date(snapshot.generatedAt).toLocaleTimeString('en-US', { hour12: false })}
+            </p>
+          </div>
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <div className="relative min-w-0 flex-1 sm:flex-none">
+              <Calendar aria-hidden="true" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-500" />
+              <select
+                aria-label="Analytics timeframe"
+                value={range}
+                onChange={(e) => setRange(e.target.value as AnalyticsRange)}
+                className="warehouse-field w-full pl-9"
+              >
+                {Object.entries(rangeLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </div>
+            <button type="button" className="warehouse-primary inline-flex min-h-10 items-center gap-2 px-3.5 text-xs" disabled={exporting || (!totalPreds && !antennaDistribution.length)} onClick={() => void exportPdf()}>
+              <Download className="size-4" aria-hidden="true" /> {exporting ? 'Preparing PDF...' : 'Export PDF'}
+            </button>
+          </div>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {range === 'CUSTOM' && (
-            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+        {range === 'CUSTOM' && (
+          <div className="grid gap-x-3 gap-y-2 border-t border-outline pt-4 sm:w-fit sm:grid-cols-2">
+            <label className="grid min-w-0 gap-1 text-caption font-medium text-slate-700">
+              From
               <input
                 type="datetime-local"
-                aria-label="Analytics start time"
                 value={customFrom}
                 onChange={(e) => setCustomFrom(e.target.value)}
                 className="warehouse-field"
               />
-              <span className="text-slate-600">to</span>
+            </label>
+            <label className="grid min-w-0 gap-1 text-caption font-medium text-slate-700">
+              To
               <input
                 type="datetime-local"
-                aria-label="Analytics end time"
                 value={customTo}
                 onChange={(e) => setCustomTo(e.target.value)}
                 className="warehouse-field"
               />
-            </div>
-          )}
-          <select
-            aria-label="Analytics timeframe"
-            value={range}
-            onChange={(e) => setRange(e.target.value as AnalyticsRange)}
-            className="warehouse-field"
-          >
-            <option value="LAST_15M">Last 15 minutes</option>
-            <option value="LAST_1H">Last hour</option>
-            <option value="7D">Last 7 days</option>
-            <option value="ALL">All recent events</option>
-            <option value="CUSTOM">Custom range</option>
-          </select>
-        </div>
+            </label>
+          </div>
+        )}
       </div>
+
+      {exportError && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-xs text-red-700">{exportError}</p>}
 
       {totalPreds === 0 ? (
         <>
@@ -141,167 +166,24 @@ export const AnalyticsPage: React.FC<{
       ) : (
       <>
 
-      {/* Row 1: Trend + 3-Class Result Donut + Key Insights */}
-      <div className="warehouse-grid grid grid-cols-1 xl:grid-cols-12 items-stretch">
-        <div className="xl:col-span-8 min-w-0 flex flex-col">
-          <DecisionTrendChart activity={activity} />
-        </div>
+      <DecisionTrendChart activity={activity} />
 
-        {/* Card 2: 3-Class Event Result Donut */}
-        <div className="xl:col-span-4 min-w-0 warehouse-panel warehouse-card flex flex-col justify-between gap-4">
-          <div className="flex items-center justify-between">
-            <h2 className="warehouse-section-title">Decision distribution</h2>
-            <span className="text-caption text-slate-500 tabular-nums">{totalPreds} total</span>
-          </div>
-
-          <div className="flex flex-col items-center justify-center my-4">
-            <div className="relative w-36 h-36 flex items-center justify-center">
-              <svg viewBox="0 0 140 140" className="w-full h-full -rotate-90">
-                <circle cx="70" cy="70" r={radius} fill="none" stroke="var(--color-outline)" strokeWidth="14" />
-                {totalPreds > 0 && verifiedArc > 0 && (
-                  <circle
-                    cx="70"
-                    cy="70"
-                    r={radius}
-                    fill="none"
-                    stroke="var(--color-chart-accepted)"
-                    strokeWidth="14"
-                    strokeDasharray={`${verifiedArc} ${circ}`}
-                    strokeDashoffset={0}
-                    strokeLinecap="butt"
-                  />
-                )}
-                {totalPreds > 0 && rejectedArc > 0 && (
-                  <circle
-                    cx="70"
-                    cy="70"
-                    r={radius}
-                    fill="none"
-                    stroke="var(--color-chart-rejected)"
-                    strokeWidth="14"
-                    strokeDasharray={`${rejectedArc} ${circ}`}
-                    strokeDashoffset={-verifiedArc}
-                    strokeLinecap="butt"
-                  />
-                )}
-                {totalPreds > 0 && uncertainArc > 0 && (
-                  <circle
-                    cx="70"
-                    cy="70"
-                    r={radius}
-                    fill="none"
-                    stroke="var(--color-chart-review)"
-                    strokeWidth="14"
-                    strokeDasharray={`${uncertainArc} ${circ}`}
-                    strokeDashoffset={-(verifiedArc + rejectedArc)}
-                    strokeLinecap="butt"
-                  />
-                )}
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <div className="warehouse-metric">
-                  {formatPercent(totalPreds > 0 ? verifiedPct : null)}
-                </div>
-                <div className="text-xs font-medium text-slate-600">Accepted</div>
-              </div>
-            </div>
-          </div>
-
-          <div className="space-y-2 text-xs pt-2 border-t border-slate-100">
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-2 text-slate-700 font-medium">
-                <span className="w-2.5 h-2.5 rounded-full bg-chart-accepted" />
-                Accepted ({verifiedCount})
-              </span>
-              <span className="font-bold text-slate-900 tabular-nums">
-                {formatPercent(totalPreds > 0 ? verifiedPct : null)}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-2 text-slate-700 font-medium">
-                <span className="w-2.5 h-2.5 rounded-full bg-chart-rejected" />
-                Rejected ({rejectedCount})
-              </span>
-              <span className="font-bold text-slate-900 tabular-nums">
-                {formatPercent(totalPreds > 0 ? rejectedPct : null)}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="inline-flex items-center gap-2 text-slate-700 font-medium">
-                <span className="w-2.5 h-2.5 rounded-full bg-chart-review" />
-                Review required ({uncertainCount})
-              </span>
-              <span className="font-bold text-slate-900 tabular-nums">
-                {formatPercent(totalPreds > 0 ? uncertainPct : null)}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Card 3: Key Insights */}
-        <div className="xl:col-span-12 warehouse-panel warehouse-card space-y-4">
-          <div>
-            <h2 className="warehouse-section-title">Performance summary</h2>
-            {labeled.length > 0 && (
-              <p className="mt-1 text-caption text-slate-600">
-                {labeled.length.toLocaleString()} {isLive ? 'labeled live' : 'simulator-labeled'} decisions
-              </p>
-            )}
-          </div>
-
-          <div className="warehouse-grid grid sm:grid-cols-2 xl:grid-cols-4 text-xs">
-            <div className="flex flex-col items-start gap-2 rounded-xl bg-inset px-4 py-3.5">
-              <span className="inline-flex items-center gap-2.5 text-slate-700 font-medium">
-                <span className="w-7 h-7 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center">
-                  <CheckCircle2 className="w-4 h-4" />
-                </span>
-                {labeled.length > 0 ? 'Crossing precision' : 'Average confidence'}
-              </span>
-              <span className="text-base font-semibold text-ink tabular-nums">
-                {formatPercent(labeled.length > 0 ? precisionPct : summary.meanModelConfidencePct)}
-              </span>
-            </div>
-
-            <div className="flex flex-col items-start gap-2 rounded-xl bg-inset px-4 py-3.5">
-              <span className="inline-flex items-center gap-2.5 text-slate-700 font-medium">
-                <span className="w-7 h-7 rounded-full bg-gold-tint text-gold-ink flex items-center justify-center">
-                  <Zap className="w-4 h-4" />
-                </span>
-                Average response time
-              </span>
-              <span className="text-base font-semibold text-ink tabular-nums">
-                {fmtLatency(avgProcMs)}
-              </span>
-            </div>
-
-            <div className="flex flex-col items-start gap-2 rounded-xl bg-inset px-4 py-3.5">
-              <span className="inline-flex items-center gap-2.5 text-slate-700 font-medium">
-                <span className="w-7 h-7 rounded-full bg-accent-tint text-accent flex items-center justify-center">
-                  <ShieldCheck className="w-4 h-4" />
-                </span>
-                {labeled.length > 0 ? 'Fewer false crossings' : 'Average sensor reliability'}
-              </span>
-              <span className="text-base font-semibold text-ink tabular-nums">
-                {formatPercent(labeled.length > 0 ? falseReadReduction : summary.meanReliabilityPct)}
-              </span>
-            </div>
-
-            <div className="flex flex-col items-start gap-2 rounded-xl bg-inset px-4 py-3.5">
-              <span className="inline-flex items-center gap-2.5 text-slate-700 font-medium">
-                <span className="w-7 h-7 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center">
-                  <Gauge className="w-4 h-4" />
-                </span>
-                {labeled.length > 0 ? 'Crossing recall' : 'Review required'}
-              </span>
-              <span className="text-base font-semibold text-ink tabular-nums">
-                {labeled.length > 0 ? formatPercent(recallPct) : uncertainCount + ' / ' + totalPreds}
-              </span>
-            </div>
-          </div>
-        </div>
+      <div className="grid items-start gap-5 xl:grid-cols-2">
+        <AnalyticsBreakdownChart
+          title="Crossings by direction"
+          icon={<ArrowLeftRight className="size-4" />}
+          rows={breakdowns.directions.map((row, index) => ({ ...row, color: ['bg-accent', 'bg-chart-accepted', 'bg-chart-review'][index] }))}
+          emptyMessage="No accepted crossings in this time range."
+        />
+        <AnalyticsBreakdownChart
+          title="Totes sent for review"
+          compact
+          icon={<ClipboardList className="size-4" />}
+          rows={breakdowns.reviewsByTote.map((row) => ({ ...row, color: 'bg-chart-review' }))}
+          otherRows={breakdowns.otherTotes}
+          emptyMessage="No totes were sent for review in this time range."
+        />
       </div>
-
-      <ConfidenceAccuracyCard events={filteredPreds} exceptions={snapshot.exceptions} isLive={isLive} />
 
       <section className="warehouse-panel warehouse-card space-y-4" aria-labelledby="response-times-title">
         <h2 id="response-times-title" className="warehouse-section-title">Response times</h2>

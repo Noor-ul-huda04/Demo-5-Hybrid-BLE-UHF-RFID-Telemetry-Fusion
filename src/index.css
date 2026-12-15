@@ -79,6 +79,22 @@
     @apply p-4 sm:p-6;
   }
 
+  .warehouse-metric-grid {
+    @apply grid gap-3 min-[23rem]:grid-cols-2 sm:gap-4 xl:grid-cols-4;
+  }
+
+  .warehouse-metric-grid[data-layout='inventory'] {
+    @apply sm:grid-cols-3 xl:grid-cols-5;
+  }
+
+  .warehouse-metric-grid[data-layout='inventory'] > :first-child {
+    @apply min-[23rem]:col-span-2 xl:col-span-1;
+  }
+
+  .warehouse-metric-card {
+    @apply px-3 py-3 sm:px-5 sm:py-4;
+  }
+
   .warehouse-primary {
     @apply rounded-xl bg-action font-semibold text-white transition-colors hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-50;
   }
@@ -101,6 +117,17 @@
 
   .warehouse-toolbar {
     @apply flex flex-wrap items-center gap-3 rounded-xl border border-outline bg-canvas p-3 sm:p-4;
+  }
+
+  .warehouse-table-frame {
+    @apply min-w-0 overflow-auto rounded-xl border border-outline bg-white;
+    isolation: isolate;
+    outline-offset: -2px;
+  }
+
+  .warehouse-table-frame thead {
+    @apply sticky top-0 z-10;
+    box-shadow: 0 1px var(--color-outline);
   }
 
   .warehouse-table {
@@ -126,6 +153,14 @@
 
   .warehouse-table tbody tr:focus-within {
     background-color: var(--color-accent-tint);
+  }
+
+  .warehouse-icon-action {
+    @apply inline-grid size-9 shrink-0 place-items-center rounded-lg text-slate-600 transition-colors hover:bg-selected hover:text-action motion-reduce:transition-none;
+  }
+
+  .warehouse-sidebar {
+    box-shadow: 3px 0 20px -14px rgb(21 35 61 / 30%);
   }
 
   .warehouse-nav-item[aria-current='page'] {
@@ -162,7 +197,7 @@
   }
 
   .warehouse-header-control {
-    @apply min-h-10 rounded-lg border border-outline bg-white text-slate-700;
+    @apply min-h-10 rounded-xl border border-outline bg-white text-slate-700 transition-colors motion-reduce:transition-none;
   }
 
   .warehouse-page-header {
