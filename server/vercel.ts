@@ -16,10 +16,12 @@ async function createService() {
   const { createWarehouseApi } = await import('../server.ts');
   const { db, getHardwareConfig, initSchema, saveHardwareConfig } = await import('./db.ts');
   const { initTrainingSchema } = await import('./ml/trainingDb.ts');
+  const { ensureBundledDefaultModelDeployed } = await import('./ml/trainingService.ts');
   const { telemetryEngine } = await import('./simulation/engine.ts');
 
   initSchema();
   initTrainingSchema();
+  ensureBundledDefaultModelDeployed();
   if (!db.prepare('SELECT 1 FROM hardware_config WHERE id = 1').get()) {
     const config = getHardwareConfig();
     saveHardwareConfig({
