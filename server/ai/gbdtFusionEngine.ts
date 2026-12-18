@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { getActiveDeployedModelRecord } from '../ml/trainingDb.ts';
@@ -585,7 +586,7 @@ export function classifyFusionEvent(params: {
   const endToEndLatencyMs = Number((inferenceLatencyMs + transportLatencyMs).toFixed(2));
 
   return {
-    id: `FUS-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    id: `FUS-${Date.now()}-${randomUUID().slice(0, 12)}`,
     timestamp: new Date().toISOString(),
     modelVersion: activeArtifact ? activeArtifact.modelVersion : MODEL_VERSION,
     predictionBasis,
@@ -766,7 +767,7 @@ export function createExceptionFromPrediction(params: {
     : 'Visual dock-door check against manifest';
 
   return {
-    id: `EXC-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    id: `EXC-${Date.now()}-${randomUUID().slice(0, 12)}`,
     timestamp: pred.timestamp,
     toteId: tote.toteId,
     epc: tote.epc,

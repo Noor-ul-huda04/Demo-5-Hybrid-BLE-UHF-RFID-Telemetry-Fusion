@@ -858,7 +858,7 @@ export class TelemetryEngine {
     let irEvent: IrGateEvent | null = null;
     if (this.simState.irSensorsOperational) {
       irEvent = {
-        id: `IR-${nowMs}-${Math.random().toString(36).slice(2, 5)}`,
+        id: `IR-${nowMs}-${randomUUID().slice(0, 12)}`,
         timestamp: nowIso,
         gate1TriggeredAt: direction === 'INBOUND' ? new Date(nowMs - transitDurationMs).toISOString() : nowIso,
         gate2TriggeredAt: direction === 'INBOUND' ? nowIso : new Date(nowMs - transitDurationMs).toISOString(),
@@ -902,7 +902,7 @@ export class TelemetryEngine {
         const rssi = Math.round(-56 + step * 3.5 - rotLossDb - Math.random() * 3.5);
         const rc = Math.max(1, Math.round(5 - rotLossDb / 3 - speedReadDrop + Math.random() * 2));
         const obs: RfidObservation = {
-          id: `RFID-${nowMs}-${i}-${step}-${Math.random().toString(36).slice(2, 5)}`,
+          id: `RFID-${nowMs}-${i}-${step}-${randomUUID().slice(0, 8)}`,
           timestamp: new Date(nowMs + step * 180).toISOString(),
           epc: tote.epc,
           toteId: tote.toteId,
@@ -1009,7 +1009,7 @@ export class TelemetryEngine {
       const ant: AntennaId = i % 2 === 0 ? 'ANT-2' : 'ANT-4';
 
       const obs: RfidObservation = {
-        id: `RFID-STR-${nowMs}-${i}-${Math.random().toString(36).slice(2, 5)}`,
+        id: `RFID-STR-${nowMs}-${i}-${randomUUID().slice(0, 8)}`,
         timestamp: new Date(nowMs + i * 75).toISOString(),
         epc: tote.epc,
         toteId: tote.toteId,
@@ -1326,7 +1326,7 @@ export class TelemetryEngine {
 
     const record: RfidObservation = {
       ...obs,
-      id: `LIVE-RFID-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      id: `LIVE-RFID-${Date.now()}-${randomUUID().slice(0, 12)}`,
       toteId: tote.toteId,
       antennaProgression: `${obs.antennaId} (Live Packet)`,
       classification: 'UNCERTAIN',
@@ -1794,7 +1794,7 @@ export class TelemetryEngine {
 
       if (measuredValue !== null) {
         insertTriggeredNotification({
-          id: `NOTIF-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+          id: `NOTIF-${Date.now()}-${randomUUID().slice(0, 12).toUpperCase()}`,
           ruleId: rule.ruleId,
           ruleType: rule.ruleType,
           severity: rule.severity,
