@@ -13,7 +13,7 @@ import { EventActivityChart } from './EventActivityChart.tsx';
 import { AntennaReadsChart } from './AntennaReadsChart.tsx';
 import { DecisionBreakdownCard } from './DecisionBreakdownCard.tsx';
 import { MetricCard } from './MetricCard.tsx';
-import { gatewayRfidReadCount, registeredToteIds, visibleToteId } from '../lib/liveRfid.ts';
+import { registeredToteIds, visibleToteId } from '../lib/liveRfid.ts';
 import { decisionLabel, percentage, summarizeFusionDecisions } from '../lib/fusionMetrics.ts';
 
 export type NavSection =
@@ -48,7 +48,6 @@ export const DashboardPage: React.FC<{
 }> = ({ snapshot, onNavigate }) => {
   const { kpis, predictions, decisionActivity, liveGateway, hardwareDevices, simulationState, antennaDistribution } = snapshot;
   const isLive = snapshot.operatingMode === 'LIVE_HARDWARE';
-  const liveRfidReadCount = isLive ? gatewayRfidReadCount(liveGateway) : null;
 
   const rfidEp = liveGateway.endpoints.find((e) => e.key === 'rfid_latest');
   const bleEp = liveGateway.endpoints.find((e) => e.key === 'ble_latest');
@@ -122,9 +121,9 @@ export const DashboardPage: React.FC<{
       {isLive || hasPredictions ? (
         <dl className="warehouse-metric-grid" data-layout={isLive ? 'inventory' : undefined}>
           <MetricCard
-            label="RFID reads"
+            label="Total RFID reads"
             icon={Radio}
-            value={isLive ? liveRfidReadCount ?? 'Unavailable' : kpis.totalRfidReads}
+            value={kpis.totalRfidReads}
           />
           <MetricCard
             label="Accepted crossings"
