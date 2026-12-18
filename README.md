@@ -35,7 +35,7 @@ The [Vercel configuration](vercel.json) routes browser requests to the Vite `app
 
 Run `vercel dev --local` to exercise the services together. The API starts with a separate demo database under `.vercel/warehouse-dev` unless you provide `DATA_DIR`. The browser uses HTTP updates for this entry point. The regular `npm run dev` command continues to use local Python and WebSockets. The optional MQTT acquisition script still uses `DEMO5_EDGE_API` to reach the warehouse ingest routes.
 
-Set the project's framework preset to **Services** before deploying this configuration. For a protected Vercel Preview, enable `WAREHOUSE_VERCEL_PREVIEW=1` in the Preview environment. Preview SQLite data, operator accounts, and model artifacts are temporary and can differ between function instances. The production API stays disabled until durable SQL and model artifact storage are implemented.
+Set the project's framework preset to **Services** before deploying this configuration. When hosted on Vercel without a persistent `DATA_DIR`, the API initializes a temporary SQLite store per instance in Simulation mode (operator accounts and demo telemetry are ephemeral across serverless instances; set `WAREHOUSE_DISABLE_HOSTED=1` to return `503` instead).
 
 ## Local Storage
 

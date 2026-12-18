@@ -229,7 +229,10 @@ function AppShell() {
   const fetchSnapshot = useCallback(async () => {
     try {
       const res = await fetch('/api/snapshot');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error || `HTTP ${res.status}`);
+      }
       const data = (await res.json()) as DashboardSnapshot;
       applySnapshot(data);
       setErrorBanner(null);

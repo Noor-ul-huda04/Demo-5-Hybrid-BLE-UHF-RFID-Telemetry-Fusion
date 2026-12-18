@@ -5,14 +5,14 @@ import express from 'express';
 
 const app = express();
 const hosted = process.env.VERCEL === '1' && process.env.VERCEL_ENV !== 'development';
-const ephemeralPreview = process.env.VERCEL_ENV === 'preview' && process.env.WAREHOUSE_VERCEL_PREVIEW === '1';
+const hostedDisabled = process.env.WAREHOUSE_DISABLE_HOSTED === '1';
 let warehouseApi: Promise<express.Express> | undefined;
 
 async function createService() {
   // Choose the SQLite location before importing the modules that open it.
-  process.env.DATA_DIR = hosted
-    ? mkdtempSync(path.join(tmpdir(), 'd5-warehouse-'))
-    : process.env.DATA_DIR || path.resolve('.vercel', 'warehouse-dev');
+  process.env.DATA_DIR =
+    process.env.DATA_DIR ||
+    (hosted ? mkdtempSync(path.join(tmpdir(), 'd5-warehouse-')) : path.resolve('.vercel', 'warehouse-dev'));
   const { createWarehouseApi } = await import('../server.ts');
   const { db, getHardwareConfig, initSchema, saveHardwareConfig } = await import('./db.ts');
   const { initTrainingSchema } = await import('./ml/trainingDb.ts');
@@ -33,8 +33,8 @@ async function createService() {
 }
 
 app.use((req, res, next) => {
-  if (hosted && !ephemeralPreview) {
-    res.status(503).json({ error: 'Configure persistent warehouse storage before enabling the hosted API.' });
+  if (hosted && hostedDisabled) {
+    res.status(503).json({ error: 'Hosted warehouse API is disabled via WAREHOUSE_DISABLE_HOSTED=1.' });
     return;
   }
   warehouseApi ??= createService().catch((error) => {
