@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { reloadDeployedModel } from '../ai/gbdtFusionEngine.ts';
+import { DEFAULT_GBDT_MODEL } from '../ai/defaultGbdtModel.ts';
 import { db, logOperatorAction, logSystemEvent } from '../db.ts';
 import {
   assignGroundTruthLabel,
@@ -612,13 +613,7 @@ export function ensureBundledDefaultModelDeployed(): string | null {
     return null;
   }
 
-  const bundledPath = path.resolve(import.meta.dirname, '..', 'ai', 'default-gbdt-model.json');
-  if (!fs.existsSync(bundledPath)) {
-    return null;
-  }
-
-  const rawText = fs.readFileSync(bundledPath, 'utf8');
-  const raw = JSON.parse(rawText) as {
+  const raw = DEFAULT_GBDT_MODEL as unknown as {
     model_version: string;
     model_name: string;
     run_id: string;
@@ -632,6 +627,7 @@ export function ensureBundledDefaultModelDeployed(): string | null {
     validation_metrics: Omit<ModelEvaluationMetrics, 'id'>;
     test_metrics: Omit<ModelEvaluationMetrics, 'id'>;
   };
+  const rawText = JSON.stringify(DEFAULT_GBDT_MODEL);
 
   const targetPath = resolveSafeModelPath(`${raw.model_version}.json`);
   if (!fs.existsSync(targetPath)) {

@@ -1,4 +1,5 @@
-{
+// Bundled pre-trained Python GBDT model artifact for serverless cold starts.
+export const DEFAULT_GBDT_MODEL = {
   "model_version": "gbdt-fusion-v2.1.2612081646",
   "model_name": "D5 Cross-Modal GBDT Fusion",
   "run_id": "RUN-1796748365001-FE0A",
@@ -1566,4 +1567,4 @@
       }
     ]
   }
-}
+};

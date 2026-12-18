@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { getActiveDeployedModelRecord } from '../ml/trainingDb.ts';
+import { DEFAULT_GBDT_MODEL } from './defaultGbdtModel.ts';
 import type {
   AnalyticsSummary,
   BleBeaconState,
@@ -78,7 +79,15 @@ export function reloadDeployedModel(): LoadedTrainedArtifact | null {
       cachedDeployedArtifact = null;
       return null;
     }
-    const raw = JSON.parse(fs.readFileSync(active.artifactPath, 'utf8')) as {
+    const raw = (
+      fs.existsSync(active.artifactPath)
+        ? JSON.parse(fs.readFileSync(active.artifactPath, 'utf8'))
+        : active.modelVersion === DEFAULT_GBDT_MODEL.model_version
+          ? DEFAULT_GBDT_MODEL
+          : (() => {
+              throw new Error(`Missing model artifact: ${active.artifactPath}`);
+            })()
+    ) as {
       model_version: string;
       model_name: string;
       algorithm: string;
