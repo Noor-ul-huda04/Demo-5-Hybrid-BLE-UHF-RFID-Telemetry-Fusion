@@ -116,9 +116,13 @@ export class TelemetryEngine {
     }
   }
 
-  async refreshForSnapshotRequest(): Promise<void> {
+  async refreshForSnapshotRequest(requestedMode?: 'SIMULATION' | 'LIVE_HARDWARE'): Promise<void> {
     if (!this.usesRequestPolling) return;
-    const cfg = getHardwareConfig();
+    let cfg = getHardwareConfig();
+    if (requestedMode && requestedMode !== cfg.operatingMode) {
+      await this.switchOperatingMode(requestedMode);
+      cfg = getHardwareConfig();
+    }
     const now = Date.now();
     if (cfg.operatingMode === 'SIMULATION') {
       if (this.simState.running && now - this.lastSimulationRequestAt >= 2800) {
@@ -1262,6 +1266,9 @@ export class TelemetryEngine {
   async switchOperatingMode(mode: 'SIMULATION' | 'LIVE_HARDWARE'): Promise<void> {
     const cfg = getHardwareConfig();
     cfg.operatingMode = mode;
+    if (mode === 'LIVE_HARDWARE' && this.usesRequestPolling && cfg.gatewayApis && !cfg.gatewayApis.enabled) {
+      cfg.gatewayApis = { ...cfg.gatewayApis, enabled: true };
+    }
     saveHardwareConfig(cfg);
 
     if (mode === 'LIVE_HARDWARE') {

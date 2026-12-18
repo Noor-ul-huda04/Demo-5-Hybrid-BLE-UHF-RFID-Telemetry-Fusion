@@ -158,9 +158,11 @@ export function createWarehouseApi(
     });
   });
 
-  app.get('/api/snapshot', async (_req, res, next) => {
+  app.get('/api/snapshot', async (req, res, next) => {
     try {
-      await telemetryEngine.refreshForSnapshotRequest();
+      const requestedMode =
+        req.query.mode === 'LIVE_HARDWARE' || req.query.mode === 'SIMULATION' ? req.query.mode : undefined;
+      await telemetryEngine.refreshForSnapshotRequest(requestedMode);
       res.json(telemetryEngine.getSnapshot());
     } catch (error) {
       next(error);

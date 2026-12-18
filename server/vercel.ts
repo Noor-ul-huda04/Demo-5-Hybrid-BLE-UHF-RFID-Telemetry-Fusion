@@ -25,7 +25,7 @@ async function createService() {
     saveHardwareConfig({
       ...config,
       operatingMode: 'SIMULATION',
-      gatewayApis: { ...config.gatewayApis, enabled: false },
+      gatewayApis: { ...config.gatewayApis, enabled: true },
     });
   }
   telemetryEngine.initialize({ requestPolling: true });

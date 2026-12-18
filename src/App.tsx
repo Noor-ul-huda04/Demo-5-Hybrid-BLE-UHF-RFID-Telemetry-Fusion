@@ -226,9 +226,10 @@ function AppShell() {
     };
   }, [authModalOpen, mobileMenuOpen]);
 
-  const fetchSnapshot = useCallback(async () => {
+  const fetchSnapshot = useCallback(async (modeOverride?: OperatingMode) => {
     try {
-      const res = await fetch('/api/snapshot');
+      const url = modeOverride ? `/api/snapshot?mode=${encodeURIComponent(modeOverride)}` : '/api/snapshot';
+      const res = await fetch(url);
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { error?: string } | null;
         throw new Error(body?.error || `HTTP ${res.status}`);
@@ -248,15 +249,17 @@ function AppShell() {
   useEffect(() => {
     if (wsConnected || document.querySelector('meta[name="d5-read-only"]')) return;
     const refreshVisibleSnapshot = () => {
-      if (document.visibilityState === 'visible') void fetchSnapshot();
+      if (document.visibilityState === 'visible') {
+        void fetchSnapshot(pollsForUpdates ? snapshot?.operatingMode : undefined);
+      }
     };
-    const timer = window.setInterval(refreshVisibleSnapshot, 10_000);
+    const timer = window.setInterval(refreshVisibleSnapshot, pollsForUpdates ? 4_000 : 10_000);
     document.addEventListener('visibilitychange', refreshVisibleSnapshot);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refreshVisibleSnapshot);
     };
-  }, [fetchSnapshot, wsConnected]);
+  }, [fetchSnapshot, pollsForUpdates, snapshot?.operatingMode, wsConnected]);
 
   useEffect(() => {
     if (!dashboardReady || window.matchMedia('(forced-colors: active)').matches) return;
