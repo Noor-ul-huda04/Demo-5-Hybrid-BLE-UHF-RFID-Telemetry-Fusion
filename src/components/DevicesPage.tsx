@@ -1,30 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   CheckCircle2,
-  Code2,
   Cpu,
   Plus,
   Radio,
   RefreshCw,
   Server,
-  Table as TableIcon,
   Wifi,
   X,
   XCircle,
 } from 'lucide-react';
-import type { DashboardSnapshot, GatewayEndpointStatus, HardwareConfig } from '../types/telemetry.ts';
-import { useAuth } from '../lib/authContext.tsx';
+import type { DashboardSnapshot, HardwareConfig } from '../types/telemetry.ts';
 import { Warehouse3DScene } from './Warehouse3DScene.tsx';
-
-export type GatewayApiKey = GatewayEndpointStatus['key'];
-
-const readingLabels: Record<GatewayApiKey, string> = {
-  rfid_latest: 'Latest RFID reads',
-  rfid_history: 'RFID history',
-  ble_latest: 'Latest BLE reads',
-  ble_history: 'BLE history',
-};
-
 
 function fmtAgo(iso: string | null): string {
   if (!iso) return 'Never';
@@ -37,22 +24,17 @@ function fmtAgo(iso: string | null): string {
 
 export const DevicesPage: React.FC<{
   snapshot: DashboardSnapshot;
-  selectedApiKey?: GatewayApiKey;
-  onSelectApiKey?: (key: GatewayApiKey) => void;
   refreshingLive: boolean;
   onRefreshLive: () => Promise<void>;
   onProbeHardware: () => Promise<void>;
   onSaveConfig: (config: HardwareConfig) => Promise<void>;
 }> = ({
   snapshot,
-  selectedApiKey = 'rfid_latest',
-  onSelectApiKey,
   refreshingLive,
   onRefreshLive,
   onProbeHardware,
   onSaveConfig,
 }) => {
-  const { downloadWithAuth } = useAuth();
   const [probing, setProbing] = useState(false);
   const [showModal, setShowModal] = useState(false);
   const [deviceType, setDeviceType] = useState<'RFID' | 'BLE'>('RFID');
@@ -60,68 +42,10 @@ export const DevicesPage: React.FC<{
   const [port, setPort] = useState(String(snapshot.hardwareConfig.rfidReader.port));
   const [saving, setSaving] = useState(false);
 
-  const [activeApi, setActiveApi] = useState<GatewayApiKey>(selectedApiKey);
-  const [viewMode, setViewMode] = useState<'table' | 'json'>('table');
-  const [historyRange, setHistoryRange] = useState<'ALL' | '15M' | '1H' | 'CUSTOM'>('ALL');
-  const [historyFrom, setHistoryFrom] = useState('');
-  const [historyTo, setHistoryTo] = useState('');
-
-  useEffect(() => {
-    setActiveApi(selectedApiKey);
-  }, [selectedApiKey]);
-
   const isLive = snapshot.operatingMode === 'LIVE_HARDWARE';
-  const rfidEp = snapshot.liveGateway.endpoints.find((e) => e.key === 'rfid_latest');
-  const rfidHistEp = snapshot.liveGateway.endpoints.find((e) => e.key === 'rfid_history');
-  const bleEp = snapshot.liveGateway.endpoints.find((e) => e.key === 'ble_latest');
-  const bleHistEp = snapshot.liveGateway.endpoints.find((e) => e.key === 'ble_history');
-  const activeEndpoint = snapshot.liveGateway.endpoints.find((e) => e.key === activeApi) ?? rfidEp;
-
-  const isTimestampInHistoryFilter = (iso: string) => {
-    const ms = Date.parse(iso);
-    if (!Number.isFinite(ms)) return true;
-    const now = Date.now();
-    if (historyRange === '15M') return now - ms <= 15 * 60 * 1000;
-    if (historyRange === '1H') return now - ms <= 60 * 60 * 1000;
-    if (historyRange === 'CUSTOM') {
-      const fMs = historyFrom ? Date.parse(historyFrom) : NaN;
-      const tMs = historyTo ? Date.parse(historyTo) : NaN;
-      if (Number.isFinite(fMs) && ms < fMs) return false;
-      if (Number.isFinite(tMs) && ms > tMs) return false;
-    }
-    return true;
-  };
-
-  const filteredRfidHistoryBatches = snapshot.liveGateway.rfidHistory.batches.filter((b) =>
-    isTimestampInHistoryFilter(b.receivedAt)
-  );
-  const filteredBleHistoryBatches = snapshot.liveGateway.bleHistory.batches.filter((b) =>
-    isTimestampInHistoryFilter(b.receivedAt)
-  );
-
-  const exportHistoryQuery = (() => {
-    const params = new URLSearchParams({
-      dataset: activeApi === 'ble_history' ? 'ble_history' : 'rfid_history',
-      format: 'csv',
-    });
-    if (historyRange === '15M') {
-      params.set('from', new Date(Date.now() - 15 * 60 * 1000).toISOString());
-    } else if (historyRange === '1H') {
-      params.set('from', new Date(Date.now() - 60 * 60 * 1000).toISOString());
-    } else if (historyRange === 'CUSTOM') {
-      const fMs = historyFrom ? Date.parse(historyFrom) : NaN;
-      const tMs = historyTo ? Date.parse(historyTo) : NaN;
-      if (Number.isFinite(fMs)) params.set('from', new Date(fMs).toISOString());
-      if (Number.isFinite(tMs)) params.set('to', new Date(tMs).toISOString());
-    }
-    return `/api/export?${params.toString()}`;
-  })();
-
-  const handleSelectApi = async (key: GatewayApiKey) => {
-    setActiveApi(key);
-    onSelectApiKey?.(key);
-    await onRefreshLive();
-  };
+  const irDevice = snapshot.hardwareDevices.find((device) => device.category === 'IR_OPTICAL_GATE');
+  const rfidEp = snapshot.liveGateway.endpoints.find((entry) => entry.key === 'rfid_latest');
+  const bleEp = snapshot.liveGateway.endpoints.find((entry) => entry.key === 'ble_latest');
 
   const handleProbe = async () => {
     setProbing(true);
@@ -139,12 +63,12 @@ export const DevicesPage: React.FC<{
       const next = structuredClone(snapshot.hardwareConfig);
       if (deviceType === 'RFID') {
         next.rfidReader.ipAddress = ipAddress.trim();
-        next.rfidReader.port = Number(port) || 5084;
+        next.rfidReader.port = Number(port);
       } else {
         next.bleGateways[0] = {
           ...next.bleGateways[0],
           ipAddress: ipAddress.trim(),
-          port: Number(port) || 1883,
+          port: Number(port),
         };
       }
       await onSaveConfig(next);
@@ -154,77 +78,19 @@ export const DevicesPage: React.FC<{
     }
   };
 
-  const rows = [
-    {
-      id: 'rfid',
-      apiKey: 'rfid_latest' as GatewayApiKey | null,
-      name: 'RFID Reader',
-      type: 'UHF (4-Port)',
-      model: 'GAO-4P',
-      ip: isLive ? 'gateway.aperture...' : snapshot.hardwareConfig.rfidReader.ipAddress,
-      online: isLive ? Boolean(rfidEp?.ok && rfidEp.serviceStatus === 'CONNECTED') : true,
-      statusLabel: isLive ? (rfidEp?.serviceStatus === 'CONNECTED' ? 'Online' : rfidEp?.serviceStatus === 'EMPTY' ? 'Empty' : 'Disconnected') : 'Online',
-      lastSeen: isLive ? fmtAgo(rfidEp?.lastSuccessAt ?? null) : 'Now',
-      icon: Radio,
-    },
-    {
-      id: 'ble',
-      apiKey: 'ble_latest' as GatewayApiKey | null,
-      name: 'BLE Gateway',
-      type: 'BLE 5.0',
-      model: 'GAO-217030',
-      ip: isLive ? 'gateway.aperture...' : snapshot.hardwareConfig.bleGateways[0]?.ipAddress ?? '192.168.1.20',
-      online: isLive ? Boolean(bleEp?.ok && bleEp.serviceStatus === 'CONNECTED') : snapshot.simulationState.gw1Connected,
-      statusLabel: isLive ? (bleEp?.serviceStatus === 'CONNECTED' ? 'Online' : bleEp?.serviceStatus === 'EMPTY' ? 'Empty' : 'Disconnected') : snapshot.simulationState.gw1Connected ? 'Online' : 'Offline',
-      lastSeen: isLive ? fmtAgo(bleEp?.lastSuccessAt ?? null) : 'Now',
-      icon: Wifi,
-    },
-    {
-      id: 'ir1',
-      apiKey: null,
-      name: 'IR Gate 1',
-      type: 'IR Sensor (IN)',
-      model: 'IR-01',
-      ip: snapshot.hardwareConfig.irSensors.hostOrDevice,
-      online: isLive ? false : snapshot.simulationState.irSensorsOperational,
-      statusLabel: isLive ? 'Standby' : snapshot.simulationState.irSensorsOperational ? 'Online' : 'Offline',
-      lastSeen: isLive ? 'Standby' : 'Now',
-      icon: Server,
-    },
-    {
-      id: 'ir2',
-      apiKey: null,
-      name: 'IR Gate 2',
-      type: 'IR Sensor (OUT)',
-      model: 'IR-02',
-      ip: snapshot.hardwareConfig.irSensors.hostOrDevice,
-      online: isLive ? false : snapshot.simulationState.irSensorsOperational,
-      statusLabel: isLive ? 'Standby' : snapshot.simulationState.irSensorsOperational ? 'Online' : 'Offline',
-      lastSeen: isLive ? 'Standby' : 'Now',
-      icon: Server,
-    },
-    {
-      id: 'edge',
-      apiKey: null,
-      name: 'Edge Computer',
-      type: 'AI Processor',
-      model: 'IPC-01',
-      ip: '127.0.0.1:3000',
-      online: true,
-      statusLabel: 'Online',
-      lastSeen: 'Now',
-      icon: Cpu,
-    },
-  ];
-
-  const selectedApiPayload = (() => {
-    if (activeApi === 'rfid_latest') return snapshot.liveGateway.rfidLatest;
-    if (activeApi === 'rfid_history') return { ...snapshot.liveGateway.rfidHistory, batches: filteredRfidHistoryBatches };
-    if (activeApi === 'ble_latest') return snapshot.liveGateway.bleLatest;
-    return { ...snapshot.liveGateway.bleHistory, batches: filteredBleHistoryBatches };
-  })();
-
-  const recentErrors = snapshot.liveGateway.endpoints.filter((ep) => !ep.ok && ep.error);
+  const icons = { UHF_RFID_READER: Radio, BLE_GATEWAY: Wifi, IR_OPTICAL_GATE: Server, EDGE_PC: Cpu, POE_SWITCH: Server };
+  const rows = snapshot.hardwareDevices.map((device) => {
+    const reading = device.category === 'UHF_RFID_READER' ? rfidEp : device.category === 'BLE_GATEWAY' ? bleEp : undefined;
+    const usesGateway = isLive && snapshot.hardwareConfig.gatewayApis.enabled && reading;
+    const online = usesGateway ? reading.serviceStatus === 'CONNECTED' : device.status === (isLive ? 'CONNECTED' : 'SIMULATED');
+    return {
+      ...device,
+      online,
+      waiting: Boolean(usesGateway && reading.ok && !online),
+      lastSeen: fmtAgo(usesGateway ? reading.receivedAt : device.lastHeartbeatAt),
+      icon: icons[device.category],
+    };
+  });
 
   return (
     <div className="warehouse-stack">
@@ -237,7 +103,7 @@ export const DevicesPage: React.FC<{
           className="warehouse-secondary"
         >
           <Cpu className="w-3.5 h-3.5" />
-          {probing ? 'Probing...' : 'Probe Hardware'}
+          {probing ? 'Checking...' : 'Check devices'}
         </button>
         <button
           type="button"
@@ -273,9 +139,6 @@ export const DevicesPage: React.FC<{
               <thead>
                 <tr className="border-b border-slate-200 text-slate-500 font-semibold">
                   <th className="py-2.5 px-3">Device</th>
-                  <th className="py-2.5 px-3">Type</th>
-                  <th className="py-2.5 px-3">Model</th>
-                  <th className="py-2.5 px-3">IP / ID</th>
                   <th className="py-2.5 px-3">Status</th>
                   <th className="py-2.5 px-3 text-right">Last seen</th>
                 </tr>
@@ -285,9 +148,8 @@ export const DevicesPage: React.FC<{
                   const Icon = row.icon;
                   return (
                     <tr
-                      key={row.id}
-                      onClick={() => row.apiKey && void handleSelectApi(row.apiKey)}
-                      className={row.apiKey ? 'cursor-pointer hover:bg-accent-tint/50' : 'hover:bg-slate-50'}
+                      key={row.deviceId}
+                      className="hover:bg-slate-50"
                     >
                       <td className="py-3 px-3 font-medium text-slate-900 whitespace-nowrap">
                         <span className="inline-flex items-center gap-2">
@@ -295,19 +157,15 @@ export const DevicesPage: React.FC<{
                           <span>{row.name}</span>
                         </span>
                       </td>
-                      <td className="py-3 px-3 text-slate-600 whitespace-nowrap">{row.type}</td>
-                      <td className="py-3 px-3 text-slate-700 whitespace-nowrap">{row.model}</td>
-                      <td className="py-3 px-3 font-mono text-slate-600 whitespace-nowrap">{row.ip}</td>
                       <td className="py-3 px-3 whitespace-nowrap">
                         {row.online ? (
                           <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                            {row.statusLabel}
+                            Online
                           </span>
                         ) : (
-                          <span className={`inline-flex items-center gap-1 font-medium ${row.statusLabel === 'Disconnected' ? 'text-red-700' : 'text-slate-500'}`}>
-                            <XCircle className={`w-3.5 h-3.5 ${row.statusLabel === 'Disconnected' ? 'text-red-600' : 'text-slate-400'}`} />
-                            {row.statusLabel}
+                          <span className="inline-flex items-center gap-1 font-medium text-slate-600">
+                            <XCircle className="size-3.5" /> {row.waiting ? 'Waiting for reads' : 'Offline'}
                           </span>
                         )}
                       </td>
@@ -327,379 +185,17 @@ export const DevicesPage: React.FC<{
           <h2 className="warehouse-section-title">Dock-door topology</h2>
           <div className="flex-1">
             <Warehouse3DScene
+              key={snapshot.operatingMode}
+              schematicOnly={isLive}
               showTopologyLabels={true}
-              cartProgressPct={isLive ? undefined : snapshot.simulationState.activeCartProgressPct}
+              cartProgressPct={isLive ? undefined : snapshot.simulationState?.activeCartProgressPct}
               rfidActive={isLive ? Boolean(rfidEp?.ok && rfidEp.serviceStatus === 'CONNECTED') : true}
-              irActive={isLive ? false : snapshot.simulationState.irSensorsOperational}
-              bleOnline={isLive ? Boolean(bleEp?.ok && bleEp.serviceStatus === 'CONNECTED') : snapshot.simulationState.gw1Connected}
+              irActive={isLive ? irDevice?.status === 'CONNECTED' : Boolean(snapshot.simulationState?.irSensorsOperational)}
+              bleOnline={isLive ? Boolean(bleEp?.ok && bleEp.serviceStatus === 'CONNECTED') : Boolean(snapshot.simulationState?.gw1Connected)}
               compactHeightPx={340}
             />
           </div>
         </div>
-      </div>
-
-      {/* Interactive Live Aperture Gateway REST APIs + Diagnostics & Data Inspector */}
-      <div className="warehouse-panel warehouse-card space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="warehouse-section-title">Sensor readings</h2>
-          </div>
-          <span className="text-xs text-slate-500">
-            Last check: {snapshot.liveGateway.lastSyncAt ? fmtAgo(snapshot.liveGateway.lastSyncAt) : 'N/A'} · Last update:{' '}
-            {snapshot.liveGateway.lastSuccessAt ? fmtAgo(snapshot.liveGateway.lastSuccessAt) : 'Never'}
-          </span>
-        </div>
-
-        {/* API Diagnostics Summary Row */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 text-xs">
-          <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
-            <div className="text-slate-500">UHF RFID Latest / History</div>
-            <div className="mt-1 font-semibold text-slate-900">
-              {snapshot.liveGateway.rfidServiceStatus} / {rfidHistEp?.serviceStatus ?? 'DISCONNECTED'}
-            </div>
-            <div className="text-caption text-slate-500 mt-0.5">
-              Freshness: {rfidEp?.freshnessSec !== null && rfidEp?.freshnessSec !== undefined ? `${rfidEp.freshnessSec}s` : 'Unavailable'}
-            </div>
-          </div>
-          <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
-            <div className="text-slate-500">BLE Latest / History</div>
-            <div className="mt-1 font-semibold text-slate-900">
-              {snapshot.liveGateway.bleServiceStatus} / {bleHistEp?.serviceStatus ?? 'DISCONNECTED'}
-            </div>
-            <div className="text-caption text-slate-500 mt-0.5">
-              Freshness: {bleEp?.freshnessSec !== null && bleEp?.freshnessSec !== undefined ? `${bleEp.freshnessSec}s` : 'Unavailable'}
-            </div>
-          </div>
-          <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
-            <div className="text-slate-500">Last update</div>
-            <div className="mt-1 font-semibold text-slate-900 truncate">
-              {snapshot.liveGateway.lastSuccessAt
-                ? new Date(snapshot.liveGateway.lastSuccessAt).toLocaleTimeString('en-US', { hour12: false })
-                : 'None'}
-            </div>
-            <div className="text-caption text-slate-500 mt-0.5">
-              {snapshot.liveGateway.lastSuccessAt ? fmtAgo(snapshot.liveGateway.lastSuccessAt) : 'Awaiting connection'}
-            </div>
-          </div>
-          <div className="rounded-lg border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
-            <div className="text-slate-500">Connection status</div>
-            <div
-              className={`mt-1 text-caption font-medium truncate ${
-                recentErrors.length > 0 ? 'text-red-700' : 'text-emerald-700'
-              }`}
-            >
-              {recentErrors.length ? 'Check device connections' : 'No connection issues'}
-            </div>
-            <div className="text-caption text-slate-500 mt-0.5">
-              {recentErrors.length > 1 ? '+' + (recentErrors.length - 1) + ' more' : null}
-            </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          {snapshot.liveGateway.endpoints.map((ep) => {
-            const selected = activeApi === ep.key;
-            return (
-              <button
-                key={ep.key}
-                type="button"
-                onClick={() => void handleSelectApi(ep.key)}
-                aria-pressed={selected}
-                className={`text-left border rounded-lg p-3.5 transition-colors ${
-                  selected
-                    ? 'border-accent bg-accent-tint/70 ring-1 ring-accent'
-                    : 'border-slate-200 bg-slate-50/70 hover:bg-slate-100/80'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-slate-900">{readingLabels[ep.key]}</span>
-                  <span
-                    className={`text-caption font-semibold ${
-                      ep.ok ? 'text-emerald-700' : 'text-red-700'
-                    }`}
-                  >
-                    {ep.ok ? 'Online' : 'Offline'}
-                  </span>
-                </div>
-                <div className="mt-2 flex items-center justify-between text-caption">
-                  <span className="text-slate-700">
-                    {ep.recordCount} {ep.key.includes('history') ? 'batches' : 'records'} ·{' '}
-                    {ep.freshnessSec !== null ? `${ep.freshnessSec}s` : 'N/A'}
-                  </span>
-                  <span className="text-accent font-medium">
-                    {selected ? 'Selected' : ep.serviceStatus === 'EMPTY' ? 'No readings' : ''}
-                  </span>
-                </div>
-                {!ep.ok && ep.error && (
-                  <div className="mt-1.5 text-xs text-red-700">
-                    No connection
-                  </div>
-                )}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Selected API Live Data Inspector */}
-        {activeEndpoint && (
-          <div className="border border-slate-200 rounded-lg overflow-hidden">
-            <div className="bg-slate-50 border-b border-slate-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="font-semibold text-slate-900">{readingLabels[activeEndpoint.key]}</span>
-                  <span className="text-caption text-slate-500">
-                    {activeEndpoint.ok
-                      ? `${activeEndpoint.recordCount} items (${activeEndpoint.serviceStatus})`
-                      : 'No connection'}
-                  </span>
-                  {((activeApi === 'rfid_history' && snapshot.liveGateway.rfidHistory.staleFromCache) ||
-                    (activeApi === 'ble_history' && snapshot.liveGateway.bleHistory.staleFromCache)) && (
-                    <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-caption font-semibold">
-                      Saved readings · Live connection lost
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2">
-                {(activeApi === 'rfid_history' || activeApi === 'ble_history') && (
-                  <>
-                    <select
-                      aria-label="History time range"
-                      value={historyRange}
-                      onChange={(e) => setHistoryRange(e.target.value as 'ALL' | '15M' | '1H' | 'CUSTOM')}
-                      className="border border-slate-300 rounded px-2 py-1 text-xs bg-white text-slate-800"
-                    >
-                      <option value="ALL">All readings</option>
-                      <option value="15M">Last 15m</option>
-                      <option value="1H">Last 1h</option>
-                      <option value="CUSTOM">Custom dates</option>
-                    </select>
-                    {historyRange === 'CUSTOM' && (
-                      <div className="flex items-center gap-1.5 text-caption">
-                        <input
-                          type="datetime-local"
-                          aria-label="History start time"
-                          value={historyFrom}
-                          onChange={(e) => setHistoryFrom(e.target.value)}
-                          className="border border-slate-300 rounded px-1.5 py-1 bg-white"
-                        />
-                        <span className="text-slate-600">to</span>
-                        <input
-                          type="datetime-local"
-                          aria-label="History end time"
-                          value={historyTo}
-                          onChange={(e) => setHistoryTo(e.target.value)}
-                          className="border border-slate-300 rounded px-1.5 py-1 bg-white"
-                        />
-                      </div>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => void downloadWithAuth(exportHistoryQuery, `demo5_${activeApi}.csv`)}
-                      className="px-2.5 py-1 text-xs font-medium rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-                    >
-                      Export CSV
-                    </button>
-                  </>
-                )}
-
-                <div role="group" aria-label="Readings view" className="warehouse-toggle-group flex items-center text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('table')}
-                    aria-pressed={viewMode === 'table'}
-                    className="warehouse-toggle-option"
-                  >
-                    <TableIcon className="w-3.5 h-3.5" />
-                    Table
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('json')}
-                    aria-pressed={viewMode === 'json'}
-                    className="warehouse-toggle-option"
-                  >
-                    <Code2 className="w-3.5 h-3.5" />
-                    Data details
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={refreshingLive}
-                  onClick={() => void handleSelectApi(activeApi)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50"
-                >
-                  <RefreshCw className={`w-3 h-3 ${refreshingLive ? 'animate-spin' : ''}`} />
-                  Refresh
-                </button>
-              </div>
-            </div>
-
-            {viewMode === 'json' ? (
-              <pre className="p-4 text-caption font-mono bg-slate-950 text-slate-100 overflow-x-auto max-h-96 overflow-y-auto">
-                {JSON.stringify(selectedApiPayload, null, 2)}
-              </pre>
-            ) : (
-              <div className="overflow-x-auto max-h-96 overflow-y-auto">
-                {activeApi === 'rfid_latest' && (
-                  <table className="warehouse-table">
-                    <thead className="sticky top-0">
-                      <tr>
-                        <th className="py-2 px-3">EPC</th>
-                        <th className="py-2 px-3">Antenna</th>
-                        <th className="py-2 px-3 text-right">RSSI</th>
-                        <th className="py-2 px-3 text-right">Count</th>
-                        <th className="py-2 px-3">Reader Serial</th>
-                        <th className="py-2 px-3">Timestamp (UTC)</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {snapshot.liveGateway.rfidLatest.records.map((r, i) => (
-                        <tr key={`${r.epc}-${r.ant}-${r.timestamp}-${i}`} className="hover:bg-slate-50">
-                          <td className="py-2 px-3 font-mono font-medium text-slate-900">{r.epc}</td>
-                          <td className="py-2 px-3 text-accent">{r.antennaId}</td>
-                          <td className="py-2 px-3 text-right tabular-nums">
-                            {r.rssiDbm !== null ? `${r.rssiDbm} dBm` : 'N/A'}
-                          </td>
-                          <td className="py-2 px-3 text-right tabular-nums">{r.count ?? 'N/A'}</td>
-                          <td className="py-2 px-3 font-mono text-slate-600">{r.serialno}</td>
-                          <td className="py-2 px-3 font-mono text-slate-500" title={`Raw: ${r.rawTimestamp ?? r.timestamp}`}>
-                            {r.timestamp}
-                          </td>
-                        </tr>
-                      ))}
-                      {snapshot.liveGateway.rfidLatest.records.length === 0 && (
-                        <tr>
-                          <td colSpan={6} className="py-8 text-center text-slate-500">
-                            {rfidEp?.ok
-                              ? 'Connected. No tag reads yet.'
-                              : 'No live RFID readings.'}
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                )}
-
-                {activeApi === 'rfid_history' && (
-                  <table className="warehouse-table">
-                    <thead className="sticky top-0">
-                      <tr>
-                        <th className="py-2 px-3">Received At</th>
-                        <th className="py-2 px-3">Reader Serials</th>
-                        <th className="py-2 px-3 text-right">Records</th>
-                        <th className="py-2 px-3 text-right">Unique EPCs</th>
-                        <th className="py-2 px-3">Antennas</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {filteredRfidHistoryBatches.map((b, i) => (
-                        <tr key={`${b.receivedAt}-${i}`} className="hover:bg-slate-50">
-                          <td className="py-2 px-3 text-slate-900">{b.receivedAt}</td>
-                          <td className="py-2 px-3 font-mono text-slate-600">{b.serialnos.join(', ') || 'N/A'}</td>
-                          <td className="py-2 px-3 text-right tabular-nums">{b.recordCount}</td>
-                          <td className="py-2 px-3 text-right tabular-nums text-accent">{b.uniqueEpcs}</td>
-                          <td className="py-2 px-3 text-slate-600">
-                            {b.antennas.map((a) => `ANT-${a}`).join(', ')}
-                          </td>
-                        </tr>
-                      ))}
-                      {filteredRfidHistoryBatches.length === 0 && (
-                        <tr>
-                          <td colSpan={5} className="py-8 text-center text-slate-500">
-                            No UHF RFID history batches match the selected filter.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                )}
-
-                {activeApi === 'ble_latest' && (
-                  <table className="warehouse-table">
-                    <thead className="sticky top-0">
-                      <tr>
-                        <th className="py-2 px-3">DMAC</th>
-                        <th className="py-2 px-3">Frame Type</th>
-                        <th className="py-2 px-3 text-right">RSSI</th>
-                        <th className="py-2 px-3 text-right">Temp</th>
-                        <th className="py-2 px-3 text-right">Motion (g)</th>
-                        <th className="py-2 px-3 text-right">Battery</th>
-                        <th className="py-2 px-3">Timestamp (UTC)</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {snapshot.liveGateway.bleLatest.beacons.map((b, i) => (
-                        <tr key={`${b.dmac}-${b.frameType}-${i}`} className="hover:bg-slate-50">
-                          <td className="py-2 px-3 font-mono font-medium text-slate-900">{b.dmac}</td>
-                          <td className="py-2 px-3 text-slate-700">{b.frameLabel}</td>
-                          <td className="py-2 px-3 text-right tabular-nums">
-                            {b.rssiDbm !== null ? `${b.rssiDbm} dBm` : 'N/A'}
-                          </td>
-                          <td className="py-2 px-3 text-right tabular-nums">
-                            {b.tempC !== null ? `${b.tempC.toFixed(1)} °C` : 'N/A'}
-                          </td>
-                          <td className="py-2 px-3 text-right tabular-nums">
-                            {b.motionEnergy !== null ? b.motionEnergy.toFixed(3) : 'N/A'}
-                          </td>
-                          <td className="py-2 px-3 text-right tabular-nums">
-                            {b.vbattMv !== null ? `${b.vbattMv} mV` : 'N/A'}
-                          </td>
-                          <td className="py-2 px-3 text-slate-500">{b.time}</td>
-                        </tr>
-                      ))}
-                      {snapshot.liveGateway.bleLatest.beacons.length === 0 && (
-                        <tr>
-                          <td colSpan={7} className="py-8 text-center text-slate-500">
-                            {bleEp?.ok
-                              ? 'Connected. No beacon readings yet.'
-                              : 'No live BLE readings.'}
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                )}
-
-                {activeApi === 'ble_history' && (
-                  <table className="warehouse-table">
-                    <thead className="sticky top-0">
-                      <tr>
-                        <th className="py-2 px-3">Received At</th>
-                        <th className="py-2 px-3">Gateway MAC</th>
-                        <th className="py-2 px-3 text-right">Total Objects</th>
-                        <th className="py-2 px-3 text-right">Unique DMACs</th>
-                        <th className="py-2 px-3 text-right">KSensor</th>
-                        <th className="py-2 px-3 text-right">Type 8 Env</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {filteredBleHistoryBatches.map((b, i) => (
-                        <tr key={`${b.receivedAt}-${i}`} className="hover:bg-slate-50">
-                          <td className="py-2 px-3 text-slate-900">{b.receivedAt}</td>
-                          <td className="py-2 px-3 font-mono text-slate-600">{b.gmac}</td>
-                          <td className="py-2 px-3 text-right tabular-nums">{b.totalObjects}</td>
-                          <td className="py-2 px-3 text-right tabular-nums text-accent">{b.uniqueDmacs}</td>
-                          <td className="py-2 px-3 text-right tabular-nums">{b.ksensorCount}</td>
-                          <td className="py-2 px-3 text-right tabular-nums">{b.type8Count}</td>
-                        </tr>
-                      ))}
-                      {filteredBleHistoryBatches.length === 0 && (
-                        <tr>
-                          <td colSpan={6} className="py-8 text-center text-slate-500">
-                            No BLE history batches match the selected filter.
-                          </td>
-                        </tr>
-                      )}
-                    </tbody>
-                  </table>
-                )}
-              </div>
-            )}
-          </div>
-        )}
       </div>
 
       {/* Add / Configure Device Modal */}
@@ -724,14 +220,14 @@ export const DevicesPage: React.FC<{
                       setIpAddress(snapshot.hardwareConfig.rfidReader.ipAddress);
                       setPort(String(snapshot.hardwareConfig.rfidReader.port));
                     } else {
-                      setIpAddress(snapshot.hardwareConfig.bleGateways[0]?.ipAddress ?? '192.168.1.20');
-                      setPort(String(snapshot.hardwareConfig.bleGateways[0]?.port ?? 1883));
+                      setIpAddress(snapshot.hardwareConfig.bleGateways[0]?.ipAddress ?? '');
+                      setPort(String(snapshot.hardwareConfig.bleGateways[0]?.port ?? ''));
                     }
                   }}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white"
                 >
-                  <option value="RFID">UHF RFID Reader (GAO-4P)</option>
-                  <option value="BLE">BLE Gateway (GAO-217030)</option>
+                  <option value="RFID">RFID reader</option>
+                  <option value="BLE" disabled={!snapshot.hardwareConfig.bleGateways.length}>BLE gateway</option>
                 </select>
               </div>
               <div>
@@ -749,6 +245,8 @@ export const DevicesPage: React.FC<{
                 <input
                   required
                   type="number"
+                  min={1}
+                  max={65535}
                   value={port}
                   onChange={(e) => setPort(e.target.value)}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2"

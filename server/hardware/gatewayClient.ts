@@ -48,11 +48,11 @@ interface RawBleObj {
   sid?: string;
 }
 
-function mapAntToId(ant: number): AntennaId {
+function mapAntToId(ant: number | null): AntennaId | null {
   if (ant === 2) return 'ANT-2';
   if (ant === 3) return 'ANT-3';
   if (ant === 4) return 'ANT-4';
-  return 'ANT-1';
+  return ant === 1 ? 'ANT-1' : null;
 }
 
 function normalizeRfidRssi(raw: number | null): number | null {
@@ -71,16 +71,15 @@ export function normalizeApiTimestamp(rawTs: unknown, referenceReceivedAtIso: st
   raw: string;
 } {
   const refMs = Date.parse(referenceReceivedAtIso);
-  const safeRefIso = Number.isFinite(refMs) ? new Date(refMs).toISOString() : new Date().toISOString();
   if (typeof rawTs !== 'string' || !rawTs.trim()) {
-    return { iso: safeRefIso, raw: safeRefIso };
+    return { iso: '', raw: '' };
   }
   const raw = rawTs.trim();
   const hasExplicitTz = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(raw);
   if (hasExplicitTz) {
     const parsed = Date.parse(raw);
     return {
-      iso: Number.isFinite(parsed) ? new Date(parsed).toISOString() : safeRefIso,
+      iso: Number.isFinite(parsed) ? new Date(parsed).toISOString() : '',
       raw,
     };
   }
@@ -88,7 +87,7 @@ export function normalizeApiTimestamp(rawTs: unknown, referenceReceivedAtIso: st
   const normalizedNaive = raw.includes('T') ? raw : raw.replace(' ', 'T');
   const parsedAsUtc = Date.parse(`${normalizedNaive}Z`);
   if (!Number.isFinite(parsedAsUtc)) {
-    return { iso: safeRefIso, raw };
+    return { iso: '', raw };
   }
 
   if (Number.isFinite(refMs)) {
@@ -172,7 +171,7 @@ function normalizeRfidBatch(items: RawRfidItem[], receivedAt: string): LiveRfidR
   for (const item of items) {
     const epc = typeof item.epc === 'string' ? item.epc.trim().toUpperCase() : '';
     if (!epc) continue;
-    const ant = typeof item.ant === 'number' && Number.isFinite(item.ant) ? item.ant : 1;
+    const ant = typeof item.ant === 'number' && Number.isInteger(item.ant) && item.ant > 0 ? item.ant : null;
     const rssiRaw = typeof item.rssi === 'number' && Number.isFinite(item.rssi) ? item.rssi : null;
     const count =
       typeof item.count === 'number' && Number.isFinite(item.count) ? Math.max(0, Math.round(item.count)) : null;
@@ -458,6 +457,7 @@ async function fetchJsonWithTiming(url: string, timeoutMs = 8000): Promise<{
 }
 
 export class ApertureGatewayClient {
+  private freshnessWindowMs = DEFAULT_GATEWAY_APIS.historyPollIntervalMs;
   private state: LiveGatewaySnapshot = {
     lastSyncAt: null,
     lastSuccessAt: null,
@@ -592,26 +592,24 @@ export class ApertureGatewayClient {
       };
     });
 
-    const rfidLatestEp = this.state.endpoints.find((e) => e.key === 'rfid_latest');
-    const bleLatestEp = this.state.endpoints.find((e) => e.key === 'ble_latest');
-
-    const rfidStatus: GatewayServiceStatus = !rfidLatestEp?.ok
-      ? 'DISCONNECTED'
-      : this.state.rfidLatest.records.length === 0
-        ? 'EMPTY'
-        : 'CONNECTED';
-
-    const bleStatus: GatewayServiceStatus = !bleLatestEp?.ok
-      ? 'DISCONNECTED'
-      : this.state.bleLatest.beacons.length === 0
-        ? 'EMPTY'
-        : 'CONNECTED';
-
+    const latestStatus = (key: 'rfid_latest' | 'ble_latest', timestamps: string[]): GatewayServiceStatus => {
+      const endpoint = this.state.endpoints.find((entry) => entry.key === key);
+      if (!endpoint?.ok) return endpoint?.serviceStatus ?? 'DISCONNECTED';
+      if (timestamps.length === 0) return 'EMPTY';
+      const batchAgeMs = nowMs - Date.parse(endpoint.receivedAt ?? '');
+      const freshRead = timestamps.some((timestamp) => {
+        const ageMs = nowMs - Date.parse(timestamp);
+        return ageMs >= 0 && ageMs <= this.freshnessWindowMs;
+      });
+      return freshRead && batchAgeMs >= 0 && batchAgeMs <= this.freshnessWindowMs ? 'CONNECTED' : 'STALE';
+    };
+    const rfidStatus = latestStatus('rfid_latest', this.state.rfidLatest.records.map((read) => read.timestamp));
+    const bleStatus = latestStatus('ble_latest', this.state.bleLatest.beacons.map((beacon) => beacon.time));
+    this.updateEndpoint('rfid_latest', { serviceStatus: rfidStatus });
+    this.updateEndpoint('ble_latest', { serviceStatus: bleStatus });
     this.state.rfidServiceStatus = rfidStatus;
     this.state.bleServiceStatus = bleStatus;
-    this.state.liveUnavailable =
-      (rfidStatus === 'DISCONNECTED' && bleStatus === 'DISCONNECTED') ||
-      (rfidStatus !== 'CONNECTED' && bleStatus !== 'CONNECTED');
+    this.state.liveUnavailable = rfidStatus !== 'CONNECTED' && bleStatus !== 'CONNECTED';
   }
 
   getState(): LiveGatewaySnapshot {
@@ -631,6 +629,7 @@ export class ApertureGatewayClient {
     rfidError: string | null;
     bleError: string | null;
   }> {
+    this.freshnessWindowMs = cfg.historyPollIntervalMs;
     const nowIso = new Date().toISOString();
     const [rfidRes, bleRes] = await Promise.all([
       fetchJsonWithTiming(cfg.rfidLatestUrl),
@@ -670,7 +669,9 @@ export class ApertureGatewayClient {
         const serials = Array.from(new Set(rfidRecords.map((r) => r.serialno).filter((s) => s !== 'UNKNOWN')));
         rfidSerialno = serials[0] ?? null;
         const epcs = new Set(rfidRecords.map((r) => r.epc));
-        const totalReads = rfidRecords.reduce((sum, r) => sum + (r.count ?? 1), 0);
+        const totalReads = rfidRecords.every((read) => read.count !== null)
+          ? rfidRecords.reduce((sum, read) => sum + (read.count ?? 0), 0)
+          : null;
 
         this.state.rfidLatest = {
           receivedAt: rfidReceivedAt,
@@ -860,7 +861,7 @@ export class ApertureGatewayClient {
         for (const r of normalized) {
           epcSet.add(r.epc);
           uniqueEpcSet.add(r.epc);
-          antSet.add(r.ant);
+          if (r.ant !== null) antSet.add(r.ant);
           if (r.serialno !== 'UNKNOWN') serialSet.add(r.serialno);
           rfidHistoryRecords.push(r);
         }

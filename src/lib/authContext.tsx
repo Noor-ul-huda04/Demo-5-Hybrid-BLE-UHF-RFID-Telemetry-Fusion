@@ -94,18 +94,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       password: string;
       operatorName?: string;
     }): Promise<MlAuthSessionInfo> => {
+      if (document.querySelector('meta[name="d5-read-only"]')) {
+        throw new Error('Sign-in is unavailable in this read-only demo.');
+      }
       const res = await fetch('/api/auth/session', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(params),
       });
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => null)) as {
         token?: string;
         session?: MlAuthSessionInfo;
         error?: string;
-      };
-      if (!res.ok || !data.token || !data.session) {
-        throw new Error(data.error || `Sign-in failed (${res.status})`);
+      } | null;
+      if (!res.ok || !data?.token || !data.session) {
+        throw new Error(data?.error || 'Sign-in is temporarily unavailable.');
       }
       localTokenRef.current = data.token;
       setLocalToken(data.token);

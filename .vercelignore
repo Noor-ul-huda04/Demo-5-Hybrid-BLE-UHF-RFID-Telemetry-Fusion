@@ -1,0 +1,5 @@
+# Keep local credentials and operator telemetry out of deployment uploads.
+/.env
+/.env.*
+/data/
+*.log

@@ -15,27 +15,33 @@ export function InventoryActivityChart({
   totes,
   predictions,
   inventoryChanges = [],
-  locationLabels,
+  locationLabel,
+  toteLabel,
   onInspectTote,
 }: {
   totes: readonly ToteRecord[];
   predictions: readonly FusionPrediction[];
   inventoryChanges?: readonly InventoryChangeBucket[];
-  locationLabels: Record<ToteRecord['currentLocation'], string>;
+  locationLabel: (tote: ToteRecord) => string;
+  toteLabel: (tote: ToteRecord) => string;
   onInspectTote: (tote: ToteRecord) => void;
 }) {
   const [view, setView] = useState<'location' | 'crossings' | 'timeline' | 'stock'>('location');
   const totalsByLocation = new Map<string, number>();
   for (const tote of totes) {
-    const location = locationLabels[tote.currentLocation] ?? tote.currentLocation;
+    const location = locationLabel(tote);
     totalsByLocation.set(location, (totalsByLocation.get(location) ?? 0) + 1);
   }
   const toteById = new Map(totes.map((tote) => [tote.toteId, tote]));
-  const matchingEvents = predictions.filter((event) => toteById.has(event.toteId));
+  const packageOwner = new Map(totes.flatMap((tote) => (tote.packages ?? [])
+    .map(({ epc }) => [epc.toUpperCase(), tote.toteId] as const)));
+  const matchingEvents: FusionPrediction[] = [];
   const crossingsByTote = new Map<string, number>();
-  for (const event of matchingEvents) {
-    if (event.disposition !== 'ACCEPTED') continue;
-    crossingsByTote.set(event.toteId, (crossingsByTote.get(event.toteId) ?? 0) + 1);
+  for (const event of predictions) {
+    const toteId = toteById.has(event.toteId) ? event.toteId : packageOwner.get(event.epc.toUpperCase());
+    if (!toteId) continue;
+    matchingEvents.push(event);
+    if (event.disposition === 'ACCEPTED') crossingsByTote.set(toteId, (crossingsByTote.get(toteId) ?? 0) + 1);
   }
   const isLocation = view === 'location';
   const sortedEntries = [...(isLocation ? totalsByLocation : crossingsByTote)]
@@ -44,7 +50,7 @@ export function InventoryActivityChart({
   const total = isLocation ? totes.length : [...crossingsByTote.values()].reduce((sum, value) => sum + value, 0);
   const displayedCount = entries.reduce((sum, [, count]) => sum + count, 0);
   const remainingCount = total - displayedCount;
-  const locations = [...new Set(Object.values(locationLabels))];
+  const locations = [...totalsByLocation.keys()].sort();
   const locationColor = (label: string) => locationColors[locations.indexOf(label) % locationColors.length] ?? locationColors[0];
   let ringOffset = 0;
   const locationSegments = isLocation ? entries.map(([label, count]) => {
@@ -119,13 +125,14 @@ export function InventoryActivityChart({
             <ul className="divide-y divide-outline">
               {entries.map(([label, count]) => {
                 const tote = isLocation ? undefined : toteById.get(label);
+                const rowLabel = tote ? toteLabel(tote) : label;
                 const color = isLocation ? locationColor(label) : crossingColor;
                 const share = count / total;
                 const row = (
                   <>
                     <span className="col-start-1 row-start-1 flex min-w-0 items-center gap-2 font-semibold text-ink">
                       <span className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />
-                      <span className="min-w-0 wrap-anywhere">{label}</span>
+                      <span className="min-w-0 wrap-anywhere">{rowLabel}</span>
                       {tote && <ArrowUpRight className="hidden size-3 shrink-0 text-slate-500 sm:block" aria-hidden="true" />}
                     </span>
                     <span className="row-start-2 col-span-2 flex h-2.5 overflow-hidden rounded-full bg-inset sm:row-start-1 sm:col-span-1 sm:col-start-2" aria-hidden="true">
@@ -144,7 +151,7 @@ export function InventoryActivityChart({
                 return (
                   <li key={label}>
                     {tote ? (
-                      <button type="button" className={`${rowClass} hover:bg-canvas focus-visible:bg-canvas`} onClick={() => onInspectTote(tote)} aria-label={`Inspect ${label}, ${numberFormat.format(count)} accepted crossings, ${percentFormat.format(share)} of total`}>
+                      <button type="button" className={`${rowClass} hover:bg-canvas focus-visible:bg-canvas`} onClick={() => onInspectTote(tote)} aria-label={`Inspect ${rowLabel}, ${numberFormat.format(count)} accepted crossings, ${percentFormat.format(share)} of total`}>
                         {row}
                       </button>
                     ) : (

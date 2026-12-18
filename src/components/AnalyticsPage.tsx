@@ -5,6 +5,7 @@ import { DecisionTrendChart } from './DecisionTrendChart.tsx';
 import { AntennaReadsChart } from './AntennaReadsChart.tsx';
 import { AnalyticsBreakdownChart } from './AnalyticsBreakdownChart.tsx';
 import { buildAnalyticsBreakdowns, buildRecentDecisionActivity, summarizeFusionDecisions } from '../lib/fusionMetrics.ts';
+import { registeredToteIds } from '../lib/liveRfid.ts';
 
 type AnalyticsRange = 'LAST_15M' | 'LAST_1H' | '7D' | 'ALL' | 'CUSTOM';
 
@@ -58,7 +59,14 @@ export const AnalyticsPage: React.FC<{
   const summary = summarizeFusionDecisions(filteredPreds);
   const totalPreds = summary.total;
   const activity = useMemo(() => buildRecentDecisionActivity(filteredPreds), [filteredPreds]);
-  const breakdowns = useMemo(() => buildAnalyticsBreakdowns(filteredPreds), [filteredPreds]);
+  const breakdowns = useMemo(() => {
+    if (!isLive) return buildAnalyticsBreakdowns(filteredPreds);
+    const ids = registeredToteIds(snapshot.totes);
+    return buildAnalyticsBreakdowns(filteredPreds.map((event) => ({
+      ...event,
+      toteId: ids.get(event.epc.toUpperCase()) ?? event.epc,
+    })));
+  }, [filteredPreds, isLive, snapshot.totes]);
 
   const inferenceTimes = filteredPreds.map((event) => event.inferenceLatencyMs).filter(Number.isFinite).sort((a, b) => a - b);
   const percentile = (q: number) => inferenceTimes[Math.min(inferenceTimes.length - 1, Math.floor(inferenceTimes.length * q))] ?? null;
@@ -176,7 +184,7 @@ export const AnalyticsPage: React.FC<{
           emptyMessage="No accepted crossings in this time range."
         />
         <AnalyticsBreakdownChart
-          title="Totes sent for review"
+          title={isLive ? 'Totes and tags sent for review' : 'Totes sent for review'}
           compact
           icon={<ClipboardList className="size-4" />}
           rows={breakdowns.reviewsByTote.map((row) => ({ ...row, color: 'bg-chart-review' }))}

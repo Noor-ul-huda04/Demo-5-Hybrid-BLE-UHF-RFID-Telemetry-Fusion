@@ -2,6 +2,7 @@ import React from 'react';
 import {
   CheckCircle2,
   Clock,
+  ClipboardList,
   Radio,
   ShieldX,
 } from 'lucide-react';
@@ -12,6 +13,7 @@ import { EventActivityChart } from './EventActivityChart.tsx';
 import { AntennaReadsChart } from './AntennaReadsChart.tsx';
 import { DecisionBreakdownCard } from './DecisionBreakdownCard.tsx';
 import { MetricCard } from './MetricCard.tsx';
+import { gatewayRfidReadCount, registeredToteIds, visibleToteId } from '../lib/liveRfid.ts';
 import { decisionLabel, percentage, summarizeFusionDecisions } from '../lib/fusionMetrics.ts';
 
 export type NavSection =
@@ -43,10 +45,10 @@ function fmtLatencyMs(ms: number): string {
 export const DashboardPage: React.FC<{
   snapshot: DashboardSnapshot;
   onNavigate: (section: NavSection) => void;
-  onInspectApi?: (key: 'rfid_latest' | 'rfid_history' | 'ble_latest' | 'ble_history') => void;
-}> = ({ snapshot, onNavigate, onInspectApi }) => {
+}> = ({ snapshot, onNavigate }) => {
   const { kpis, predictions, decisionActivity, liveGateway, hardwareDevices, simulationState, antennaDistribution } = snapshot;
   const isLive = snapshot.operatingMode === 'LIVE_HARDWARE';
+  const liveRfidReadCount = isLive ? gatewayRfidReadCount(liveGateway) : null;
 
   const rfidEp = liveGateway.endpoints.find((e) => e.key === 'rfid_latest');
   const bleEp = liveGateway.endpoints.find((e) => e.key === 'ble_latest');
@@ -57,14 +59,18 @@ export const DashboardPage: React.FC<{
     : kpis.rfidReaderStatus.includes('Simulated') || kpis.rfidReaderStatus === 'CONNECTED';
   const bleOnline = isLive
     ? Boolean(bleEp?.ok && bleEp.serviceStatus === 'CONNECTED')
-    : simulationState.gw1Connected || simulationState.gw2Connected;
-  const irOnline = isLive ? irDev?.status === 'CONNECTED' : simulationState.irSensorsOperational;
+    : Boolean(simulationState?.gw1Connected || simulationState?.gw2Connected);
+  const irOnline = isLive ? irDev?.status === 'CONNECTED' : Boolean(simulationState?.irSensorsOperational);
 
   const latestPred = predictions[0] ?? null;
+  const latestTote = latestPred && snapshot.totes.find((tote) => tote.toteId === latestPred.toteId);
+  const latestIdentity = latestPred && ((latestTote && visibleToteId(latestTote)) ?? (isLive
+    ? registeredToteIds(snapshot.totes).get(latestPred.epc.toUpperCase()) ?? latestPred.epc
+    : latestPred.toteId));
   const { session, openAuthModal } = useAuth();
   const summary = decisionActivity?.summary ?? summarizeFusionDecisions(predictions);
-  const decisionPeriod = decisionActivity ? 'today' : 'in recent activity';
-  const { total: totalPredCount, accepted: verifiedCount, rejected: strayCount } = summary;
+  const decisionPeriod = isLive ? 'in recorded activity' : decisionActivity ? 'today' : 'in recent activity';
+  const { total: totalPredCount, accepted: verifiedCount, rejected: strayCount, review: reviewCount } = summary;
   const hasPredictions = latestPred !== null || totalPredCount > 0;
   const sourceLabel = isLive ? 'Live hardware' : 'Simulation';
   const verifiedPct = percentage(verifiedCount, totalPredCount) ?? 0;
@@ -86,7 +92,7 @@ export const DashboardPage: React.FC<{
     },
     {
       title: 'Choose live or demo data',
-      done: isLive ? !liveGateway.liveUnavailable : simulationState.running,
+      done: isLive ? !liveGateway.liveUnavailable : Boolean(simulationState?.running),
       actionLabel: 'View devices',
       onClick: () => onNavigate('devices'),
     },
@@ -113,18 +119,12 @@ export const DashboardPage: React.FC<{
   return (
     <div className="warehouse-stack">
       {/* Dashboard totals or onboarding when no events exist */}
-      {hasPredictions ? (
-        <dl className="warehouse-metric-grid">
+      {isLive || hasPredictions ? (
+        <dl className="warehouse-metric-grid" data-layout={isLive ? 'inventory' : undefined}>
           <MetricCard
             label="RFID reads"
             icon={Radio}
-            value={isLive ? (rfidEp?.ok ? liveGateway.rfidLatest.totalReads : 'N/A') : kpis.totalRfidReads}
-            detail={isLive
-              ? rfidEp?.ok
-                ? `${liveGateway.rfidLatest.uniqueEpcCount.toLocaleString()} unique tags · ${kpis.totalRfidReads.toLocaleString()} total`
-                : 'RFID reader disconnected'
-              : 'Recorded in simulation'}
-            unavailable={isLive && !rfidEp?.ok}
+            value={isLive ? liveRfidReadCount ?? 'Unavailable' : kpis.totalRfidReads}
           />
           <MetricCard
             label="Accepted crossings"
@@ -133,6 +133,15 @@ export const DashboardPage: React.FC<{
             value={verifiedCount}
             detail={`${verifiedPct.toFixed(1)}% of decisions ${decisionPeriod}`}
           />
+          {isLive && (
+            <MetricCard
+              label="Needs review"
+              icon={ClipboardList}
+              tone="gold"
+              value={reviewCount}
+              detail={`${(percentage(reviewCount, totalPredCount) ?? 0).toFixed(1)}% of decisions ${decisionPeriod}`}
+            />
+          )}
           <MetricCard
             label="Rejected events"
             icon={ShieldX}
@@ -145,7 +154,11 @@ export const DashboardPage: React.FC<{
             icon={Clock}
             tone="gold"
             value={summary.meanLatencyMs === null ? 'N/A' : fmtLatencyMs(summary.meanLatencyMs)}
-            detail={decisionActivity ? 'From today’s decisions' : 'From recent decisions'}
+            detail={isLive
+              ? totalPredCount > 0
+                ? `From ${totalPredCount.toLocaleString()} recorded ${totalPredCount === 1 ? 'decision' : 'decisions'}`
+                : 'No decisions recorded'
+              : decisionActivity ? 'From today’s decisions' : 'From recent decisions'}
           />
         </dl>
       ) : (
@@ -192,7 +205,7 @@ export const DashboardPage: React.FC<{
               </h2>
               {isLive && (
                 <div className="text-caption text-slate-500 mt-0.5">
-                  Last update: {liveGateway.lastSuccessAt ? fmtTime(liveGateway.lastSuccessAt) : 'No live sync yet'}
+                  Last RFID reading: {liveGateway.rfidLatest.receivedAt ? fmtTime(liveGateway.rfidLatest.receivedAt) : 'No readings yet'}
                 </div>
               )}
             </div>
@@ -208,7 +221,9 @@ export const DashboardPage: React.FC<{
           <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1.85fr)_minmax(17rem,1fr)] xl:gap-5">
             <div className="min-w-0">
               <Warehouse3DScene
-                cartProgressPct={isLive ? undefined : simulationState.activeCartProgressPct}
+                key={snapshot.operatingMode}
+                schematicOnly={isLive}
+                cartProgressPct={isLive ? undefined : simulationState?.activeCartProgressPct}
                 rfidActive={rfidOnline}
                 irActive={irOnline}
                 bleOnline={bleOnline}
@@ -220,7 +235,7 @@ export const DashboardPage: React.FC<{
               <div className="grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-2 xl:grid-cols-1">
                 <button
                   type="button"
-                  onClick={() => (onInspectApi ? onInspectApi('rfid_latest') : onNavigate('devices'))}
+                  onClick={() => onNavigate('devices')}
                   className="w-full flex items-center justify-between gap-2 border-b border-outline px-1 py-2.5 hover:bg-inset rounded-t-lg transition-colors"
                 >
                   <div className="flex items-center gap-2 text-xs font-medium text-slate-800">
@@ -231,18 +246,18 @@ export const DashboardPage: React.FC<{
                     className={`text-caption font-medium px-2 py-0.5 rounded ${
                       rfidOnline
                         ? 'bg-emerald-50 text-emerald-700'
-                        : isLive && rfidEp?.serviceStatus === 'EMPTY'
+                        : isLive && (rfidEp?.serviceStatus === 'EMPTY' || rfidEp?.serviceStatus === 'STALE')
                           ? 'bg-amber-50 text-amber-700'
                           : 'bg-red-50 text-red-700'
                     }`}
                   >
-                    {rfidOnline ? 'Online' : isLive && rfidEp?.serviceStatus === 'EMPTY' ? 'Empty' : 'Disconnected'}
+                    {rfidOnline ? 'Online' : isLive && rfidEp?.ok ? 'Waiting for reads' : 'Disconnected'}
                   </span>
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => (onInspectApi ? onInspectApi('ble_latest') : onNavigate('devices'))}
+                  onClick={() => onNavigate('devices')}
                   className="w-full flex items-center justify-between gap-2 border-b border-outline px-1 py-2.5 hover:bg-inset rounded-t-lg transition-colors"
                 >
                   <div className="flex items-center gap-2 text-xs font-medium text-slate-800">
@@ -253,12 +268,12 @@ export const DashboardPage: React.FC<{
                     className={`text-caption font-medium px-2 py-0.5 rounded ${
                       bleOnline
                         ? 'bg-emerald-50 text-emerald-700'
-                        : isLive && bleEp?.serviceStatus === 'EMPTY'
+                        : isLive && (bleEp?.serviceStatus === 'EMPTY' || bleEp?.serviceStatus === 'STALE')
                           ? 'bg-amber-50 text-amber-700'
                           : 'bg-red-50 text-red-700'
                     }`}
                   >
-                    {bleOnline ? 'Online' : isLive && bleEp?.serviceStatus === 'EMPTY' ? 'Empty' : 'Disconnected'}
+                    {bleOnline ? 'Online' : isLive && bleEp?.ok ? 'Waiting for reads' : 'Disconnected'}
                   </span>
                 </button>
 
@@ -300,7 +315,7 @@ export const DashboardPage: React.FC<{
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold text-slate-800">
-                            Latest decision · <span className="text-accent">{latestPred.toteId}</span>
+                            Latest decision · <span className="break-all text-accent">{latestIdentity}</span>
                           </span>
                           {bandMeta && (
                             <span className={`px-2 py-0.5 rounded border text-caption font-semibold ${bandMeta.cls}`}>
@@ -353,10 +368,14 @@ export const DashboardPage: React.FC<{
         </div>
 
         <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
-          <EventActivityChart activity={decisionActivity} />
+          <EventActivityChart
+            activity={decisionActivity}
+            subtitle={isLive ? 'All recorded decisions' : undefined}
+            emptyMessage={isLive ? 'No decisions recorded yet.' : undefined}
+          />
           <DecisionBreakdownCard
             summary={summary}
-            period={decisionActivity ? 'Today' : sourceLabel}
+            period={isLive ? 'All recorded decisions' : decisionActivity ? 'Today' : sourceLabel}
             onViewAnalytics={() => onNavigate('analytics')}
           />
         </div>

@@ -28,6 +28,8 @@ export type HandlingStatusType = 'NORMAL' | 'IN_TRANSIT' | 'IMPACT_ALERT' | 'STA
 
 export interface ToteRecord {
   toteId: string;
+  assignedToteId?: string;
+  packages?: TotePackage[];
   componentName: string;
   barcodeQr: string;
   epc: string;
@@ -49,6 +51,26 @@ export interface ToteRecord {
   handlingStatus: HandlingStatusType;
   updatedAt: string;
   sourceMode: SourceTag;
+}
+
+export interface TotePackage {
+  epc: string;
+  name: string;
+}
+
+export interface DemoPackageMove {
+  epc: string;
+  fromToteId: string;
+}
+
+export interface ToteEditInput {
+  assignedToteId: string;
+  componentName: string;
+  epc: string;
+  bleDeviceId: string;
+  location: ToteLocationState;
+  sourceMode: SourceTag;
+  packages?: TotePackage[];
 }
 
 export interface InspectionRecord {
@@ -307,7 +329,7 @@ export interface HardwareConfig {
   };
 }
 
-export type GatewayServiceStatus = 'CONNECTED' | 'EMPTY' | 'DISCONNECTED' | 'UNAVAILABLE';
+export type GatewayServiceStatus = 'CONNECTED' | 'STALE' | 'EMPTY' | 'DISCONNECTED' | 'UNAVAILABLE';
 
 export interface GatewayEndpointStatus {
   key: 'rfid_latest' | 'rfid_history' | 'ble_latest' | 'ble_history';
@@ -327,10 +349,15 @@ export interface GatewayEndpointStatus {
   processingError: string | null;
 }
 
+export interface GatewayConnectionTest {
+  checkedAt: string;
+  feeds: Array<Pick<GatewayEndpointStatus, 'key' | 'serviceStatus' | 'receivedAt'>>;
+}
+
 export interface LiveRfidRecord {
   epc: string;
-  ant: number;
-  antennaId: AntennaId;
+  ant: number | null;
+  antennaId: AntennaId | null;
   rssiRaw: number | null;
   rssiDbm: number | null;
   count: number | null;
@@ -404,7 +431,7 @@ export interface LiveGatewaySnapshot {
   rfidLatest: {
     receivedAt: string | null;
     serialnos: string[];
-    totalReads: number;
+    totalReads: number | null;
     uniqueEpcCount: number;
     records: LiveRfidRecord[];
   };
@@ -656,6 +683,7 @@ export interface DashboardSnapshot {
     openExceptions: number;
   };
   totes: ToteRecord[];
+  liveObservedEpcs?: string[];
   inventoryChanges?: InventoryChangeBucket[];
   bleBeacons: BleBeaconState[];
   rfidObservations: RfidObservation[];
@@ -668,7 +696,7 @@ export interface DashboardSnapshot {
   inspections: InspectionRecord[];
   hardwareDevices: HardwareDeviceStatus[];
   hardwareConfig: HardwareConfig;
-  simulationState: SimulationControlsState;
+  simulationState: SimulationControlsState | null;
   analytics: AnalyticsSummary;
   businessMetrics: BusinessErrorMetrics;
   driftSummary: DriftAndOverrideSummary;

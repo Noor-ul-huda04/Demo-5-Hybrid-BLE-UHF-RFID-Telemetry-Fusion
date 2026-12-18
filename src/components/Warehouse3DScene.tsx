@@ -20,6 +20,7 @@ interface Warehouse3DSceneProps {
   irActive?: boolean;
   bleOnline?: boolean;
   showTopologyLabels?: boolean;
+  schematicOnly?: boolean;
   compactHeightPx?: number;
 }
 
@@ -177,6 +178,7 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
   irActive = true,
   bleOnline = true,
   showTopologyLabels = false,
+  schematicOnly = false,
   compactHeightPx = 310,
 }) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
@@ -580,12 +582,14 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
     deck.position.set(0, 0.22, 0);
     deck.castShadow = true;
     deck.receiveShadow = true;
-    registerInspectable(deck, CART_INFO);
+    const cartInfo = schematicOnly ? { ...CART_INFO, detail: 'Moves inventory through the dock-door lane.' } : CART_INFO;
+    const rackInfo = schematicOnly ? { ...RACK_INFO, detail: 'Stores inventory beside the dock-door lane.' } : RACK_INFO;
+    registerInspectable(deck, cartInfo);
     cartGroup.add(deck);
     for (let tier = 1; tier < Math.ceil(CART_TOTE_COUNT / 2); tier++) {
       const shelf = new THREE.Mesh(deckGeo, darkSteelMat);
       shelf.position.set(0, deck.position.y + tier * cartTierPitch, 0);
-      registerInspectable(shelf, CART_INFO);
+      registerInspectable(shelf, cartInfo);
       cartGroup.add(shelf);
     }
     const railHeight = (Math.ceil(CART_TOTE_COUNT / 2) - 1) * cartTierPitch;
@@ -607,7 +611,7 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
     const hBar = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.8, 10), darkSteelMat);
     hBar.rotation.z = Math.PI / 2;
     hBar.position.set(0, 1.12, -0.58);
-    for (const part of [hLeft, hRight, hBar]) registerInspectable(part, CART_INFO);
+    for (const part of [hLeft, hRight, hBar]) registerInspectable(part, cartInfo);
     cartGroup.add(hLeft, hRight, hBar);
     addCallout(cartGroup, hBar.position, [-0.63, 0.56, 0.75], CART_INFO.label, structureColor, portalViews);
 
@@ -624,7 +628,7 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
       const wheel = new THREE.Mesh(wheelGeo, rubberWheelMat);
       wheel.position.set(wx, wy, wz);
       wheel.castShadow = true;
-      registerInspectable(wheel, CART_INFO);
+      registerInspectable(wheel, cartInfo);
       wheelMeshes.push(wheel);
       cartGroup.add(wheel);
     });
@@ -685,7 +689,7 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
       return toteSub;
     };
 
-    for (let index = 0; index < CART_TOTE_COUNT; index++) {
+    for (let index = 0; !schematicOnly && index < CART_TOTE_COUNT; index++) {
       const tote = buildTote(TOTE_IDS[index], true);
       tote.position.set(0, 0.44 + Math.floor(index / 2) * cartTierPitch, index % 2 === 0 ? -0.28 : 0.28);
       if (index % 2 === 0) tote.rotation.y = Math.PI;
@@ -708,7 +712,7 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
       const rp = new THREE.Mesh(rackPostGeo, darkSteelMat);
       rp.position.set(rx, 1.25, rz);
       rp.castShadow = true;
-      registerInspectable(rp, RACK_INFO);
+      registerInspectable(rp, rackInfo);
       rackGroup.add(rp);
     });
 
@@ -717,11 +721,11 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
       const shelf = new THREE.Mesh(shelfGeo, gantryTrimMat);
       shelf.position.set(0, sy, 0);
       shelf.receiveShadow = true;
-      registerInspectable(shelf, RACK_INFO);
+      registerInspectable(shelf, rackInfo);
       rackGroup.add(shelf);
     });
 
-    for (let index = 0; index < RACK_TOTE_COUNT; index++) {
+    for (let index = 0; !schematicOnly && index < RACK_TOTE_COUNT; index++) {
       const tote = buildTote(TOTE_IDS[CART_TOTE_COUNT + index], false);
       tote.position.set(0, SHELF_HEIGHTS[Math.floor(index / SHELF_SLOTS.length)] + 0.2, SHELF_SLOTS[index % SHELF_SLOTS.length]);
       tote.rotation.y = Math.PI / 2;
@@ -958,7 +962,7 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
         container.removeChild(renderer.domElement);
       }
     };
-  }, [handleSelectPreset, initialPreset]);
+  }, [handleSelectPreset, initialPreset, schematicOnly]);
 
   return (
     <section className="space-y-3" aria-label="Warehouse portal hardware and operation">
@@ -982,7 +986,7 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
       {!webglUnavailable && (
         <div className="flex flex-wrap items-center gap-2">
           <div role="group" aria-label="Portal view" className="warehouse-toggle-group flex flex-wrap items-center text-caption">
-            {(Object.keys(CAMERA_PRESETS) as CameraPresetId[]).map((key) => (
+            {(Object.keys(CAMERA_PRESETS) as CameraPresetId[]).filter((key) => !schematicOnly || key !== 'TOTE').map((key) => (
               <button key={key} type="button" onClick={() => handleSelectPreset(key)} aria-pressed={preset === key} className="warehouse-toggle-option">
                 {CAMERA_PRESETS[key].label}
               </button>
@@ -997,7 +1001,7 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
         </div>
       )}
 
-      {!webglUnavailable && preset === 'TOTE' && (
+      {!webglUnavailable && !schematicOnly && preset === 'TOTE' && (
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2 text-caption font-semibold text-slate-700">
             Tote

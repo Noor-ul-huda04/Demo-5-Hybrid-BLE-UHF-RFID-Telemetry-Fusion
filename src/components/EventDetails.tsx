@@ -1,7 +1,7 @@
 import type { Ref } from 'react';
 import { Activity, Bluetooth, DoorOpen, Radio } from 'lucide-react';
 import { decisionLabel, decisionReason, decisionReasonDetail, formatPercent } from '../lib/fusionMetrics.ts';
-import type { FusionPrediction } from '../types/telemetry.ts';
+import type { FusionPrediction, TotePackage } from '../types/telemetry.ts';
 
 const outcomeColors = {
   ACCEPTED: 'bg-emerald-50 text-emerald-800',
@@ -11,12 +11,20 @@ const outcomeColors = {
 
 export function EventDetails({
   event,
+  displayToteId,
+  scannedPackageName,
+  totePackages,
+  toteLocation,
   panelRef,
   reviewPending,
   resolving,
   onResolve,
 }: {
   event: FusionPrediction;
+  displayToteId: string;
+  scannedPackageName: string;
+  totePackages?: readonly TotePackage[];
+  toteLocation?: string;
   panelRef: Ref<HTMLElement>;
   reviewPending: boolean;
   resolving: boolean;
@@ -59,13 +67,41 @@ export function EventDetails({
           </span>
           <div>
             <h2 id="event-details-title" className="warehouse-section-title">Event details</h2>
-            <p className="text-caption text-slate-600 tabular-nums">{event.toteId} · {timeLabel}</p>
+            <p className="text-caption text-slate-600 tabular-nums">{displayToteId} · {timeLabel}</p>
           </div>
         </div>
         <span className={`rounded-lg px-2.5 py-1.5 text-caption font-semibold ${outcomeColors[event.disposition]}`}>
           {decisionLabel(event.disposition)}
         </span>
       </div>
+
+      {toteLocation && <p className="text-caption text-slate-600">Inventory location <span className="font-semibold text-ink">{toteLocation}</span></p>}
+
+      {Boolean(totePackages?.length) && (
+        <div className="overflow-hidden rounded-xl border border-outline">
+          <h3 className="border-b border-outline px-4 py-2.5 text-sm font-semibold text-ink">Packages in this tote</h3>
+          <ul className="divide-y divide-outline">
+            {totePackages?.map(({ name, epc }) => {
+              const scanned = epc.toUpperCase() === event.epc.toUpperCase();
+              return (
+                <li key={epc} className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 px-4 py-2.5 text-caption ${scanned ? 'bg-selected' : ''}`}>
+                  <span className="min-w-0">
+                    <span className="mr-2 font-semibold text-ink">{name}</span>
+                    <span className="break-all font-mono text-slate-600">{epc}</span>
+                  </span>
+                  {scanned && <span className="rounded-md bg-accent-tint px-1.5 py-0.5 font-semibold text-action">Scanned in this event</span>}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+      {!totePackages?.some(({ epc }) => epc.toUpperCase() === event.epc.toUpperCase()) && (
+        <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-caption">
+          <span className="font-semibold text-ink">{scannedPackageName}</span>
+          <span className="break-all font-mono text-slate-600">{event.epc}</span>
+        </p>
+      )}
 
       <dl className="grid gap-3 sm:grid-cols-4">
         <div className="rounded-xl border border-outline bg-canvas px-4 py-3 sm:col-span-2">

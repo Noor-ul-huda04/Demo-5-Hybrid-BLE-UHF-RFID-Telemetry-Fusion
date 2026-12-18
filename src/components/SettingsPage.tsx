@@ -14,12 +14,15 @@ import {
 import { useAuth } from '../lib/authContext.tsx';
 import type {
   DashboardSnapshot,
+  GatewayConnectionTest,
+  GatewayServiceStatus,
   HardwareConfig,
   MlOperatorRole,
   NotificationRuleConfig,
   OperatingMode,
 } from '../types/telemetry.ts';
 import type { NavSection } from './DashboardPage.tsx';
+import { ConnectionReadings } from './ConnectionReadings.tsx';
 
 export type SettingsTab = 'SYSTEM' | 'AI_MODEL' | 'RULES' | 'ALERTS' | 'INTEGRATION' | 'USERS';
 
@@ -31,6 +34,14 @@ const settingsSections = [
   { id: 'INTEGRATION', label: 'Connections' },
   { id: 'USERS', label: 'Users' },
 ] as const;
+
+const connectionStatusLabel: Record<GatewayServiceStatus, string> = {
+  CONNECTED: 'Receiving fresh readings',
+  STALE: 'Reachable. No recent readings.',
+  EMPTY: 'Reachable. No readings returned.',
+  UNAVAILABLE: 'Could not read sensor data',
+  DISCONNECTED: 'Could not connect',
+};
 
 interface OperatorRow {
   operatorId: string;
@@ -48,16 +59,12 @@ export const SettingsPage: React.FC<{
   snapshot: DashboardSnapshot;
   warehouseName: string;
   switchingMode: boolean;
-  refreshingLive: boolean;
   onSwitchMode: (mode: OperatingMode) => Promise<void>;
-  onRefreshLive: () => Promise<void>;
   onSaveConfig: (config: HardwareConfig) => Promise<void>;
-  onProbeHardware: () => Promise<void>;
   onUpdateNotificationRule: (
     rule: Pick<NotificationRuleConfig, 'ruleId' | 'enabled' | 'thresholdValue' | 'windowMinutes' | 'severity'>
   ) => Promise<void>;
   onDemoAction: (action: string, params?: Record<string, unknown>) => Promise<void>;
-  onInspectApi?: (key: 'rfid_latest' | 'rfid_history' | 'ble_latest' | 'ble_history') => void;
   onNavigate?: (section: NavSection) => void;
   onRefreshSnapshot?: () => Promise<void>;
 }> = ({
@@ -68,14 +75,10 @@ export const SettingsPage: React.FC<{
   snapshot,
   warehouseName,
   switchingMode,
-  refreshingLive,
   onSwitchMode,
-  onRefreshLive,
   onSaveConfig,
-  onProbeHardware,
   onUpdateNotificationRule,
   onDemoAction,
-  onInspectApi,
   onNavigate,
   onRefreshSnapshot,
 }) => {
@@ -96,6 +99,30 @@ export const SettingsPage: React.FC<{
   } | null>(null);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [testingConnection, setTestingConnection] = useState(false);
+  const [connectionTest, setConnectionTest] = useState<GatewayConnectionTest | null>(null);
+  const [connectionError, setConnectionError] = useState<string | null>(null);
+
+  const testConnection = async () => {
+    setTestingConnection(true);
+    setConnectionTest(null);
+    setConnectionError(null);
+    try {
+      const response = await authFetch('/api/gateway/test', { method: 'POST' });
+      if (response.status === 401) openAuthModal();
+      if (!response.ok) {
+        setConnectionError(response.status === 403
+          ? 'An administrator account is required to test connections.'
+          : 'Could not test the connection. Check that Live mode is active and try again.');
+        return;
+      }
+      setConnectionTest(await response.json() as GatewayConnectionTest);
+    } catch {
+      setConnectionError('Could not test the connection. Please try again.');
+    } finally {
+      setTestingConnection(false);
+    }
+  };
 
   useEffect(() => {
     setConfig(snapshot.hardwareConfig);
@@ -217,6 +244,7 @@ export const SettingsPage: React.FC<{
   };
 
   const isLive = snapshot.operatingMode === 'LIVE_HARDWARE';
+  const simulationState = snapshot.simulationState;
 
   const safeNum = (raw: string, fallback: number) => {
     const parsed = Number(raw);
@@ -522,21 +550,21 @@ export const SettingsPage: React.FC<{
             <Save className="w-3.5 h-3.5" /> Save decision settings
           </button>
 
-          {!isLive && (
+          {!isLive && simulationState && (
             <div className="border-t border-slate-200 pt-4 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="warehouse-subsection-title">Demo controls</h2>
-                  <div className="text-slate-500">Last action: {snapshot.simulationState.lastActionLabel}</div>
+                  <div className="text-slate-500">Last action: {simulationState.lastActionLabel}</div>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => onDemoAction(snapshot.simulationState.running ? 'stop' : 'start')}
+                    onClick={() => onDemoAction(simulationState.running ? 'stop' : 'start')}
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 text-slate-800 hover:bg-slate-50"
                   >
-                    {snapshot.simulationState.running ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
-                    {snapshot.simulationState.running ? 'Pause' : 'Resume'}
+                    {simulationState.running ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                    {simulationState.running ? 'Pause' : 'Resume'}
                   </button>
                   <button
                     type="button"
@@ -824,137 +852,46 @@ export const SettingsPage: React.FC<{
 
       {/* TAB 5: INTEGRATION */}
       {tab === 'INTEGRATION' && (
-        <div className="space-y-4 text-xs">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+        <section className="space-y-4 text-xs" aria-labelledby="connection-test-title">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="font-medium text-slate-700">Latest RFID readings URL</label>
-                {onInspectApi && (
-                  <button
-                    type="button"
-                    onClick={() => onInspectApi('rfid_latest')}
-                    className="text-caption font-medium text-accent hover:underline"
-                  >
-                    View Live Data
-                  </button>
-                )}
-              </div>
-              <input
-                type="text"
-                value={config.gatewayApis.rfidLatestUrl}
-                onChange={(e) =>
-                  setConfig({
-                    ...config,
-                    gatewayApis: { ...config.gatewayApis, rfidLatestUrl: e.target.value },
-                  })
-                }
-                className="w-full border border-slate-300 rounded-lg px-3 py-2"
-              />
+              <h2 id="connection-test-title" className="warehouse-subsection-title">Sensor connections</h2>
+              {!isLive && <p className="mt-1 text-slate-600">Switch to Live mode to test your connections.</p>}
+              {isLive && !config.gatewayApis.enabled && <p className="mt-1 text-slate-600">The gateway is disabled.</p>}
             </div>
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="font-medium text-slate-700">RFID history URL</label>
-                {onInspectApi && (
-                  <button
-                    type="button"
-                    onClick={() => onInspectApi('rfid_history')}
-                    className="text-caption font-medium text-accent hover:underline"
-                  >
-                    View Live Data
-                  </button>
-                )}
-              </div>
-              <input
-                type="text"
-                value={config.gatewayApis.rfidHistoryUrl}
-                onChange={(e) =>
-                  setConfig({
-                    ...config,
-                    gatewayApis: { ...config.gatewayApis, rfidHistoryUrl: e.target.value },
-                  })
-                }
-                className="w-full border border-slate-300 rounded-lg px-3 py-2"
-              />
-            </div>
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="font-medium text-slate-700">Latest BLE readings URL</label>
-                {onInspectApi && (
-                  <button
-                    type="button"
-                    onClick={() => onInspectApi('ble_latest')}
-                    className="text-caption font-medium text-accent hover:underline"
-                  >
-                    View Live Data
-                  </button>
-                )}
-              </div>
-              <input
-                type="text"
-                value={config.gatewayApis.bleLatestUrl}
-                onChange={(e) =>
-                  setConfig({
-                    ...config,
-                    gatewayApis: { ...config.gatewayApis, bleLatestUrl: e.target.value },
-                  })
-                }
-                className="w-full border border-slate-300 rounded-lg px-3 py-2"
-              />
-            </div>
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="font-medium text-slate-700">BLE history URL</label>
-                {onInspectApi && (
-                  <button
-                    type="button"
-                    onClick={() => onInspectApi('ble_history')}
-                    className="text-caption font-medium text-accent hover:underline"
-                  >
-                    View Live Data
-                  </button>
-                )}
-              </div>
-              <input
-                type="text"
-                value={config.gatewayApis.bleHistoryUrl}
-                onChange={(e) =>
-                  setConfig({
-                    ...config,
-                    gatewayApis: { ...config.gatewayApis, bleHistoryUrl: e.target.value },
-                  })
-                }
-                className="w-full border border-slate-300 rounded-lg px-3 py-2"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              disabled={saving}
-              onClick={handleSave}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-action text-white font-medium"
+              disabled={testingConnection || !isLive || !config.gatewayApis.enabled}
+              onClick={() => void testConnection()}
+              className="warehouse-primary inline-flex min-h-10 items-center gap-2 px-4 text-xs"
             >
-              <Save className="w-3.5 h-3.5" /> Save connections
-            </button>
-            <button
-              type="button"
-              disabled={refreshingLive}
-              onClick={onRefreshLive}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 ${refreshingLive ? 'animate-spin' : ''}`} />
-              Refresh readings
-            </button>
-            <button
-              type="button"
-              onClick={onProbeHardware}
-              className="px-3.5 py-2 rounded-lg border border-slate-300 text-slate-700 hover:bg-slate-50"
-            >
-              Probe Hardware
+              <RefreshCw aria-hidden="true" className={`size-4 ${testingConnection ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+              {testingConnection ? 'Testing connection…' : 'Test connection'}
             </button>
           </div>
-        </div>
+          <div aria-live="polite">
+            {connectionError && <p className="text-red-700">{connectionError}</p>}
+            {isLive && connectionTest && (
+              <>
+                <dl className="grid gap-3 sm:grid-cols-2">
+                  {connectionTest.feeds.map((feed) => (
+                    <div key={feed.key} className="space-y-1 rounded-xl border border-outline bg-canvas p-3">
+                      <dt className="font-semibold">{feed.key === 'rfid_latest' ? 'RFID reader' : 'BLE gateway'}</dt>
+                      <dd className={feed.serviceStatus === 'CONNECTED' ? 'text-emerald-700' : 'text-slate-700'}>
+                        {connectionStatusLabel[feed.serviceStatus]}
+                      </dd>
+                      {feed.receivedAt && (
+                        <dd className="text-caption text-slate-600">Last batch · {new Date(feed.receivedAt).toLocaleString()}</dd>
+                      )}
+                    </div>
+                  ))}
+                </dl>
+                <p className="mt-3 text-caption text-slate-600">Checked at {new Date(connectionTest.checkedAt).toLocaleTimeString()}</p>
+              </>
+            )}
+          </div>
+          {isLive && <ConnectionReadings snapshot={snapshot} />}
+        </section>
       )}
 
       {/* TAB 6: USERS & ROLE MANAGEMENT */}

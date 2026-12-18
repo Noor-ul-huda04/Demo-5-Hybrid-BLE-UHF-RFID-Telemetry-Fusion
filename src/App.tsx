@@ -17,18 +17,20 @@ import {
 import { AlertsPage, type AlertAcknowledgement, type AlertFeedback } from './components/AlertsPage.tsx';
 import { AnalyticsPage } from './components/AnalyticsPage.tsx';
 import { DashboardPage, type NavSection } from './components/DashboardPage.tsx';
-import { DevicesPage, type GatewayApiKey } from './components/DevicesPage.tsx';
+import { DevicesPage } from './components/DevicesPage.tsx';
 import { EventsPage } from './components/EventsPage.tsx';
 import { InventoryPage } from './components/InventoryPage.tsx';
 import { SettingsPage, type SettingsTab } from './components/SettingsPage.tsx';
 import { AuthProvider, useAuth } from './lib/authContext.tsx';
 import type {
   DashboardSnapshot,
+  DemoPackageMove,
   HardwareConfig,
   NotificationRuleConfig,
   OperatingMode,
   SystemConnectivityStatus,
   ToteRecord,
+  ToteEditInput,
   UserRole,
 } from './types/telemetry.ts';
 
@@ -91,7 +93,7 @@ const PAGE_HEADERS: Record<NavSection, { title: string; subtitle: string }> = {
   },
 };
 
-function systemStatusBadge(status: SystemConnectivityStatus): {
+function systemStatusBadge(status: SystemConnectivityStatus, waitingForReads: boolean): {
   label: string;
   pillCls: string;
   dotCls: string;
@@ -114,6 +116,14 @@ function systemStatusBadge(status: SystemConnectivityStatus): {
     };
   }
   if (status === 'OFFLINE') {
+    if (waitingForReads) {
+      return {
+        label: 'Waiting for readings',
+        pillCls: 'border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100',
+        dotCls: 'bg-amber-500',
+        title: 'The reader has not sent recent readings. Select to switch mode.',
+      };
+    }
     return {
       label: 'Offline',
       pillCls: 'border-red-200 bg-red-50 text-red-800 hover:bg-red-100',
@@ -156,7 +166,6 @@ function AppShell() {
 
   const warehouseName = snapshot?.hardwareConfig.warehouseName?.trim() ?? '';
   const [eventSearchSeed, setEventSearchSeed] = useState('');
-  const [selectedApiKey, setSelectedApiKey] = useState<GatewayApiKey>('rfid_latest');
   const [showProfile, setShowProfile] = useState(false);
   const [pendingAlertKey, setPendingAlertKey] = useState<string | null>(null);
   const [alertFeedback, setAlertFeedback] = useState<AlertFeedback | null>(null);
@@ -232,10 +241,17 @@ function AppShell() {
   }, [fetchSnapshot]);
 
   useEffect(() => {
-    if (section !== 'inventory' || wsConnected) return;
-    const timer = window.setInterval(() => void fetchSnapshot(), 10_000);
-    return () => window.clearInterval(timer);
-  }, [fetchSnapshot, section, wsConnected]);
+    if (wsConnected || document.querySelector('meta[name="d5-read-only"]')) return;
+    const refreshVisibleSnapshot = () => {
+      if (document.visibilityState === 'visible') void fetchSnapshot();
+    };
+    const timer = window.setInterval(refreshVisibleSnapshot, 10_000);
+    document.addEventListener('visibilitychange', refreshVisibleSnapshot);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshVisibleSnapshot);
+    };
+  }, [fetchSnapshot, wsConnected]);
 
   useEffect(() => {
     if (!dashboardReady || window.matchMedia('(forced-colors: active)').matches) return;
@@ -257,6 +273,7 @@ function AppShell() {
   }, [dashboardReady]);
 
   useEffect(() => {
+    if (document.querySelector('meta[name="d5-read-only"]')) return;
     let ws: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let unmounted = false;
@@ -313,18 +330,18 @@ function AppShell() {
     };
   }, [dismissAuthModal]);
 
-  const postJson = async (url: string, body?: unknown, method: 'POST' | 'PUT' = 'POST') => {
+  const postJson = async <T extends object = object,>(url: string, body?: unknown, method: 'POST' | 'PUT' = 'POST') => {
     const res = await authFetch(url, {
       method,
       headers: { 'Content-Type': 'application/json' },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
-    const payload = (await res.json()) as { error?: string; snapshot?: DashboardSnapshot };
-    if (!res.ok) {
+    const payload = (await res.json().catch(() => null)) as (T & { error?: string; snapshot?: DashboardSnapshot }) | null;
+    if (!res.ok || !payload) {
       if (res.status === 401) {
         openAuthModal();
       }
-      throw Object.assign(new Error(payload.error || `Request failed (${res.status})`), { status: res.status });
+      throw Object.assign(new Error(payload?.error || 'This action is currently unavailable.'), { status: res.status });
     }
     if (payload.snapshot) applySnapshot(payload.snapshot);
     setErrorBanner(null);
@@ -346,8 +363,8 @@ function AppShell() {
     setRefreshingLive(true);
     try {
       await postJson('/api/gateway/refresh');
-    } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : 'Failed to sync gateway APIs');
+    } catch {
+      setErrorBanner('Could not refresh readings. Please try again.');
     } finally {
       setRefreshingLive(false);
     }
@@ -360,8 +377,29 @@ function AppShell() {
     barcodeQr: string;
     bleDeviceId: string;
     location: ToteRecord['currentLocation'];
+    packages?: ToteEditInput['packages'];
+    sourceMode?: ToteRecord['sourceMode'];
+    demoMove?: DemoPackageMove;
   }) => {
-    await postJson('/api/components', payload);
+    try {
+      await postJson('/api/components', payload);
+    } catch (error) {
+      if (error instanceof TypeError) {
+        throw new Error('Could not reach the server. Reconnect and check Inventory before trying again.');
+      }
+      throw error;
+    }
+  };
+
+  const handleUpdateTote = async (toteId: string, payload: ToteEditInput) => {
+    try {
+      await postJson(`/api/components/${encodeURIComponent(toteId)}`, payload, 'PUT');
+    } catch (error) {
+      if (error instanceof TypeError) {
+        throw new Error('Could not reach the server. Reconnect and check Inventory before saving again.');
+      }
+      throw error;
+    }
   };
 
   const saveAlertAcknowledgement = async (alert: AlertAcknowledgement) => {
@@ -420,8 +458,8 @@ function AppShell() {
   const handleProbeHardware = async () => {
     try {
       await postJson('/api/hardware/probe');
-    } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : 'Hardware probe failed');
+    } catch {
+      setErrorBanner('Could not check devices. Please try again.');
     }
   };
 
@@ -436,12 +474,6 @@ function AppShell() {
   const handleInspectToteEvents = (toteId: string) => {
     setEventSearchSeed(toteId);
     setSection('events');
-  };
-
-  const handleInspectApi = (key: GatewayApiKey) => {
-    setSelectedApiKey(key);
-    setSection('devices');
-    void handleRefreshLive();
   };
 
   const handleLocalLoginSubmit = async (e: React.FormEvent) => {
@@ -501,7 +533,12 @@ function AppShell() {
 
   const isLive = snapshot.operatingMode === 'LIVE_HARDWARE';
   const header = PAGE_HEADERS[section];
-  const statusInfo = systemStatusBadge(snapshot.systemStatus);
+  const { rfidLatest, bleLatest, rfidServiceStatus, bleServiceStatus } = snapshot.liveGateway;
+  const waitingForReads = rfidServiceStatus === 'STALE' || bleServiceStatus === 'STALE';
+  const lastReadingAt = [rfidLatest.receivedAt, bleLatest.receivedAt]
+    .filter((time): time is string => time !== null && Number.isFinite(Date.parse(time)))
+    .sort((first, second) => Date.parse(second) - Date.parse(first))[0];
+  const statusInfo = systemStatusBadge(snapshot.systemStatus, waitingForReads);
 
   return (
     <div className="min-h-screen bg-canvas text-slate-900 flex">
@@ -848,13 +885,12 @@ function AppShell() {
             <div className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-3">
               <div className="space-y-0.5">
                 <div className="font-semibold text-amber-900">
-                  Live readings are unavailable.
+                  {waitingForReads ? 'Waiting for new sensor readings.' : 'Live readings are unavailable.'}
                 </div>
                 <div className="text-caption text-amber-800">
-                  UHF RFID: {snapshot.liveGateway.rfidServiceStatus} · BLE: {snapshot.liveGateway.bleServiceStatus}
-                  {snapshot.liveGateway.lastSuccessAt
-                    ? ` · Last update: ${new Date(snapshot.liveGateway.lastSuccessAt).toLocaleTimeString('en-US', { hour12: false })}`
-                    : ' · Waiting for readings'}
+                  {lastReadingAt
+                    ? `Last readings received ${new Date(lastReadingAt).toLocaleString()}`
+                    : 'No readings received yet.'}
                 </div>
               </div>
               <div className="flex items-center gap-2">
@@ -883,21 +919,20 @@ function AppShell() {
               snapshot.liveGateway.bleServiceStatus !== 'CONNECTED') && (
               <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-4 py-2 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
                 <span>
-                  Some devices are unavailable. RFID: <strong>{snapshot.liveGateway.rfidServiceStatus}</strong> · BLE:{' '}
-                  <strong>{snapshot.liveGateway.bleServiceStatus}</strong>.
+                  Some devices haven’t sent recent readings.
                 </span>
                 <button
                   type="button"
                   onClick={() => setSection('devices')}
                   className="font-medium text-accent hover:underline"
                 >
-                  Inspect Endpoints
+                  Check devices
                 </button>
               </div>
             )}
 
           {section === 'dashboard' && (
-            <DashboardPage snapshot={snapshot} onNavigate={setSection} onInspectApi={handleInspectApi} />
+            <DashboardPage snapshot={snapshot} onNavigate={setSection} />
           )}
 
           {section === 'events' && (
@@ -912,6 +947,8 @@ function AppShell() {
             <InventoryPage
               snapshot={snapshot}
               onAddComponent={handleAddComponent}
+              onAssignDetected={(selection) => postJson<{ assignedToteId: string }>('/api/components/assign-detected', selection)}
+              onUpdateTote={handleUpdateTote}
               onInspectEvents={handleInspectToteEvents}
             />
           )}
@@ -942,8 +979,6 @@ function AppShell() {
           {section === 'devices' && (
             <DevicesPage
               snapshot={snapshot}
-              selectedApiKey={selectedApiKey}
-              onSelectApiKey={setSelectedApiKey}
               refreshingLive={refreshingLive}
               onRefreshLive={handleRefreshLive}
               onProbeHardware={handleProbeHardware}
@@ -972,14 +1007,10 @@ function AppShell() {
               snapshot={snapshot}
               warehouseName={warehouseName}
               switchingMode={switchingMode}
-              refreshingLive={refreshingLive}
               onSwitchMode={handleSwitchMode}
-              onRefreshLive={handleRefreshLive}
               onSaveConfig={handleSaveConfig}
-              onProbeHardware={handleProbeHardware}
               onUpdateNotificationRule={handleUpdateNotificationRule}
               onDemoAction={handleDemoAction}
-              onInspectApi={handleInspectApi}
               onNavigate={setSection}
               onRefreshSnapshot={fetchSnapshot}
             />

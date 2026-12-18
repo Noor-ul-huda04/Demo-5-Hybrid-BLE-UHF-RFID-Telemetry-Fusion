@@ -11,6 +11,7 @@ import { useAuth } from '../lib/authContext.tsx';
 import { decisionLabel, decisionReason } from '../lib/fusionMetrics.ts';
 import { EventDetails } from './EventDetails.tsx';
 import { SearchField } from './SearchField.tsx';
+import { registeredPackagesByEpc, TOTE_LOCATION_LABELS, visibleToteId } from '../lib/liveRfid.ts';
 
 function fmtTime(iso: string): string {
   const d = new Date(iso);
@@ -23,9 +24,9 @@ function fmtShortEpc(epc: string): string {
 }
 
 function fmtDir(dir: string): string {
-  if (dir === 'INBOUND') return 'IN';
-  if (dir === 'OUTBOUND') return 'OUT';
-  return 'N/A';
+  if (dir === 'INBOUND') return 'Inbound';
+  if (dir === 'OUTBOUND') return 'Outbound';
+  return 'Unknown';
 }
 
 function fmtEvidenceSource(p: FusionPrediction): string {
@@ -46,11 +47,12 @@ export const EventsPage: React.FC<{
   onResolveException: (id: string, action: 'VERIFIED_CROSSING' | 'CONFIRMED_STRAY' | 'RESCAN_DISPATCHED') => Promise<void>;
 }> = ({ snapshot, initialSearch = '', onResolveException }) => {
   const { downloadWithAuth } = useAuth();
-  const [tab, setTab] = useState<'ALL' | 'VERIFIED' | 'REJECTED' | 'UNCERTAIN' | 'HISTORY_RFID'>('ALL');
-  const [timeScope, setTimeScope] = useState<'LAST_15M' | 'LAST_1H' | 'TODAY' | 'ALL' | 'CUSTOM'>('TODAY');
+  const isLive = snapshot.operatingMode === 'LIVE_HARDWARE';
+  const [tab, setTab] = useState<'ALL' | 'VERIFIED' | 'REJECTED' | 'UNCERTAIN'>('ALL');
+  const [timeScope, setTimeScope] = useState<'LAST_15M' | 'LAST_1H' | 'TODAY' | 'ALL' | 'CUSTOM'>(initialSearch ? 'ALL' : 'TODAY');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
-  const [directionFilter, setDirectionFilter] = useState<'ALL' | 'INBOUND' | 'OUTBOUND' | 'NONE'>('ALL');
+  const [directionFilter, setDirectionFilter] = useState<'ALL' | 'INBOUND' | 'OUTBOUND' | 'UNKNOWN'>('ALL');
   const [locationFilter, setLocationFilter] = useState<string>('ALL');
   const [search, setSearch] = useState(initialSearch);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
@@ -58,15 +60,27 @@ export const EventsPage: React.FC<{
   const [exportErr, setExportErr] = useState<string | null>(null);
   const allEventsRef = useRef<HTMLButtonElement>(null);
   const eventDetailsRef = useRef<HTMLElement>(null);
-  const isLive = snapshot.operatingMode === 'LIVE_HARDWARE';
+  const packagesByEpc = useMemo(
+    () => registeredPackagesByEpc(snapshot.totes, isLive ? 'LIVE_HARDWARE' : 'SIMULATED'),
+    [snapshot.totes, isLive],
+  );
+  const totesById = useMemo(() => new Map(snapshot.totes.map((tote) => [tote.toteId, tote])), [snapshot.totes]);
+  const eventTote = (event: FusionPrediction) => isLive
+    ? packagesByEpc.get(event.epc.toUpperCase())?.tote
+    : totesById.get(event.toteId);
+  const scannedPackageName = (event: FusionPrediction) => packagesByEpc.get(event.epc.toUpperCase())?.name;
+  const displayEventId = (event: FusionPrediction) => {
+    const tote = eventTote(event);
+    return tote ? visibleToteId(tote) : isLive ? undefined : event.toteId;
+  };
 
   useEffect(() => {
-    if (initialSearch) setSearch(initialSearch);
+    if (initialSearch) {
+      setSearch(initialSearch);
+      setTab('ALL');
+      setTimeScope('ALL');
+    }
   }, [initialSearch]);
-
-  useEffect(() => {
-    if (!isLive && tab === 'HISTORY_RFID') setTab('ALL');
-  }, [isLive, tab]);
 
   const matchesTimeScope = (tsIso: string) => {
     const ms = Date.parse(tsIso);
@@ -98,42 +112,28 @@ export const EventsPage: React.FC<{
 
       if (!matchesTimeScope(p.timestamp)) return false;
 
-      if (directionFilter !== 'ALL' && p.direction !== directionFilter) return false;
+      if (directionFilter === 'UNKNOWN' && (p.direction === 'INBOUND' || p.direction === 'OUTBOUND')) return false;
+      if ((directionFilter === 'INBOUND' || directionFilter === 'OUTBOUND') && p.direction !== directionFilter) return false;
 
       if (locationFilter !== 'ALL') {
-        const tote = snapshot.totes.find((t) => t.toteId === p.toteId);
+        const tote = eventTote(p);
         if (tote?.currentLocation !== locationFilter) return false;
       }
 
       if (!q) return true;
       return (
-        p.toteId.toLowerCase().includes(q) ||
+        (!isLive && p.toteId.toLowerCase().includes(q)) ||
+        (displayEventId(p)?.toLowerCase().includes(q) ?? false) ||
+        (scannedPackageName(p)?.toLowerCase().includes(q) ?? false) ||
         p.epc.toLowerCase().includes(q) ||
         p.bleDeviceId.toLowerCase().includes(q)
       );
     });
-  }, [snapshot.predictions, snapshot.totes, tab, timeScope, customFrom, customTo, directionFilter, locationFilter, search]);
-
-  const historicalRfidRows = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return snapshot.liveGateway.rfidHistory.batches
-      .flatMap((b) =>
-        b.records.map((r) => ({
-          ...r,
-          batchReceivedAt: b.receivedAt,
-        }))
-      )
-      .filter((r) => {
-        if (!matchesTimeScope(r.timestamp)) return false;
-        if (!q) return true;
-        return r.epc.toLowerCase().includes(q) || r.serialno.toLowerCase().includes(q) || r.antennaId.toLowerCase().includes(q);
-      })
-      .slice(0, 250);
-  }, [snapshot.liveGateway.rfidHistory.batches, timeScope, customFrom, customTo, search]);
+  }, [snapshot.predictions, tab, timeScope, customFrom, customTo, directionFilter, locationFilter, search, isLive, packagesByEpc, totesById]);
 
   const exportUrl = useMemo(() => {
     const params = new URLSearchParams({
-      dataset: tab === 'HISTORY_RFID' ? 'rfid_history' : 'predictions',
+      dataset: 'predictions',
       format: 'csv',
     });
     if (timeScope === 'LAST_15M') params.set('from', new Date(Date.now() - 15 * 60 * 1000).toISOString());
@@ -149,7 +149,7 @@ export const EventsPage: React.FC<{
       if (Number.isFinite(tMs)) params.set('to', new Date(tMs).toISOString());
     }
     return `/api/export?${params.toString()}`;
-  }, [tab, timeScope, customFrom, customTo]);
+  }, [timeScope, customFrom, customTo]);
 
   const selectedEvent = useMemo(() => {
     if (selectedEventId) {
@@ -163,6 +163,7 @@ export const EventsPage: React.FC<{
     if (!selectedEvent) return null;
     return snapshot.exceptions.find((ex) => ex.predictionId === selectedEvent.id && ex.status === 'OPEN') ?? null;
   }, [snapshot.exceptions, selectedEvent]);
+  const selectedTote = selectedEvent ? eventTote(selectedEvent) : undefined;
 
   const handleResolve = async (action: 'VERIFIED_CROSSING' | 'CONFIRMED_STRAY') => {
     if (!matchingException) return;
@@ -174,8 +175,6 @@ export const EventsPage: React.FC<{
     }
   };
 
-  const isHistory = tab === 'HISTORY_RFID';
-  const resultCount = isHistory ? historicalRfidRows.length : filtered.length;
   const filtersChanged = tab !== 'ALL' || timeScope !== 'TODAY' || directionFilter !== 'ALL' || locationFilter !== 'ALL' || search !== '';
 
   return (
@@ -191,9 +190,6 @@ export const EventsPage: React.FC<{
                 { id: 'VERIFIED', label: 'Accepted', tone: 'green' },
                 { id: 'REJECTED', label: 'Rejected', tone: 'rejected' },
                 { id: 'UNCERTAIN', label: 'Needs review', tone: 'warm' },
-                ...(isLive
-                  ? [{ id: 'HISTORY_RFID', label: 'RFID history', tone: 'accent' } as const]
-                  : []),
               ] as const
             ).map((item) => (
               <button
@@ -209,11 +205,6 @@ export const EventsPage: React.FC<{
               </button>
             ))}
           </div>
-          {tab === 'HISTORY_RFID' && snapshot.liveGateway.rfidHistory.staleFromCache && (
-            <span className="mb-1.5 px-2 py-0.5 rounded bg-amber-100 text-amber-900 text-caption font-semibold">
-              Saved RFID history
-            </span>
-          )}
         </div>
 
         {/* Filters Toolbar */}
@@ -255,18 +246,16 @@ export const EventsPage: React.FC<{
               </div>
             )}
 
-            {tab !== 'HISTORY_RFID' && (
-              <>
                 <select
                   aria-label="Direction"
                   value={directionFilter}
-                  onChange={(e) => setDirectionFilter(e.target.value as 'ALL' | 'INBOUND' | 'OUTBOUND' | 'NONE')}
+                  onChange={(e) => setDirectionFilter(e.target.value as 'ALL' | 'INBOUND' | 'OUTBOUND' | 'UNKNOWN')}
                   className="warehouse-field"
                 >
                   <option value="ALL">All directions</option>
                   <option value="INBOUND">Inbound</option>
                   <option value="OUTBOUND">Outbound</option>
-                  <option value="NONE">Stationary</option>
+                  <option value="UNKNOWN">Unknown direction</option>
                 </select>
 
                 <select
@@ -276,20 +265,15 @@ export const EventsPage: React.FC<{
                   className="warehouse-field"
                 >
                   <option value="ALL">All locations</option>
-                  <option value="PORTAL_TRANSIT">Portal transit</option>
-                  <option value="DOCK_STAGING">Dock door</option>
-                  <option value="AISLE_OUTBOUND">Outbound aisle</option>
-                  <option value="STEEL_RACK_2_5M">Rack A</option>
+                  {Object.entries(TOTE_LOCATION_LABELS).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
                 </select>
-              </>
-            )}
 
             <div className="min-w-[min(100%,12rem)] flex-1 sm:max-w-xs">
               <SearchField
-                label={isHistory ? 'Search RFID history' : 'Search events'}
+                label="Search events"
                 value={search}
                 onChange={setSearch}
-                placeholder={isHistory ? 'Search by tag or reader' : 'Search by tote or tag'}
+                placeholder="Search by tote, package, or EPC"
               />
             </div>
           </div>
@@ -299,10 +283,7 @@ export const EventsPage: React.FC<{
             onClick={async () => {
               setExportErr(null);
               try {
-                await downloadWithAuth(
-                  exportUrl,
-                  `demo5_${tab === 'HISTORY_RFID' ? 'rfid_history' : 'predictions'}.csv`
-                );
+                await downloadWithAuth(exportUrl, 'demo5_predictions.csv');
               } catch (err) {
                 setExportErr(err instanceof Error ? err.message : 'Export failed');
               }
@@ -316,7 +297,7 @@ export const EventsPage: React.FC<{
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-caption text-slate-600">
           <span className="font-semibold text-ink tabular-nums">
-            {resultCount.toLocaleString()} {isHistory ? (resultCount === 1 ? 'reading' : 'readings') : (resultCount === 1 ? 'event' : 'events')}
+            {filtered.length.toLocaleString()} {filtered.length === 1 ? 'event' : 'events'}
           </span>
           <span>{isLive ? 'Live readings' : 'Demo readings'} · Updated {fmtTime(snapshot.generatedAt)}</span>
           {filtersChanged && (
@@ -342,50 +323,13 @@ export const EventsPage: React.FC<{
         </div>
 
         {/* Table Content */}
-        {tab === 'HISTORY_RFID' ? (
-          <div tabIndex={0} role="region" aria-label="RFID history results" className="warehouse-table-frame max-h-[420px]">
-            <table className="warehouse-table">
-              <thead>
-                <tr>
-                  <th className="py-2.5 px-4">Timestamp</th>
-                  <th className="py-2.5 px-3">EPC (UHF)</th>
-                  <th className="py-2.5 px-3">Antenna</th>
-                  <th className="py-2.5 px-3 text-right">RSSI</th>
-                  <th className="py-2.5 px-3 text-right">Read Count</th>
-                  <th className="py-2.5 px-4">Reader Serial</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {historicalRfidRows.map((r, i) => (
-                  <tr key={`${r.epc}-${r.ant}-${r.timestamp}-${i}`} className="hover:bg-slate-50">
-                    <td className="py-2.5 px-4 text-slate-700 whitespace-nowrap">{fmtTime(r.timestamp)}</td>
-                    <td className="py-2.5 px-3 font-mono font-medium text-slate-900 whitespace-nowrap">{r.epc}</td>
-                    <td className="py-2.5 px-3 text-accent whitespace-nowrap">{r.antennaId}</td>
-                    <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">
-                      {r.rssiDbm !== null ? `${r.rssiDbm} dBm` : 'N/A'}
-                    </td>
-                    <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">{r.count ?? 'N/A'}</td>
-                    <td className="py-2.5 px-4 font-mono text-slate-600 whitespace-nowrap">{r.serialno}</td>
-                  </tr>
-                ))}
-                {historicalRfidRows.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="py-10 text-center text-slate-500">
-                      No RFID readings match these filters.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        ) : (
           <div tabIndex={0} role="region" aria-label="Event results" className="warehouse-table-frame max-h-[380px]">
             <table className="warehouse-table">
               <thead>
                 <tr>
                   <th className="py-2.5 px-4">Time</th>
                   <th className="py-2.5 px-3">Tote ID</th>
-                  <th className="py-2.5 px-3">EPC (UHF)</th>
+                  <th className="py-2.5 px-3">Scanned package / EPC</th>
                   <th className="py-2.5 px-3">Direction</th>
                   <th className="py-2.5 px-3">Decision</th>
                   <th className="py-2.5 px-3">Reason</th>
@@ -398,6 +342,10 @@ export const EventsPage: React.FC<{
                   const isSelected = selectedEvent?.id === ev.id;
                   const isVerified = ev.disposition === 'ACCEPTED';
                   const isRejected = ev.disposition === 'REJECTED';
+                  const packageName = scannedPackageName(ev);
+                  const tote = eventTote(ev);
+                  const location = tote && TOTE_LOCATION_LABELS[tote.currentLocation];
+                  const packageCount = tote?.packages?.length;
                   return (
                     <tr
                       key={ev.id}
@@ -410,10 +358,16 @@ export const EventsPage: React.FC<{
                         {fmtTime(ev.timestamp)}
                       </td>
                       <td className="py-2.5 px-3 font-medium text-slate-900 whitespace-nowrap">
-                        {ev.toteId}
+                        <div>{displayEventId(ev) ?? 'Unassigned'}</div>
+                        {location && (
+                          <div className="text-caption font-normal text-slate-600">
+                            {location}{packageCount ? ` · ${packageCount} ${packageCount === 1 ? 'package' : 'packages'}` : ''}
+                          </div>
+                        )}
                       </td>
-                      <td className="py-2.5 px-3 font-mono text-slate-600 whitespace-nowrap" title={ev.epc}>
-                        {fmtShortEpc(ev.epc)}
+                      <td className="py-2.5 px-3 text-slate-600 whitespace-nowrap" title={ev.epc}>
+                        {packageName && <div className="font-medium text-ink">{packageName}</div>}
+                        <span className="font-mono">{isLive ? ev.epc : fmtShortEpc(ev.epc)}</span>
                       </td>
                       <td className="py-2.5 px-3 text-slate-700 whitespace-nowrap">
                         {fmtDir(ev.direction)}
@@ -445,7 +399,7 @@ export const EventsPage: React.FC<{
                       <td className="py-2.5 px-4 text-right whitespace-nowrap">
                         <button
                           type="button"
-                          aria-label={`Inspect ${ev.toteId}`}
+                          aria-label={`Inspect ${packageName ?? displayEventId(ev) ?? ev.epc}`}
                           aria-controls="event-details"
                           onClick={(e) => {
                             e.stopPropagation();
@@ -464,21 +418,21 @@ export const EventsPage: React.FC<{
                 {filtered.length === 0 && (
                   <tr>
                     <td colSpan={8} className="py-10 text-center text-slate-500">
-                      {snapshot.operatingMode === 'LIVE_HARDWARE'
-                        ? 'No live events to display. Check device connections.'
-                        : 'No events match these filters.'}
+                      No events match these filters.
                     </td>
                   </tr>
                 )}
               </tbody>
             </table>
           </div>
-        )}
-
       </div>
-      {!isHistory && selectedEvent && (
+      {selectedEvent && (
         <EventDetails
           event={selectedEvent}
+          displayToteId={displayEventId(selectedEvent) ?? 'Unassigned'}
+          scannedPackageName={scannedPackageName(selectedEvent) ?? 'Unassigned package'}
+          totePackages={selectedTote?.packages}
+          toteLocation={selectedTote && TOTE_LOCATION_LABELS[selectedTote.currentLocation]}
           panelRef={eventDetailsRef}
           reviewPending={matchingException !== null}
           resolving={resolving}

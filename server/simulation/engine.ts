@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import { apertureGatewayClient } from '../hardware/gatewayClient.ts';
+import { visibleToteId } from '../../src/lib/liveRfid.ts';
 import {
   buildReadQualityForecasts,
   classifyFusionEvent,
@@ -25,6 +27,7 @@ import {
   getInventoryChanges,
   getNotificationRules,
   getOperatorActions,
+  getObservedLiveEpcs,
   getRecentAnomalies,
   getRecentIrEvents,
   getRecentPredictions,
@@ -57,7 +60,15 @@ import type {
   SimulationControlsState,
   SourceTag,
   SystemConnectivityStatus,
+  ToteRecord,
 } from '../../src/types/telemetry.ts';
+
+function totesByEpc(totes: ToteRecord[]): Map<string, ToteRecord> {
+  return new Map(totes.flatMap((tote) => {
+    const epcs = tote.packages?.map(({ epc }) => epc) ?? [tote.epc];
+    return epcs.map((epc) => [epc.toUpperCase(), epc === tote.epc ? tote : { ...tote, epc }] as const);
+  }));
+}
 
 export class TelemetryEngine {
   private simState: SimulationControlsState = {
@@ -81,8 +92,6 @@ export class TelemetryEngine {
   private isSyncingHistory = false;
   private lastLatestPollAtMs = 0;
   private lastHistoryPollAtMs = 0;
-  private seenLiveRfidKeys = new Set<string>();
-  private liveEpcIndex = new Map<string, number>();
   private lastAnomalyKeyTimes = new Map<string, number>();
   private onBroadcast: ((snapshot: DashboardSnapshot) => void) | null = null;
 
@@ -91,31 +100,15 @@ export class TelemetryEngine {
   }
 
   initialize(): void {
-    seedInitialInventory(false);
-    const simPredCount = (
-      db.prepare("SELECT COUNT(*) as c FROM fusion_predictions WHERE source_mode = 'SIMULATED'").get() as { c: number }
-    ).c;
-    if (simPredCount === 0) {
-      this.bootstrapRealisticHistory();
-    }
     const cfg = getHardwareConfig();
+    seedInitialInventory(false, cfg.operatingMode === 'SIMULATION');
     if (cfg.operatingMode === 'LIVE_HARDWARE') {
       this.simState.running = false;
-      this.hydrateLiveIndexFromDb();
+    } else if (!db.prepare("SELECT 1 FROM fusion_predictions WHERE source_mode = 'SIMULATED' LIMIT 1").get()) {
+      this.bootstrapRealisticHistory();
     }
     this.startLoop();
     void this.syncGatewayAll(true);
-  }
-
-  private hydrateLiveIndexFromDb(): void {
-    const liveTotes = getAllTotes('LIVE_HARDWARE');
-    liveTotes.forEach((t, idx) => {
-      this.liveEpcIndex.set(t.epc.toUpperCase(), idx + 1);
-    });
-    const recentLiveRfid = getRecentRfidObservations(250, 'LIVE_HARDWARE');
-    for (const r of recentLiveRfid) {
-      this.seenLiveRfidKeys.add(`${r.readerId}|${r.epc}|${r.antennaId}|${r.timestamp}`);
-    }
   }
 
   private bootstrapRealisticHistory(): void {
@@ -182,7 +175,7 @@ export class TelemetryEngine {
     this.lastHistoryPollAtMs = Date.now();
     try {
       const { latest, history } = await apertureGatewayClient.fetchAll(cfg.gatewayApis);
-      if (cfg.operatingMode === 'LIVE_HARDWARE') {
+      if (getHardwareConfig().operatingMode === 'LIVE_HARDWARE') {
         const liveRfidCount = (
           db.prepare("SELECT COUNT(*) as c FROM rfid_observations WHERE source_mode = 'LIVE_HARDWARE'").get() as {
             c: number;
@@ -229,7 +222,7 @@ export class TelemetryEngine {
       const cfg = getHardwareConfig();
       if (!cfg.gatewayApis?.enabled) return;
       const latest = await apertureGatewayClient.fetchLatest(cfg.gatewayApis);
-      if (cfg.operatingMode === 'LIVE_HARDWARE') {
+      if (getHardwareConfig().operatingMode === 'LIVE_HARDWARE') {
         this.refreshLiveFreshness(false);
         this.processLiveGatewayBatch({
           rfidRecords: latest.rfidRecords,
@@ -258,7 +251,7 @@ export class TelemetryEngine {
       const cfg = getHardwareConfig();
       if (!cfg.gatewayApis?.enabled) return;
       const history = await apertureGatewayClient.fetchHistory(cfg.gatewayApis);
-      if (cfg.operatingMode === 'LIVE_HARDWARE' && (history.rfidOk || history.bleOk)) {
+      if (getHardwareConfig().operatingMode === 'LIVE_HARDWARE' && (history.rfidOk || history.bleOk)) {
         this.processLiveGatewayBatch({
           rfidRecords: history.rfidHistoryRecords.slice(0, 80),
           bleBeacons: history.bleHistoryBeacons,
@@ -294,16 +287,20 @@ export class TelemetryEngine {
 
     // 1. Update hardware device statuses honestly from live latest API responses (never let history hydration mask a live disconnect)
     if (!params.isHistoryHydration) {
+      const { endpoints } = apertureGatewayClient.getState();
       if (rfidOk) {
+        const reading = endpoints.find((entry) => entry.key === 'rfid_latest');
         db.prepare(`
           UPDATE hardware_devices
-          SET ip_address = ?, port = NULL, protocol = 'HTTP_REST', status = 'CONNECTED',
-              last_heartbeat_at = ?, data_freshness_sec = 0.5, last_error = NULL,
+          SET ip_address = ?, port = NULL, protocol = 'HTTP_REST', status = ?,
+              last_heartbeat_at = ?, data_freshness_sec = ?, last_error = NULL,
               packet_count = packet_count + ?, source_mode = 'LIVE_HARDWARE'
           WHERE device_id = 'RDR-PORTAL-01'
         `).run(
-          `gateway.apertureventurestudio.com (${rfidSerialno ?? 'UHF'})`,
-          nowIso,
+          rfidSerialno ?? cfg.gatewayApis.rfidLatestUrl,
+          reading?.serviceStatus === 'CONNECTED' ? 'CONNECTED' : 'DISCONNECTED',
+          reading?.receivedAt ?? null,
+          reading?.freshnessSec ?? null,
           rfidRecords.length
         );
       } else {
@@ -315,20 +312,23 @@ export class TelemetryEngine {
       }
 
       if (bleOk) {
+        const reading = endpoints.find((entry) => entry.key === 'ble_latest');
         db.prepare(`
           UPDATE hardware_devices
-          SET ip_address = ?, port = NULL, protocol = 'HTTP_REST', status = 'CONNECTED',
-              last_heartbeat_at = ?, data_freshness_sec = 0.5, last_error = NULL,
+          SET ip_address = ?, port = NULL, protocol = 'HTTP_REST', status = ?,
+              last_heartbeat_at = ?, data_freshness_sec = ?, last_error = NULL,
               packet_count = packet_count + ?, source_mode = 'LIVE_HARDWARE'
           WHERE device_id = 'GW-BLE-01'
         `).run(
-          `gateway.apertureventurestudio.com (${bleGmac ?? 'BLE'})`,
-          nowIso,
+          bleGmac ?? cfg.gatewayApis.bleLatestUrl,
+          reading?.serviceStatus === 'CONNECTED' ? 'CONNECTED' : 'DISCONNECTED',
+          reading?.receivedAt ?? null,
+          reading?.freshnessSec ?? null,
           bleBeacons.length
         );
         db.prepare(`
           UPDATE hardware_devices
-          SET status = 'CONNECTED', last_heartbeat_at = ?, data_freshness_sec = 0.5, last_error = NULL,
+          SET status = 'CONNECTED', last_heartbeat_at = ?, data_freshness_sec = NULL, last_error = NULL,
               source_mode = 'LIVE_HARDWARE'
           WHERE device_id = 'EDGE-PC-01'
         `).run(nowIso);
@@ -355,128 +355,64 @@ export class TelemetryEngine {
       }
     }
 
-    const sensorBeacons = Array.from(beaconByDmac.values()).filter((b) => b.hasImu || b.hasTemp);
-    const ksensorImuBeacons = sensorBeacons.filter((b) => b.hasImu);
-    const activeSensorPool = ksensorImuBeacons.length > 0 ? ksensorImuBeacons : sensorBeacons;
-
-    // 3. Collect deduplicated live UHF RFID records without mutating seenLiveRfidKeys until DB commit succeeds
-    const pendingKeys: string[] = [];
-    const newRfidByEpc = new Map<string, LiveRfidRecord[]>();
+    // A gateway can replay the same batch across polls and server restarts.
+    const pendingKeys = new Set<string>();
+    const newRfidByEpc = new Map<string, Array<LiveRfidRecord & { antennaId: AntennaId; rssiDbm: number; count: number }>>();
+    const storedRead = db.prepare(`
+      SELECT 1 FROM rfid_observations
+      WHERE source_mode = 'LIVE_HARDWARE' AND timestamp = ? AND epc = ?
+        AND reader_id = ? AND antenna_id = ?
+      LIMIT 1
+    `);
     for (const r of rfidRecords) {
       const epc = r.epc.toUpperCase();
-      const dedupeKey = `${r.serialno}|${epc}|${r.antennaId}|${r.timestamp}`;
-      if (this.seenLiveRfidKeys.has(dedupeKey)) continue;
-      pendingKeys.push(dedupeKey);
+      const observedAt = Date.parse(r.timestamp);
+      if (!Number.isFinite(observedAt) || !r.antennaId || r.rssiDbm === null || r.count === null) continue;
+      const timestamp = new Date(observedAt).toISOString();
+      const dedupeKey = JSON.stringify([timestamp, epc, r.serialno, r.antennaId]);
+      if (pendingKeys.has(dedupeKey) || storedRead.get(timestamp, epc, r.serialno, r.antennaId)) continue;
+      pendingKeys.add(dedupeKey);
       const list = newRfidByEpc.get(epc) ?? [];
-      list.push(r);
+      list.push({ ...r, epc, timestamp, antennaId: r.antennaId, rssiDbm: r.rssiDbm, count: r.count });
       newRfidByEpc.set(epc, list);
     }
 
     db.exec('BEGIN');
     try {
-      // Step A: Ensure parent tote records exist for every newly observed UHF EPC FIRST (before ble_beacons FK inserts)
+      // A registered or previously observed EPC keeps its saved tote ID.
       const existingLiveTotes = getAllTotes('LIVE_HARDWARE');
-      const epcToToteMap = new Map(existingLiveTotes.map((t) => [t.epc.toUpperCase(), t]));
+      const epcToToteMap = totesByEpc(existingLiveTotes);
 
       for (const epc of newRfidByEpc.keys()) {
-        let idx = this.liveEpcIndex.get(epc);
-        if (!idx) {
-          idx = this.liveEpcIndex.size + 1;
-          this.liveEpcIndex.set(epc, idx);
-        }
         if (!epcToToteMap.has(epc)) {
-          const pairedSensor =
-            activeSensorPool.length > 0 ? activeSensorPool[(idx - 1) % activeSensorPool.length] : undefined;
-          const bleId = pairedSensor?.dmac ?? `BLE-UNPAIRED-${epc.slice(-4)}`;
-          const toteId = `LIVE-${String(idx).padStart(2, '0')}-${epc.slice(-4)}`;
           upsertLiveTote({
-            toteId,
+            toteId: randomUUID(),
             epc,
-            bleDeviceId: bleId,
-            skuSummary: `Live UHF Tag (${epc.slice(-6)})`,
+            bleDeviceId: '',
+            skuSummary: 'Unregistered RFID tag',
             criticalityWeight: 0.72,
-            zoneRole: (pairedSensor?.motionEnergy ?? 0) >= 0.25 ? 'MOVING_CART' : 'STATIONARY_RACK',
-            currentLocation: (pairedSensor?.motionEnergy ?? 0) >= 0.25 ? 'PORTAL_TRANSIT' : 'DOCK_STAGING',
-            supportsTempHumidity: Boolean(pairedSensor?.hasTemp),
+            zoneRole: 'STATIONARY_RACK',
+            currentLocation: 'DOCK_STAGING',
+            supportsTempHumidity: false,
           });
         }
       }
 
-      // Step B: Reload totes and upsert live sensor BLE beacons (creating a parent tote first if not yet paired)
+      // Unpaired BLE devices are visible in the raw gateway feed, without creating inventory records.
       const allLiveTotesAfterUhf = getAllTotes('LIVE_HARDWARE');
       const toteByBleMap = new Map<string, (typeof allLiveTotesAfterUhf)[number]>();
-      const toteByIdMap = new Map<string, (typeof allLiveTotesAfterUhf)[number]>();
-      const toteByEpcMap = new Map<string, (typeof allLiveTotesAfterUhf)[number]>();
+      const toteByEpcMap = totesByEpc(allLiveTotesAfterUhf);
       for (const t of allLiveTotesAfterUhf) {
-        if (!toteByBleMap.has(t.bleDeviceId)) toteByBleMap.set(t.bleDeviceId, t);
-        toteByIdMap.set(t.toteId, t);
-        toteByEpcMap.set(t.epc.toUpperCase(), t);
+        if (t.bleDeviceId) toteByBleMap.set(t.bleDeviceId.toUpperCase(), t);
       }
-      const existingBeaconById = new Map(
-        getAllBleBeacons('LIVE_HARDWARE').map((x) => [x.bleDeviceId, x])
-      );
-
-      const beaconsToPersist = Array.from(beaconByDmac.values()).filter(
-        (b, i) =>
-          (b.hasImu || b.hasTemp)
-            ? i < 40 || existingBeaconById.has(b.dmac) || toteByBleMap.has(b.dmac)
-            : existingBeaconById.has(b.dmac) || toteByBleMap.has(b.dmac)
-      );
-
-      for (const b of beaconsToPersist) {
-        const existingBeacon = existingBeaconById.get(b.dmac);
-        let targetTote =
-          toteByBleMap.get(b.dmac) ??
-          (existingBeacon ? toteByIdMap.get(existingBeacon.toteId) : undefined) ??
-          toteByIdMap.get(`LIVE-TAG-${b.dmac.slice(-4)}`);
-
-        if (!targetTote) {
-          const fallbackToteId = `LIVE-TAG-${b.dmac.slice(-4)}`;
-          const fallbackEpc = `BLE-${b.dmac}`;
-          upsertLiveTote({
-            toteId: fallbackToteId,
-            epc: fallbackEpc,
-            bleDeviceId: b.dmac,
-            skuSummary: `Live BLE KSensor (${b.dmac.slice(-4)})`,
-            criticalityWeight: 0.65,
-            zoneRole: (b.motionEnergy ?? 0) >= 0.25 ? 'MOVING_CART' : 'STATIONARY_RACK',
-            currentLocation: (b.motionEnergy ?? 0) >= 0.25 ? 'PORTAL_TRANSIT' : 'DOCK_STAGING',
-            supportsTempHumidity: b.hasTemp,
-          });
-          targetTote = {
-            toteId: fallbackToteId,
-            componentName: `BLE Sensor Node (${b.dmac.slice(-4)})`,
-            barcodeQr: `QR-${fallbackToteId}-${b.dmac.slice(-4)}`,
-            epc: fallbackEpc,
-            bleDeviceId: b.dmac,
-            skuSummary: `Live BLE KSensor (${b.dmac.slice(-4)})`,
-            criticalityWeight: 0.65,
-            zoneRole: (b.motionEnergy ?? 0) >= 0.25 ? 'MOVING_CART' : 'STATIONARY_RACK',
-            currentLocation: (b.motionEnergy ?? 0) >= 0.25 ? 'PORTAL_TRANSIT' : 'DOCK_STAGING',
-            tagOrientationDeg: 0,
-            supportsTempHumidity: b.hasTemp,
-            lastVerifiedCrossingAt: null,
-            lastDirection: 'NONE',
-            crossingCount: 0,
-            strayReadCount: 0,
-            reliabilityScore: 0.9,
-            readQualityRisk: 'LOW',
-            anomalyScore: 0,
-            inspectionStatus: 'PENDING',
-            handlingStatus: (b.motionEnergy ?? 0) >= 0.25 ? 'IN_TRANSIT' : 'STATIONARY',
-            updatedAt: nowIso,
-            sourceMode: 'LIVE_HARDWARE',
-          };
-          toteByBleMap.set(b.dmac, targetTote);
-          toteByIdMap.set(fallbackToteId, targetTote);
-          toteByEpcMap.set(fallbackEpc, targetTote);
-        }
+      for (const b of beaconByDmac.values()) {
+        const targetTote = toteByBleMap.get(b.dmac);
+        if (!targetTote) continue;
 
         const parsedTs = Date.parse(b.time);
-        const packetIso = Number.isFinite(parsedTs) ? new Date(parsedTs).toISOString() : b.receivedAt;
-        const freshnessSec = Number.isFinite(parsedTs)
-          ? Math.max(0, Math.min(999, Number(((Date.now() - parsedTs) / 1000).toFixed(1))))
-          : 999;
+        if (!Number.isFinite(parsedTs)) continue;
+        const packetIso = new Date(parsedTs).toISOString();
+        const freshnessSec = Math.max(0, Number(((Date.now() - parsedTs) / 1000).toFixed(1)));
         const bleConnStatus: 'CONNECTED' | 'STALE' | 'DISCONNECTED' =
           freshnessSec > cfg.systemSettings.bleMissingThresholdSec
             ? 'DISCONNECTED'
@@ -485,7 +421,7 @@ export class TelemetryEngine {
               : 'CONNECTED';
 
         upsertLiveBleBeacon({
-          bleDeviceId: b.dmac,
+          bleDeviceId: targetTote.bleDeviceId,
           epc: targetTote.epc,
           toteId: targetTote.toteId,
           accelX: b.accelX ?? 0,
@@ -502,13 +438,15 @@ export class TelemetryEngine {
           externalTempC: b.tempC,
           externalHumidityPct: b.humidityPct,
           tempBaselineC: b.tempC !== null ? Number(b.tempC.toFixed(1)) : null,
-          tempGradientCPerMin: b.hasTemp ? 0.01 : null,
+          tempGradientCPerMin: null,
           shockPeakG: b.hasImu && b.magG !== null ? b.magG : 0,
         });
       }
 
       // Step C: Run GBDT fusion on each new live EPC burst
-      const liveBeacons = getAllBleBeacons('LIVE_HARDWARE');
+      const liveBeacons = getAllBleBeacons('LIVE_HARDWARE').filter(
+        (beacon) => toteByBleMap.get(beacon.bleDeviceId.toUpperCase())?.toteId === beacon.toteId
+      );
       const beaconById = new Map(liveBeacons.map((b) => [b.bleDeviceId, b]));
       const updateToteStmt = db.prepare(`
         UPDATE totes
@@ -533,29 +471,22 @@ export class TelemetryEngine {
         const tote = toteByEpcMap.get(epc);
         if (!tote) continue;
 
-        const idx = this.liveEpcIndex.get(epc) ?? 1;
-        const explicitBeacon = beaconById.get(tote.bleDeviceId);
-        const bleMappingSource: 'REGISTERED' | 'CORRELATED' | 'UNPAIRED' =
-          explicitBeacon
-            ? tote.skuSummary.startsWith('Live UHF Tag')
-              ? 'CORRELATED'
-              : 'REGISTERED'
-            : 'UNPAIRED';
-        const obsList: RfidObservation[] = records
-          .filter((r) => r.rssiDbm !== null)
-          .map((r, rIdx) => {
-            const parsedMs = Date.parse(r.timestamp);
-            const parsedIso = Number.isFinite(parsedMs) ? new Date(parsedMs).toISOString() : nowIso;
+        const beacon = beaconById.get(tote.bleDeviceId);
+        const explicitBeacon = beacon?.toteId === tote.toteId ? beacon : undefined;
+        const sampleTimes = records.map(({ timestamp }) => Date.parse(timestamp));
+        const sampleDurationSec = (Math.max(...sampleTimes) - Math.min(...sampleTimes)) / 1000;
+        const sampleReadCount = records.reduce((sum, record) => sum + record.count, 0);
+        const obsList: RfidObservation[] = records.map((r) => {
             return {
-              id: `GW-RFID-${Date.now()}-${idx}-${rIdx}-${Math.random().toString(36).slice(2, 6)}`,
-              timestamp: parsedIso,
+              id: randomUUID(),
+              timestamp: r.timestamp,
               epc: r.epc,
               toteId: tote.toteId,
               readerId: r.serialno,
               antennaId: r.antennaId,
-              rssiDbm: r.rssiDbm as number,
-              readCount: r.count ?? 1,
-              readFrequencyHz: Number((records.length * 1.5).toFixed(1)),
+              rssiDbm: r.rssiDbm,
+              readCount: r.count,
+              readFrequencyHz: sampleDurationSec > 0 ? sampleReadCount / sampleDurationSec : 0,
               antennaProgression:
                 records.length > 1
                   ? Array.from(new Set(records.map((x) => x.antennaId))).join(' -> ')
@@ -570,22 +501,24 @@ export class TelemetryEngine {
 
         if (obsList.length === 0) continue;
 
-        const recentSameTote = getRecentRfidObservations(12, 'LIVE_HARDWARE').filter((o) => o.epc === epc);
-        const windowObs = [...recentSameTote.slice(0, 4).reverse(), ...obsList];
+        obsList.sort((first, second) => first.timestamp.localeCompare(second.timestamp));
+        const firstSeenAt = obsList[0].timestamp;
+        const lastSeenAt = obsList[obsList.length - 1].timestamp;
 
         const pred = classifyFusionEvent({
           tote,
           bleBeacon: explicitBeacon,
-          observations: windowObs,
+          observations: obsList,
           irEvent: null,
           irAvailable: false,
           gatewayConnected: bleOk,
           config: cfg,
           groundTruthLabel: 'UNKNOWN',
           sourceMode: 'LIVE_HARDWARE',
-          bleMappingSource,
+          bleMappingSource: explicitBeacon ? 'REGISTERED' : 'UNPAIRED',
           gatewayFetchLatencyMs: measuredGatewayFetchMs,
         });
+        pred.timestamp = lastSeenAt;
 
         for (const o of obsList) {
           o.classification = pred.predictedClass;
@@ -595,16 +528,13 @@ export class TelemetryEngine {
         insertFusionPrediction(pred);
 
         // Capture real hardware observation for AI dataset management (missing BLE/IR strictly kept null)
-        const sortedTimestamps = obsList.map((o) => o.timestamp).sort();
-        const firstSeenAt = sortedTimestamps[0] ?? pred.timestamp;
-        const lastSeenAt = sortedTimestamps[sortedTimestamps.length - 1] ?? pred.timestamp;
         const bleAvailableForEvent =
           bleOk &&
           explicitBeacon !== undefined &&
           explicitBeacon.hasImu !== false &&
           explicitBeacon.connectionStatus !== 'MISSING' &&
           explicitBeacon.connectionStatus !== 'DISCONNECTED';
-        const deterministicEventId = `LIVE-EVT-${epc.slice(-8)}-${lastSeenAt.replace(/[^0-9A-Za-z]/g, '')}`;
+        const deterministicEventId = `LIVE-EVT-${epc}-${lastSeenAt}`;
 
         recordSensorObservation({
           eventId: deterministicEventId,
@@ -665,7 +595,8 @@ export class TelemetryEngine {
           aiReferenceModelVersion: pred.modelVersion,
         });
 
-        if (pred.disposition === 'REVIEW_REQUIRED' && !params.isHistoryHydration) {
+        if (pred.disposition === 'REVIEW_REQUIRED' && !params.isHistoryHydration &&
+          Date.now() - Date.parse(lastSeenAt) <= cfg.gatewayApis.historyPollIntervalMs) {
           insertException(
             createExceptionFromPrediction({
               pred,
@@ -709,13 +640,6 @@ export class TelemetryEngine {
 
       db.exec('COMMIT');
 
-      for (const dedupeKey of pendingKeys) {
-        this.seenLiveRfidKeys.add(dedupeKey);
-        if (this.seenLiveRfidKeys.size > 4000) {
-          const first = this.seenLiveRfidKeys.values().next().value;
-          if (first) this.seenLiveRfidKeys.delete(first);
-        }
-      }
     } catch (err) {
       try {
         db.exec('ROLLBACK');
@@ -757,7 +681,7 @@ export class TelemetryEngine {
 
     // Every tick generates rack stray RF reads; every 3rd tick runs a 6-tote cart portal crossing
     if (this.simState.cycleCount % 3 === 0) {
-      const dir: PassageDirection = this.simState.cycleCount % 6 === 0 ? 'OUTBOUND' : 'INBOUND';
+      const dir: PassageDirection = Math.random() < 0.5 ? 'INBOUND' : 'OUTBOUND';
       this.simState.activeCartProgressPct = 100;
       this.triggerPortalCrossingWave(dir, true);
     } else {
@@ -924,13 +848,16 @@ export class TelemetryEngine {
 
     const updateToteStmt = db.prepare(`
       UPDATE totes
-      SET current_location = ?, last_verified_crossing_at = ?, last_direction = ?,
+      SET current_location = ?, last_verified_crossing_at = COALESCE(?, last_verified_crossing_at),
+          last_direction = COALESCE(?, last_direction),
           crossing_count = crossing_count + ?, reliability_score = ?, read_quality_risk = ?
       WHERE tote_id = ?
     `);
 
-    for (let i = 0; i < totes.length; i++) {
-      const tote = totes[i];
+    const scannedTotes = [...totesByEpc(totes).values()];
+    const verifiedToteIds = new Set<string>();
+    for (let i = 0; i < scannedTotes.length; i++) {
+      const tote = scannedTotes[i];
       const beacon = beacons.find((b) => b.toteId === tote.toteId);
       const rotDeg = this.simState.rotatedTagTotes[tote.toteId] ?? tote.tagOrientationDeg;
       const rotLossDb = Math.round(Math.abs(Math.sin((rotDeg * Math.PI) / 180)) * 13);
@@ -995,12 +922,14 @@ export class TelemetryEngine {
       }
 
       const nextLoc = direction === 'INBOUND' ? 'DOCK_STAGING' : 'AISLE_OUTBOUND';
-      const crossingInc = pred.disposition === 'ACCEPTED' ? 1 : 0;
+      const accepted = pred.disposition === 'ACCEPTED';
+      const crossingInc = accepted && !verifiedToteIds.has(tote.toteId) ? 1 : 0;
+      if (accepted) verifiedToteIds.add(tote.toteId);
       const riskLevel = rotDeg >= 45 || this.simState.cartSpeedMps > 1.7 ? 'HIGH' : rotDeg >= 20 ? 'MEDIUM' : 'LOW';
       updateToteStmt.run(
         nextLoc,
-        crossingInc ? pred.timestamp : tote.lastVerifiedCrossingAt,
-        crossingInc ? direction : tote.lastDirection,
+        accepted ? pred.timestamp : null,
+        accepted ? direction : null,
         crossingInc,
         pred.reliability.overallScore,
         riskLevel,
@@ -1020,8 +949,8 @@ export class TelemetryEngine {
     }
 
     if (!internal) {
-      this.simState.lastActionLabel = `Moved 6 cart totes through portal (${direction} @ ${this.simState.cartSpeedMps.toFixed(1)} m/s)`;
-      logOperatorAction('DEMO_CROSSING', 'CART-6-TOTES', this.simState.lastActionLabel);
+      this.simState.lastActionLabel = `Moved ${totes.length} cart totes through the portal (${direction} @ ${this.simState.cartSpeedMps.toFixed(1)} m/s)`;
+      logOperatorAction('DEMO_CROSSING', 'CART', this.simState.lastActionLabel);
       this.emitSnapshot();
     }
   }
@@ -1040,10 +969,11 @@ export class TelemetryEngine {
       UPDATE totes SET stray_read_count = stray_read_count + ?, reliability_score = ? WHERE tote_id = ?
     `);
 
-    // Sample 5-9 stationary rack totes experiencing stray UHF multipath reflections
-    const count = internal ? 4 : rackTotes.length;
-    for (let i = 0; i < count; i++) {
-      const tote = rackTotes[(i + this.simState.cycleCount) % rackTotes.length];
+    const rackSample = rackTotes.map((_, index) => rackTotes[(index + this.simState.cycleCount) % rackTotes.length])
+      .slice(0, internal ? 4 : rackTotes.length);
+    const scannedTotes = [...totesByEpc(rackSample).values()];
+    for (let i = 0; i < scannedTotes.length; i++) {
+      const tote = scannedTotes[i];
       const beacon = beacons.find((b) => b.toteId === tote.toteId);
       const ant: AntennaId = i % 2 === 0 ? 'ANT-2' : 'ANT-4';
 
@@ -1096,8 +1026,8 @@ export class TelemetryEngine {
     }
 
     if (!internal) {
-      this.simState.lastActionLabel = 'Generated stray UHF RFID burst from 9 stationary rack totes (2.5m standoff)';
-      logOperatorAction('DEMO_RACK_STRAY', 'RACK-9-TOTES', this.simState.lastActionLabel);
+      this.simState.lastActionLabel = `Generated stray RFID reads from ${rackTotes.length} stationary rack totes`;
+      logOperatorAction('DEMO_RACK_STRAY', 'RACK', this.simState.lastActionLabel);
       this.emitSnapshot();
     }
   }
@@ -1127,7 +1057,7 @@ export class TelemetryEngine {
     };
     seedInitialInventory(true);
     this.bootstrapRealisticHistory();
-    logOperatorAction('DEMO_RESET', 'ALL', 'Reset database and re-seeded 15 totes baseline');
+    logOperatorAction('DEMO_RESET', 'SIMULATED', 'Reset demo readings and restored demo inventory');
     this.emitSnapshot();
   }
 
@@ -1309,16 +1239,18 @@ export class TelemetryEngine {
 
     if (mode === 'LIVE_HARDWARE') {
       this.simState.running = false;
-      this.hydrateLiveIndexFromDb();
       db.prepare(`
         UPDATE hardware_devices
         SET status = 'DISCONNECTED', data_freshness_sec = NULL, last_error = 'Polling live Aperture Gateway APIs...',
+            last_heartbeat_at = CASE WHEN source_mode = 'SIMULATED' THEN NULL ELSE last_heartbeat_at END,
+            packet_count = CASE WHEN source_mode = 'SIMULATED' THEN 0 ELSE packet_count END,
             source_mode = 'LIVE_HARDWARE'
         WHERE device_id != 'EDGE-PC-01'
       `).run();
       logSystemEvent('INFO', 'ModeSwitch', 'Switched to LIVE mode — syncing Aperture Gateway UHF RFID + BLE APIs');
       await this.syncGatewayAll(true);
     } else {
+      seedInitialInventory();
       this.simState.running = true;
       const simPredCount = (
         db.prepare("SELECT COUNT(*) as c FROM fusion_predictions WHERE source_mode = 'SIMULATED'").get() as {
@@ -1344,8 +1276,7 @@ export class TelemetryEngine {
     predictionId?: string;
   } {
     const cfg = getHardwareConfig();
-    const totes = getAllTotes('LIVE_HARDWARE');
-    const tote = totes.find((t) => t.epc.toUpperCase() === obs.epc.toUpperCase());
+    const tote = totesByEpc(getAllTotes('LIVE_HARDWARE')).get(obs.epc.toUpperCase());
     if (!tote) {
       logSystemEvent('WARN', 'LiveRfidIngest', `Unregistered EPC ${obs.epc} rejected`);
       return { ok: false, error: `Unregistered EPC ${obs.epc}` };
@@ -1370,12 +1301,15 @@ export class TelemetryEngine {
     };
 
     const recentSameTote = getRecentRfidObservations(20, 'LIVE_HARDWARE').filter(
-      (r) => r.toteId === tote.toteId && Date.now() - Date.parse(r.timestamp) < 4000
+      (r) => r.toteId === tote.toteId && r.epc.toUpperCase() === tote.epc.toUpperCase() &&
+        Date.now() - Date.parse(r.timestamp) < 4000
     );
     const windowObs = [...recentSameTote.slice(0, 4), record];
 
     const recentIr = getRecentIrEvents(5, 'LIVE_HARDWARE').find((ev) => Date.now() - Date.parse(ev.timestamp) < 5000) ?? null;
-    const beacon = getAllBleBeacons('LIVE_HARDWARE').find((b) => b.toteId === tote.toteId);
+    const beacon = getAllBleBeacons('LIVE_HARDWARE').find(
+      (b) => b.toteId === tote.toteId && b.bleDeviceId === tote.bleDeviceId
+    );
     const gwDevice = getHardwareDevices().find((d) => d.deviceId === (beacon?.gatewayId ?? 'GW-BLE-01'));
     const irDevice = getHardwareDevices().find((d) => d.deviceId === 'IR-OPTICAL-PAIR');
 
@@ -1391,6 +1325,7 @@ export class TelemetryEngine {
       sourceMode: 'LIVE_HARDWARE',
     });
 
+    pred.timestamp = record.timestamp;
     record.classification = pred.predictedClass;
     record.isSuspectedStray = pred.predictedClass !== 'GENUINE_CROSSING';
     insertRfidObservation(record);
@@ -1488,7 +1423,12 @@ export class TelemetryEngine {
     timestamp: string;
   }): { ok: boolean; error?: string } {
     const beacons = getAllBleBeacons('LIVE_HARDWARE');
-    const beacon = beacons.find((b) => b.bleDeviceId === pkt.bleDeviceId);
+    const bleId = pkt.bleDeviceId.trim().toUpperCase();
+    const registeredTotes = getAllTotes('LIVE_HARDWARE');
+    const beacon = beacons.find((b) =>
+      b.bleDeviceId.toUpperCase() === bleId &&
+      registeredTotes.some((tote) => tote.toteId === b.toteId && tote.bleDeviceId === b.bleDeviceId)
+    );
     if (!beacon) {
       return { ok: false, error: `Unknown BLE device ID ${pkt.bleDeviceId}` };
     }
@@ -1516,7 +1456,7 @@ export class TelemetryEngine {
       pkt.externalTempC,
       pkt.externalHumidityPct,
       Number(mag.toFixed(2)),
-      pkt.bleDeviceId
+      beacon.bleDeviceId
     );
 
     db.prepare(`
@@ -1528,7 +1468,7 @@ export class TelemetryEngine {
 
     const cfg = getHardwareConfig();
     const anomalies = evaluateTempAndShockAnomalies({
-      bleBeacons: getAllBleBeacons('LIVE_HARDWARE').filter((b) => b.bleDeviceId === pkt.bleDeviceId),
+      bleBeacons: getAllBleBeacons('LIVE_HARDWARE').filter((b) => b.bleDeviceId === beacon.bleDeviceId),
       config: cfg,
       sourceMode: 'LIVE_HARDWARE',
     });
@@ -1577,21 +1517,36 @@ export class TelemetryEngine {
     const generatedAt = new Date();
     const startOfDay = new Date(generatedAt);
     startOfDay.setHours(0, 0, 0, 0);
-    const decisionActivity = getDecisionActivity(activeSource, startOfDay, generatedAt);
+    const decisionActivity = getDecisionActivity(activeSource, activeSource === 'LIVE_HARDWARE' ? undefined : startOfDay, generatedAt);
 
     const totes = getAllTotes(activeSource);
-    const bleBeacons = getAllBleBeacons(activeSource);
+    const registeredTotes = activeSource === 'LIVE_HARDWARE' ? totes.filter(visibleToteId) : totes;
+    const toteBleIds = new Map(totes.map((tote) => [tote.toteId, tote.bleDeviceId]));
+    const bleBeacons = getAllBleBeacons(activeSource).filter(
+      (beacon) => activeSource === 'SIMULATED' || toteBleIds.get(beacon.toteId) === beacon.bleDeviceId
+    );
     const rfidObservations = getRecentRfidObservations(140, activeSource);
     const irEvents = getRecentIrEvents(50, activeSource);
     const predictions = getRecentPredictions(160, activeSource);
     const anomalies = getRecentAnomalies(50, activeSource);
     const exceptions = getExceptions(80, activeSource);
     const inspections = getInspections(120, activeSource);
-    const hardwareDevices = getHardwareDevices();
+    const hardwareDevices = getHardwareDevices().filter((device) => device.sourceMode === activeSource);
     const operatorActions = getOperatorActions(40);
     const systemLogs = getSystemLogs(50);
 
-    const totalRfidReads = (
+    const storedRfidTotals = activeSource === 'LIVE_HARDWARE'
+      ? db.prepare(`
+          SELECT COALESCE(SUM(read_count), 0) AS reads, COALESCE(SUM(stray_reads), 0) AS stray
+          FROM (
+            SELECT MAX(read_count) AS read_count, MAX(CASE WHEN is_suspected_stray = 1 THEN read_count ELSE 0 END) AS stray_reads
+            FROM rfid_observations
+            WHERE source_mode = 'LIVE_HARDWARE'
+            GROUP BY timestamp, epc, reader_id, antenna_id
+          )
+        `).get() as { reads: number; stray: number }
+      : undefined;
+    const totalRfidReads = storedRfidTotals?.reads ?? (
       db
         .prepare('SELECT COALESCE(SUM(read_count), 0) as s FROM rfid_observations WHERE source_mode = ?')
         .get(activeSource) as { s: number }
@@ -1612,7 +1567,7 @@ export class TelemetryEngine {
         )
         .get(activeSource) as { c: number }
     ).c;
-    const suspectedFalseReads = (
+    const suspectedFalseReads = storedRfidTotals?.stray ?? (
       db
         .prepare('SELECT COUNT(*) as c FROM rfid_observations WHERE source_mode = ? AND is_suspected_stray = 1')
         .get(activeSource) as { c: number }
@@ -1660,11 +1615,11 @@ export class TelemetryEngine {
           ? 'Live Connected'
           : 'Not Attached (RF+BLE Mode)';
 
-    const readQualityForecasts = buildReadQualityForecasts({
+    const readQualityForecasts = activeSource === 'SIMULATED' ? buildReadQualityForecasts({
       totes,
       observations: rfidObservations,
       cartSpeedMps: this.simState.cartSpeedMps,
-    });
+    }) : [];
 
     const analytics = computeAnalyticsSummary(predictions, anomalies, activeSource);
 
@@ -1693,7 +1648,10 @@ export class TelemetryEngine {
       'ANT-4': 'ANT-4 Exit Right',
     };
 
-    const antennaDistribution: DashboardSnapshot['antennaDistribution'] = (['ANT-1', 'ANT-2', 'ANT-3', 'ANT-4'] as AntennaId[]).map(
+    const antennaIds = activeSource === 'LIVE_HARDWARE'
+      ? [...new Set(rfidObservations.map(({ antennaId }) => antennaId))].sort()
+      : config.rfidReader.antennasEnabled;
+    const antennaDistribution: DashboardSnapshot['antennaDistribution'] = antennaIds.map(
       (ant) => {
         const antObs = rfidObservations.filter((o) => o.antennaId === ant);
         const movingReads = antObs.filter((o) => !o.isSuspectedStray).reduce((s, o) => s + o.readCount, 0);
@@ -1702,7 +1660,7 @@ export class TelemetryEngine {
           antObs.length > 0 ? Number((antObs.reduce((s, o) => s + o.rssiDbm, 0) / antObs.length).toFixed(1)) : null;
         return {
           antennaId: ant,
-          label: antLabels[ant],
+          label: activeSource === 'LIVE_HARDWARE' ? ant : antLabels[ant],
           movingReads,
           stationaryStrayReads,
           avgRssiDbm: avgRssi,
@@ -1833,9 +1791,9 @@ export class TelemetryEngine {
       },
       generatedAt: generatedAt.toISOString(),
       kpis: {
-        totalRegisteredTotes: totes.length,
-        movingTotes: totes.filter((t) => t.zoneRole === 'MOVING_CART').length,
-        stationaryTotes: totes.filter((t) => t.zoneRole === 'STATIONARY_RACK').length,
+        totalRegisteredTotes: registeredTotes.length,
+        movingTotes: registeredTotes.filter((t) => t.zoneRole === 'MOVING_CART').length,
+        stationaryTotes: registeredTotes.filter((t) => t.zoneRole === 'STATIONARY_RACK').length,
         totalRfidReads,
         verifiedPortalCrossings,
         rejectedRfidEvents,
@@ -1848,6 +1806,7 @@ export class TelemetryEngine {
         openExceptions,
       },
       totes,
+      liveObservedEpcs: activeSource === 'LIVE_HARDWARE' ? getObservedLiveEpcs() : undefined,
       inventoryChanges: getInventoryChanges(activeSource, generatedAt),
       bleBeacons,
       rfidObservations,
@@ -1860,7 +1819,7 @@ export class TelemetryEngine {
       inspections,
       hardwareDevices,
       hardwareConfig: config,
-      simulationState: { ...this.simState },
+      simulationState: activeSource === 'SIMULATED' ? { ...this.simState } : null,
       analytics,
       businessMetrics,
       driftSummary,

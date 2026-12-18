@@ -1,11 +1,14 @@
 import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { gatewayObservedEpcs, MAX_LIVE_TOTE_PACKAGES, registeredPackagesByEpc, visibleToteId } from '../src/lib/liveRfid.ts';
 import { DEFAULT_GATEWAY_APIS } from './hardware/gatewayClient.ts';
 import type {
   AntennaId,
   BleBeaconState,
   DecisionActivity,
+  DemoPackageMove,
   ExceptionItem,
   FusionPrediction,
   HandlingStatusType,
@@ -13,6 +16,7 @@ import type {
   HardwareDeviceStatus,
   InspectionRecord,
   InventoryChangeBucket,
+  LiveGatewaySnapshot,
   InspectionResultStatus,
   IrGateEvent,
   NotificationRuleConfig,
@@ -24,6 +28,8 @@ import type {
   TempShockAnomaly,
   ToteRecord,
   TriggeredNotification,
+  ToteEditInput,
+  TotePackage,
 } from '../src/types/telemetry.ts';
 
 const DATA_DIR = process.env.DATA_DIR
@@ -83,7 +89,7 @@ export function initSchema(): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS totes (
       tote_id TEXT PRIMARY KEY,
-      epc TEXT UNIQUE NOT NULL,
+      epc TEXT UNIQUE,
       ble_device_id TEXT NOT NULL,
       sku_summary TEXT NOT NULL,
       criticality_weight REAL NOT NULL,
@@ -307,6 +313,7 @@ export function initSchema(): void {
 
     CREATE TABLE IF NOT EXISTS components_meta (
       tote_id TEXT PRIMARY KEY,
+      assigned_tote_id TEXT,
       component_name TEXT NOT NULL,
       barcode_qr TEXT NOT NULL,
       inspection_status TEXT NOT NULL DEFAULT 'PENDING',
@@ -374,6 +381,10 @@ export function initSchema(): void {
     );
 
     CREATE INDEX IF NOT EXISTS idx_rfid_ts ON rfid_observations(timestamp DESC);
+    CREATE INDEX IF NOT EXISTS idx_live_rfid_identity
+      ON rfid_observations(timestamp DESC, epc, reader_id, antenna_id)
+      WHERE source_mode = 'LIVE_HARDWARE';
+    CREATE INDEX IF NOT EXISTS idx_live_rfid_epc ON rfid_observations(epc) WHERE source_mode = 'LIVE_HARDWARE';
     CREATE INDEX IF NOT EXISTS idx_pred_ts ON fusion_predictions(timestamp DESC);
     CREATE INDEX IF NOT EXISTS idx_pred_source_ts ON fusion_predictions(source_mode, timestamp DESC);
     CREATE INDEX IF NOT EXISTS idx_ble_hist_ts ON ble_telemetry_history(timestamp DESC);
@@ -391,8 +402,49 @@ export function initSchema(): void {
   if (!db.prepare("SELECT 1 FROM pragma_table_info('fusion_predictions') WHERE name = 'decision_metadata_json'").get()) {
     db.exec('ALTER TABLE fusion_predictions ADD COLUMN decision_metadata_json TEXT');
   }
+  if (!db.prepare("SELECT 1 FROM pragma_table_info('components_meta') WHERE name = 'assigned_tote_id'").get()) {
+    db.exec('ALTER TABLE components_meta ADD COLUMN assigned_tote_id TEXT');
+  }
+
+  allowGroupedTotesWithoutAnchorEpc();
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS tote_packages (
+      epc TEXT PRIMARY KEY COLLATE NOCASE,
+      tote_id TEXT NOT NULL REFERENCES totes(tote_id) ON DELETE CASCADE,
+      package_name TEXT NOT NULL,
+      position INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_tote_packages_tote ON tote_packages(tote_id, position);
+  `);
 
   seedDefaultNotificationRules();
+}
+
+function allowGroupedTotesWithoutAnchorEpc(): void {
+  const required = db.prepare("SELECT 1 FROM pragma_table_info('totes') WHERE name = 'epc' AND [notnull] = 1").get();
+  if (!required) return;
+  const table = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'totes'").get() as { sql: string };
+  const related = db.prepare("SELECT sql FROM sqlite_master WHERE tbl_name = 'totes' AND type IN ('index', 'trigger') AND sql IS NOT NULL")
+    .all() as { sql: string }[];
+  const renamed = table.sql.replace(/^(CREATE TABLE\s+)totes\b/i, '$1totes_next');
+  const replacement = renamed.replace(/\bepc\s+TEXT\s+UNIQUE\s+NOT NULL\b/i, 'epc TEXT UNIQUE');
+  if (renamed === table.sql || replacement === renamed) {
+    throw new Error('Could not migrate the tote inventory schema.');
+  }
+  db.exec('PRAGMA foreign_keys = OFF');
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.exec(replacement);
+    db.exec('INSERT INTO totes_next SELECT * FROM totes; DROP TABLE totes; ALTER TABLE totes_next RENAME TO totes;');
+    for (const entry of related) db.exec(entry.sql);
+    if (db.prepare('PRAGMA foreign_key_check').get()) throw new Error('Tote inventory migration failed its relationship check.');
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON');
+  }
 }
 
 export function seedDefaultNotificationRules(): void {
@@ -533,31 +585,31 @@ const INITIAL_SKUS = [
   'Cockpit Harness Loom · SN-CH115',
 ];
 
-export function seedInitialInventory(forceReset = false): void {
+export function seedInitialInventory(forceReset = false, includeDemoInventory = true): void {
   if (forceReset) {
     db.exec(`
-      DELETE FROM inspections;
-      DELETE FROM components_meta;
-      DELETE FROM exceptions;
-      DELETE FROM anomalies;
-      DELETE FROM fusion_predictions;
-      DELETE FROM ir_events;
-      DELETE FROM rfid_observations;
-      DELETE FROM ble_telemetry_history;
-      DELETE FROM ble_beacons;
-      DELETE FROM totes;
-      DELETE FROM inventory_change_buckets;
-      DELETE FROM hardware_devices;
-      DELETE FROM operator_actions;
-      DELETE FROM system_logs;
+      BEGIN;
+      DELETE FROM inspections WHERE source_mode = 'SIMULATED';
+      DELETE FROM components_meta WHERE tote_id IN (SELECT tote_id FROM totes WHERE source_mode = 'SIMULATED');
+      DELETE FROM exceptions WHERE source_mode = 'SIMULATED';
+      DELETE FROM anomalies WHERE source_mode = 'SIMULATED';
+      DELETE FROM fusion_predictions WHERE source_mode = 'SIMULATED';
+      DELETE FROM ir_events WHERE source_mode = 'SIMULATED';
+      DELETE FROM rfid_observations WHERE source_mode = 'SIMULATED';
+      DELETE FROM ble_telemetry_history WHERE source_mode = 'SIMULATED';
+      DELETE FROM ble_beacons WHERE source_mode = 'SIMULATED';
+      DELETE FROM totes WHERE source_mode = 'SIMULATED';
+      DELETE FROM inventory_change_buckets WHERE source_mode = 'SIMULATED';
+      DELETE FROM triggered_notifications WHERE source_mode = 'SIMULATED';
+      COMMIT;
     `);
   }
 
-  const existingCount = (db.prepare('SELECT COUNT(*) as c FROM totes').get() as { c: number }).c;
-  if (existingCount === 0) {
+  const hasDemoInventory = db.prepare("SELECT 1 FROM totes WHERE source_mode = 'SIMULATED' LIMIT 1").get();
+  if (includeDemoInventory && !hasDemoInventory) {
     const nowIso = new Date().toISOString();
     const insertTote = db.prepare(`
-      INSERT INTO totes (
+      INSERT OR IGNORE INTO totes (
         tote_id, epc, ble_device_id, sku_summary, criticality_weight, zone_role,
         current_location, tag_orientation_deg, supports_temp_humidity,
         last_verified_crossing_at, last_direction, crossing_count, stray_read_count,
@@ -566,7 +618,7 @@ export function seedInitialInventory(forceReset = false): void {
     `);
 
     const insertBle = db.prepare(`
-      INSERT INTO ble_beacons (
+      INSERT OR IGNORE INTO ble_beacons (
         ble_device_id, epc, tote_id, accel_x, accel_y, accel_z, motion_energy,
         gateway_id, rssi_dbm, last_packet_at, packet_freshness_sec, connection_status,
         supports_temp_humidity, external_temp_c, external_humidity_pct, temp_baseline_c,
@@ -584,7 +636,7 @@ export function seedInitialInventory(forceReset = false): void {
       const baseTemp = supportsTemp ? Number((21.4 + (i % 4) * 0.3).toFixed(1)) : null;
       const baseHum = supportsTemp ? Number((44.0 + (i % 5) * 1.4).toFixed(1)) : null;
 
-      insertTote.run(
+      const result = insertTote.run(
         toteId,
         epc,
         bleId,
@@ -604,6 +656,7 @@ export function seedInitialInventory(forceReset = false): void {
         'SIMULATED'
       );
 
+      if (result.changes === 0) continue;
       insertBle.run(
         bleId,
         epc,
@@ -629,6 +682,32 @@ export function seedInitialInventory(forceReset = false): void {
     }
   }
 
+  if (includeDemoInventory) {
+    const untouchedTote = db.prepare(`
+      SELECT 1 FROM totes t
+      WHERE t.tote_id = ? AND t.epc = ? AND t.sku_summary = ? AND t.source_mode = 'SIMULATED'
+        AND NOT EXISTS (SELECT 1 FROM tote_packages p WHERE p.tote_id = t.tote_id)
+    `);
+    const insertPackage = db.prepare(`
+      INSERT OR IGNORE INTO tote_packages (epc, tote_id, package_name, position)
+      SELECT ?, ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM totes WHERE epc = ? COLLATE NOCASE AND tote_id <> ?)
+    `);
+    for (const [index, sku] of INITIAL_SKUS.entries()) {
+      const toteNumber = index + 1;
+      const numberLabel = String(toteNumber).padStart(2, '0');
+      const toteId = `TOTE-${numberLabel}`;
+      const epc = `E280116060000205000001${numberLabel}`;
+      if (!untouchedTote.get(toteId, epc, sku)) continue;
+      const productName = sku.split(' · ')[0];
+      const packageCount = 1 + (index % 3);
+      for (let position = 0; position < packageCount; position++) {
+        const packageEpc = position === 0 ? epc : `${epc.slice(0, -4)}${String(200 + toteNumber * 3 + position).padStart(4, '0')}`;
+        const name = position === 0 ? productName : `${productName} package ${position + 1}`;
+        insertPackage.run(packageEpc, toteId, name, position, packageEpc, toteId);
+      }
+    }
+  }
+
   const hwCount = (db.prepare('SELECT COUNT(*) as c FROM hardware_devices').get() as { c: number }).c;
   if (hwCount === 0) {
     const nowIso = new Date().toISOString();
@@ -647,7 +726,9 @@ export function seedInitialInventory(forceReset = false): void {
       ['EDGE-PC-01', 'Edge Fusion Host PC', 'EDGE_PC', '127.0.0.1', 3000, 'HTTP / WebSocket', 'SIMULATED'],
     ];
     for (const [id, name, cat, ip, port, proto, st] of devices) {
-      insertHw.run(id, name, cat, ip, port, proto, st, nowIso, 0.2, null, 0, 'SIMULATED');
+      insertHw.run(id, name, cat, ip, port, proto, includeDemoInventory ? st : 'DISCONNECTED',
+        includeDemoInventory ? nowIso : null, includeDemoInventory ? 0.2 : null,
+        null, 0, includeDemoInventory ? 'SIMULATED' : 'LIVE_HARDWARE');
     }
   }
 
@@ -711,10 +792,7 @@ export function upsertLiveTote(tote: {
       last_verified_crossing_at, last_direction, crossing_count, stray_read_count,
       reliability_score, read_quality_risk, anomaly_score, source_mode
     ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, NULL, 'NONE', 0, 0, 0.9, 'LOW', 0, 'LIVE_HARDWARE')
-    ON CONFLICT(tote_id) DO UPDATE SET
-      ble_device_id = excluded.ble_device_id,
-      supports_temp_humidity = excluded.supports_temp_humidity,
-      source_mode = 'LIVE_HARDWARE'
+    ON CONFLICT DO NOTHING
   `).run(
     tote.toteId,
     tote.epc,
@@ -801,7 +879,7 @@ export function upsertLiveBleBeacon(b: {
 
 export function getAllTotes(sourceMode?: ToteRecord['sourceMode']): ToteRecord[] {
   const baseQuery = `
-    SELECT t.*, m.component_name, m.barcode_qr, m.inspection_status, m.handling_status, m.updated_at
+    SELECT t.*, m.assigned_tote_id, m.component_name, m.barcode_qr, m.inspection_status, m.handling_status, m.updated_at
     FROM totes t
     LEFT JOIN components_meta m ON m.tote_id = t.tote_id
   `;
@@ -811,10 +889,31 @@ export function getAllTotes(sourceMode?: ToteRecord['sourceMode']): ToteRecord[]
       >)
     : (db.prepare(`${baseQuery} ORDER BY t.tote_id ASC`).all() as Array<Record<string, unknown>>);
   const nowIso = new Date().toISOString();
-  return rows.map((r) => {
+  const packagesByTote = new Map<string, TotePackage[]>();
+  const ownedEpcs = new Set<string>();
+  const packageRows = db.prepare(`
+    SELECT p.tote_id, p.epc, p.package_name, t.source_mode FROM tote_packages p
+    JOIN totes t ON t.tote_id = p.tote_id ORDER BY p.tote_id, p.position
+  `).all() as Array<{ tote_id: string; epc: string; package_name: string; source_mode: SourceTag }>;
+  for (const row of packageRows) {
+    if (sourceMode && row.source_mode !== sourceMode) continue;
+    const packages = packagesByTote.get(row.tote_id) ?? [];
+    packages.push({ epc: row.epc, name: row.package_name });
+    packagesByTote.set(row.tote_id, packages);
+    if (row.source_mode === 'LIVE_HARDWARE') ownedEpcs.add(row.epc.toUpperCase());
+  }
+  return rows.filter((r) =>
+    r.source_mode !== 'LIVE_HARDWARE' || (
+      !String(r.sku_summary).startsWith('Live BLE KSensor (') &&
+      (!ownedEpcs.has(String(r.epc).toUpperCase()) || packagesByTote.has(String(r.tote_id)))
+    )
+  ).map((r) => {
     const toteId = String(r.tote_id);
-    const epc = String(r.epc);
+    const packages = packagesByTote.get(toteId);
+    const epc = packages?.[0]?.epc ?? String(r.epc ?? '');
     const skuSummary = String(r.sku_summary);
+    const hasLegacyGuessedPairing = r.source_mode === 'LIVE_HARDWARE' && !packages &&
+      skuSummary.startsWith('Live UHF Tag (') && !skuSummary.endsWith(' · Registered');
     const anomalyScore = Number(r.anomaly_score);
     const zoneRole = r.zone_role as ToteRecord['zoneRole'];
     const lastCrossing = r.last_verified_crossing_at ? String(r.last_verified_crossing_at) : null;
@@ -833,16 +932,20 @@ export function getAllTotes(sourceMode?: ToteRecord['sourceMode']): ToteRecord[]
 
     return {
       toteId,
+      assignedToteId: r.assigned_tote_id ? String(r.assigned_tote_id) : undefined,
+      packages: packages ?? (r.source_mode === 'SIMULATED' && epc
+        ? [{ epc, name: r.component_name ? String(r.component_name) : defaultName }]
+        : undefined),
       componentName: r.component_name ? String(r.component_name) : defaultName,
       barcodeQr: r.barcode_qr ? String(r.barcode_qr) : defaultQr,
       epc,
-      bleDeviceId: String(r.ble_device_id),
+      bleDeviceId: hasLegacyGuessedPairing ? '' : String(r.ble_device_id),
       skuSummary,
       criticalityWeight: Number(r.criticality_weight),
       zoneRole,
       currentLocation: r.current_location as ToteRecord['currentLocation'],
       tagOrientationDeg: Number(r.tag_orientation_deg),
-      supportsTempHumidity: Boolean(r.supports_temp_humidity),
+      supportsTempHumidity: !hasLegacyGuessedPairing && Boolean(r.supports_temp_humidity),
       lastVerifiedCrossingAt: lastCrossing,
       lastDirection: r.last_direction as ToteRecord['lastDirection'],
       crossingCount: Number(r.crossing_count),
@@ -862,6 +965,27 @@ export function getAllTotes(sourceMode?: ToteRecord['sourceMode']): ToteRecord[]
   });
 }
 
+function ensureToteIdAvailable(assignedToteId: string, sourceMode: SourceTag, exceptToteId?: string): void {
+  const existing = db.prepare(`
+    SELECT 1 FROM totes t LEFT JOIN components_meta m ON m.tote_id = t.tote_id
+    WHERE t.source_mode = ? AND t.tote_id <> ?
+      AND COALESCE(m.assigned_tote_id, t.tote_id) = ? COLLATE NOCASE
+  `).get(sourceMode, exceptToteId ?? '', assignedToteId);
+  if (existing) throw new Error('That tote ID is already in use.');
+}
+
+function initializeComponentBeacon(toteId: string, epc: string, bleDeviceId: string, sourceMode: SourceTag): void {
+  if (!bleDeviceId) return;
+  db.prepare(`
+    INSERT OR IGNORE INTO ble_beacons (
+      ble_device_id, epc, tote_id, accel_x, accel_y, accel_z, motion_energy,
+      gateway_id, rssi_dbm, last_packet_at, packet_freshness_sec, connection_status,
+      supports_temp_humidity, external_temp_c, external_humidity_pct, temp_baseline_c,
+      temp_gradient_c_per_min, shock_peak_g, missing_packet_streak, source_mode
+    ) VALUES (?, ?, ?, 0, 0, 1.0, 0.01, NULL, NULL, NULL, 999, 'DISCONNECTED', 0, NULL, NULL, NULL, NULL, 1.0, 0, ?)
+  `).run(bleDeviceId, epc, toteId, sourceMode);
+}
+
 export function createComponentRecord(input: {
   componentId: string;
   componentName: string;
@@ -877,8 +1001,12 @@ export function createComponentRecord(input: {
       ? 'MOVING_CART'
       : 'STATIONARY_RACK';
 
-  db.exec('BEGIN');
+  db.exec('BEGIN IMMEDIATE');
   try {
+    ensureToteIdAvailable(input.componentId, input.sourceMode);
+    if (db.prepare('SELECT 1 FROM tote_packages WHERE epc = ?').get(input.epc)) {
+      throw new Error('That RFID EPC is already assigned to another record.');
+    }
     db.prepare(`
       INSERT INTO totes (
         tote_id, epc, ble_device_id, sku_summary, criticality_weight, zone_role,
@@ -902,14 +1030,7 @@ export function createComponentRecord(input: {
       ) VALUES (?, ?, ?, 'PENDING', 'NORMAL', ?)
     `).run(input.componentId, input.componentName, input.barcodeQr, nowIso);
 
-    db.prepare(`
-      INSERT OR IGNORE INTO ble_beacons (
-        ble_device_id, epc, tote_id, accel_x, accel_y, accel_z, motion_energy,
-        gateway_id, rssi_dbm, last_packet_at, packet_freshness_sec, connection_status,
-        supports_temp_humidity, external_temp_c, external_humidity_pct, temp_baseline_c,
-        temp_gradient_c_per_min, shock_peak_g, missing_packet_streak, source_mode
-      ) VALUES (?, ?, ?, 0, 0, 1.0, 0.01, NULL, NULL, NULL, 999, 'DISCONNECTED', 0, NULL, NULL, NULL, NULL, 1.0, 0, ?)
-    `).run(input.bleDeviceId, input.epc, input.componentId, input.sourceMode);
+    initializeComponentBeacon(input.componentId, input.epc, input.bleDeviceId, input.sourceMode);
 
     db.exec('COMMIT');
   } catch (err) {
@@ -919,6 +1040,222 @@ export function createComponentRecord(input: {
       // Ignore rollback errors
     }
     throw err;
+  }
+}
+
+export function getObservedLiveEpcs(): string[] {
+  return (db.prepare("SELECT DISTINCT epc FROM rfid_observations WHERE source_mode = 'LIVE_HARDWARE' ORDER BY epc")
+    .all() as Array<{epc: string}>).map(({ epc }) => epc);
+}
+
+type ObservedHardwareIds = { epcs: ReadonlySet<string>; bleIds: ReadonlySet<string> };
+
+export function assignPackageToTote(
+  sourceMode: SourceTag,
+  selection: { epc: string; toteId: string; name: string; fromToteId?: string },
+  gateway?: LiveGatewaySnapshot,
+  operatorName?: string,
+): string {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const activeSource = getHardwareConfig().operatingMode === 'LIVE_HARDWARE' ? 'LIVE_HARDWARE' : 'SIMULATED';
+    if (activeSource !== sourceMode) throw new Error('The data mode changed. Reopen the assignment.');
+    const epc = selection.epc.trim().toUpperCase();
+    const name = selection.name.trim();
+    if (!epc || !name) throw new Error('Select a detected EPC and enter a package name.');
+
+    const totes = getAllTotes(sourceMode);
+    const target = totes.find((tote) => tote.toteId === selection.toteId);
+    const assignedToteId = target && visibleToteId(target);
+    if (!target || !assignedToteId || !target.packages?.length || !target.bleDeviceId) {
+      throw new Error('Select a registered tote with an assigned BLE beacon.');
+    }
+    const owner = registeredPackagesByEpc(totes, sourceMode).get(epc);
+    if (owner?.tote.toteId === target.toteId && !selection.fromToteId) {
+      db.exec('COMMIT');
+      return assignedToteId;
+    }
+    if (owner && !selection.fromToteId) throw new Error(`This package is already assigned to ${visibleToteId(owner.tote)}.`);
+    if (target.packages.length >= MAX_LIVE_TOTE_PACKAGES) throw new Error('That tote is full. Choose another tote.');
+    let observed: ObservedHardwareIds | undefined;
+    if (sourceMode === 'LIVE_HARDWARE') {
+      if (!gateway?.endpoints.some((endpoint) => endpoint.category === 'UHF_RFID' && endpoint.ok)) {
+        throw new Error('No RFID readings are available. Refresh readings and try again.');
+      }
+      const epcs = gatewayObservedEpcs(gateway);
+      if (!epcs.has(epc)) throw new Error('That EPC is no longer in the reader data. Refresh readings and try again.');
+      observed = { epcs, bleIds: new Set() };
+    }
+
+    if (!updateComponentRecord(target.toteId, {
+      assignedToteId,
+      epc: target.packages[0].epc,
+      packages: [...target.packages, { epc, name }],
+      componentName: target.componentName,
+      bleDeviceId: target.bleDeviceId,
+      location: target.currentLocation,
+      sourceMode,
+    }, observed, selection.fromToteId ? { epc, fromToteId: selection.fromToteId } : undefined)) {
+      throw new Error('That tote is no longer available.');
+    }
+    logOperatorAction('ASSIGN_PACKAGE', target.toteId, `Assigned ${name} to ${assignedToteId}.`, operatorName);
+    db.exec('COMMIT');
+    return assignedToteId;
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+export function createLiveToteGroups(inputs: ToteEditInput[], observed: ObservedHardwareIds): void {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const input of inputs) {
+      if (input.sourceMode !== 'LIVE_HARDWARE' || !input.packages?.length || !input.bleDeviceId) {
+        throw new Error('Each live tote requires packages and one detected BLE beacon.');
+      }
+      updateComponentRecord(null, input, observed);
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+
+export function updateComponentRecord(
+  toteId: string | null,
+  input: ToteEditInput,
+  observed?: ObservedHardwareIds,
+  demoMove?: DemoPackageMove,
+): boolean {
+  db.exec('SAVEPOINT save_component');
+  try {
+    const packages = input.packages;
+    if (input.sourceMode === 'LIVE_HARDWARE' && !packages?.length) {
+      throw new Error('Add at least one package to the tote.');
+    }
+    if (packages && (!packages.length || packages.length > MAX_LIVE_TOTE_PACKAGES)) {
+      throw new Error('Choose a tote with space for the packages.');
+    }
+    if (demoMove) {
+      if (input.sourceMode !== 'SIMULATED' || !packages?.some(({ epc }) => epc === demoMove.epc)) {
+        throw new Error('Select an existing demo package before moving it.');
+      }
+      const from = getAllTotes('SIMULATED').find(({ toteId }) => toteId === demoMove.fromToteId);
+      if (!from?.packages?.some(({ epc }) => epc.toUpperCase() === demoMove.epc) || from.toteId === toteId) {
+        throw new Error('The package assignment changed. Choose its current tote and try again.');
+      }
+      const remaining = from.packages.filter(({ epc }) => epc.toUpperCase() !== demoMove.epc);
+      if (!remaining.length) throw new Error('Add another package to the original tote before moving its last package.');
+      const old = db.prepare('DELETE FROM tote_packages WHERE tote_id = ? AND epc = ?').run(from.toteId, demoMove.epc);
+      if (!old.changes) throw new Error('The package assignment changed. Reopen the assignment.');
+      db.prepare("UPDATE totes SET epc = NULL WHERE tote_id = ? AND source_mode = 'SIMULATED' AND epc = ? COLLATE NOCASE")
+        .run(from.toteId, demoMove.epc);
+      db.prepare("UPDATE ble_beacons SET epc = ? WHERE tote_id = ? AND source_mode = 'SIMULATED' AND epc = ? COLLATE NOCASE")
+        .run(remaining[0].epc, from.toteId, demoMove.epc);
+    }
+    if (packages) {
+      const assigned = db.prepare('SELECT tote_id FROM tote_packages WHERE epc = ? COLLATE NOCASE');
+      const legacyAssignment = db.prepare(`
+        SELECT tote_id FROM totes
+        WHERE epc = ? COLLATE NOCASE
+          AND (source_mode = 'SIMULATED' OR sku_summary LIKE '% · Registered')
+      `);
+      for (const pkg of packages) {
+        const packageOwner = assigned.get(pkg.epc) as { tote_id: string } | undefined;
+        const owner = packageOwner ?? legacyAssignment.get(pkg.epc) as { tote_id: string } | undefined;
+        if (owner && owner.tote_id !== toteId) throw new Error(`EPC ${pkg.epc} is assigned to another tote.`);
+        if (input.sourceMode === 'LIVE_HARDWARE' && !packageOwner && !observed?.epcs.has(pkg.epc)) {
+          throw new Error(`Select a reader-detected EPC for ${pkg.name}.`);
+        }
+      }
+      const currentPairing = db.prepare(`
+        SELECT 1 FROM totes WHERE tote_id = ? AND ble_device_id = ? COLLATE NOCASE
+          AND source_mode = 'LIVE_HARDWARE' AND sku_summary LIKE '% · Registered'
+      `).get(toteId, input.bleDeviceId);
+      if (input.sourceMode === 'LIVE_HARDWARE' && !observed?.bleIds.has(input.bleDeviceId) && !currentPairing) {
+        throw new Error('The BLE gateway did not detect that beacon. Refresh the readings and select an available BLE ID.');
+      }
+    }
+    if (toteId === null) {
+      toteId = randomUUID();
+      db.prepare(`
+        INSERT INTO totes (tote_id, epc, ble_device_id, sku_summary, criticality_weight, zone_role, current_location, source_mode)
+        VALUES (?, NULL, '', ?, 0.85, ?, ?, ?)
+      `).run(toteId, input.componentName,
+        input.location === 'PORTAL_TRANSIT' || input.location === 'DOCK_STAGING' ? 'MOVING_CART' : 'STATIONARY_RACK',
+        input.location, input.sourceMode);
+    } else {
+      const current = db.prepare('SELECT 1 FROM totes WHERE tote_id = ? AND source_mode = ?').get(toteId, input.sourceMode);
+      if (!current) {
+        db.exec('RELEASE save_component');
+        return false;
+      }
+    }
+
+    ensureToteIdAvailable(input.assignedToteId, input.sourceMode, toteId);
+    if (!packages && db.prepare(`
+      SELECT 1 FROM totes WHERE tote_id <> ? AND epc = ? COLLATE NOCASE
+      UNION ALL SELECT 1 FROM tote_packages WHERE tote_id <> ? AND epc = ? COLLATE NOCASE
+    `).get(toteId, input.epc, toteId, input.epc)) {
+      throw new Error('That RFID EPC is already assigned to another record.');
+    }
+
+    if (input.bleDeviceId) {
+      const registeredOwner = db.prepare(`
+        SELECT 1 FROM totes WHERE tote_id <> ? AND ble_device_id = ? COLLATE NOCASE
+          AND sku_summary LIKE '% · Registered'
+      `).get(toteId, input.bleDeviceId);
+      if (registeredOwner) throw new Error('That BLE ID is already assigned to another tote.');
+      const owner = db.prepare(`
+        SELECT b.tote_id, b.source_mode, t.sku_summary
+        FROM ble_beacons b JOIN totes t ON t.tote_id = b.tote_id
+        WHERE b.ble_device_id = ? COLLATE NOCASE AND b.tote_id <> ?
+      `).get(input.bleDeviceId, toteId) as { tote_id: string; source_mode: string; sku_summary: string } | undefined;
+      if (owner) {
+        const legacyAutoPairing = owner.source_mode === 'LIVE_HARDWARE' && input.sourceMode === 'LIVE_HARDWARE' &&
+          (owner.sku_summary.startsWith('Live UHF Tag (') || owner.sku_summary.startsWith('Live BLE KSensor ('));
+        if (!legacyAutoPairing) throw new Error('That BLE ID is already assigned to another tote.');
+        db.prepare('DELETE FROM ble_beacons WHERE tote_id = ? AND ble_device_id = ? COLLATE NOCASE')
+          .run(owner.tote_id, input.bleDeviceId);
+      }
+    }
+
+    db.prepare(`
+      UPDATE totes SET epc = ?, ble_device_id = ?, sku_summary = ?, current_location = ?,
+        zone_role = CASE WHEN current_location = ? THEN zone_role ELSE ? END,
+        supports_temp_humidity = CASE WHEN ble_device_id = ? THEN supports_temp_humidity ELSE 0 END
+      WHERE tote_id = ? AND source_mode = ?
+    `).run(
+      packages ? null : input.epc, input.bleDeviceId, `${input.componentName} · Registered`, input.location,
+      input.location, input.location === 'PORTAL_TRANSIT' || input.location === 'DOCK_STAGING' ? 'MOVING_CART' : 'STATIONARY_RACK',
+      input.bleDeviceId, toteId, input.sourceMode
+    );
+    db.prepare(`
+      INSERT INTO components_meta (tote_id, assigned_tote_id, component_name, barcode_qr, updated_at)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(tote_id) DO UPDATE SET
+        assigned_tote_id = excluded.assigned_tote_id,
+        component_name = excluded.component_name,
+        updated_at = excluded.updated_at
+    `).run(toteId, input.assignedToteId, input.componentName, `QR-${input.assignedToteId}`, new Date().toISOString());
+
+    db.prepare('DELETE FROM ble_beacons WHERE tote_id = ? AND source_mode = ? AND ble_device_id <> ?')
+      .run(toteId, input.sourceMode, input.bleDeviceId);
+    initializeComponentBeacon(toteId, input.epc, input.bleDeviceId, input.sourceMode);
+    db.prepare('UPDATE ble_beacons SET epc = ? WHERE tote_id = ? AND source_mode = ? AND ble_device_id = ?')
+      .run(input.epc, toteId, input.sourceMode, input.bleDeviceId);
+    if (packages) {
+      db.prepare('DELETE FROM tote_packages WHERE tote_id = ?').run(toteId);
+      const insert = db.prepare('INSERT INTO tote_packages (epc, tote_id, package_name, position) VALUES (?, ?, ?, ?)');
+      packages.forEach(({ epc, name }, index) => insert.run(epc, toteId, name, index));
+    }
+    db.exec('RELEASE save_component');
+    return true;
+  } catch (error) {
+    db.exec('ROLLBACK TO save_component; RELEASE save_component');
+    throw error;
   }
 }
 
@@ -1066,7 +1403,20 @@ export function insertRfidObservation(obs: RfidObservation): void {
 }
 
 export function getRecentRfidObservations(limit = 160, sourceMode?: RfidObservation['sourceMode']): RfidObservation[] {
-  const rows = sourceMode
+  const rows = sourceMode === 'LIVE_HARDWARE'
+    ? (db.prepare(`
+        SELECT observation.* FROM rfid_observations observation
+        WHERE observation.source_mode = 'LIVE_HARDWARE'
+          AND NOT EXISTS (
+            SELECT 1 FROM rfid_observations earlier
+            WHERE earlier.source_mode = 'LIVE_HARDWARE'
+              AND earlier.timestamp = observation.timestamp AND earlier.epc = observation.epc
+              AND earlier.reader_id = observation.reader_id AND earlier.antenna_id = observation.antenna_id
+              AND earlier.rowid < observation.rowid
+          )
+        ORDER BY observation.timestamp DESC LIMIT ?
+      `).all(limit) as Array<Record<string, unknown>>)
+    : sourceMode
     ? (db
         .prepare('SELECT * FROM rfid_observations WHERE source_mode = ? ORDER BY timestamp DESC LIMIT ?')
         .all(sourceMode, limit) as Array<Record<string, unknown>>)
@@ -1234,12 +1584,20 @@ export function getInventoryChanges(source: SourceTag, asOf: Date): InventoryCha
   return buckets;
 }
 
-export function getDecisionActivity(source: SourceTag, from: Date, to: Date): DecisionActivity {
+export function getDecisionActivity(source: SourceTag, from: Date | undefined, to: Date): DecisionActivity {
+  const toIso = to.toISOString();
+  if (!from) {
+    const first = db.prepare(`
+      SELECT timestamp FROM fusion_predictions
+      WHERE source_mode = ? AND timestamp <= ? AND unixepoch(timestamp) IS NOT NULL
+      ORDER BY timestamp ASC LIMIT 1
+    `).get(source, toIso) as { timestamp: string } | undefined;
+    from = first ? new Date(first.timestamp) : to;
+  }
   const chartBarCount = 6;
   const start = Math.floor(from.getTime() / 1000);
   const duration = Math.max(1, Math.ceil((to.getTime() / 1000 - start + 1) / chartBarCount));
   const fromIso = from.toISOString();
-  const toIso = to.toISOString();
   const rows = db.prepare(`
     SELECT
       CAST((unixepoch(timestamp) - ?) / ? AS INTEGER) AS bucket,
