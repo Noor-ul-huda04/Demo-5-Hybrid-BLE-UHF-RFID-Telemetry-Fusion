@@ -641,7 +641,13 @@ def compute_missing_stats(samples: List[Dict[str, Optional[float]]]) -> Dict[str
     return stats
 
 
-def main() -> int:
+class TrainingDatasetError(ValueError):
+    def __init__(self, message: str, exit_code: int):
+        super().__init__(message)
+        self.exit_code = exit_code
+
+
+def parse_cli_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Train D5 Multi-Class GBDT Sensor Fusion Model")
     parser.add_argument("--dataset", required=True, help="Path to prepared dataset JSON")
     parser.add_argument("--output-model", required=True, help="Path to write trained model artifact JSON")
@@ -654,23 +660,15 @@ def main() -> int:
     parser.add_argument("--l2-reg", type=float, default=1.2)
     parser.add_argument("--min-samples-leaf", type=int, default=2)
     parser.add_argument("--tune", action="store_true", help="Run hyperparameter tuning on validation split")
-    args = parser.parse_args()
+    return parser.parse_args()
 
-    dataset_path = Path(args.dataset)
-    if not dataset_path.exists():
-        print(json.dumps({"error": f"Prepared dataset file not found: {dataset_path}"}), file=sys.stderr)
-        return 2
 
-    payload = json.loads(dataset_path.read_text(encoding="utf-8"))
+def train_dataset(payload: Dict[str, Any], args: argparse.Namespace) -> tuple[Dict[str, Any], Dict[str, Any]]:
     manifest = payload.get("manifest", {})
     records = payload.get("records", [])
 
     if len(records) < 12:
-        print(
-            json.dumps({"error": f"Insufficient labelled records ({len(records)}). At least 12 required."}),
-            file=sys.stderr,
-        )
-        return 3
+        raise TrainingDatasetError(f"Insufficient labelled records ({len(records)}). At least 12 required.", 3)
 
     label_to_idx = {name: i for i, name in enumerate(CLASS_LABELS)}
     splits: Dict[str, Tuple[List[Dict[str, Optional[float]]], List[int]]] = {
@@ -693,24 +691,14 @@ def main() -> int:
     test_x, test_y = splits["TEST"]
 
     if not train_x or not val_x or not test_x:
-        print(
-            json.dumps({
-                "error": (
-                    f"Non-empty TRAIN ({len(train_x)}), VALIDATION ({len(val_x)}), "
-                    f"and TEST ({len(test_x)}) splits are all required."
-                )
-            }),
-            file=sys.stderr,
+        raise TrainingDatasetError(
+            f"Non-empty TRAIN ({len(train_x)}), VALIDATION ({len(val_x)}), "
+            f"and TEST ({len(test_x)}) splits are all required.", 4,
         )
-        return 4
 
     distinct_train = len(set(train_y))
     if distinct_train < 2:
-        print(
-            json.dumps({"error": "Training split must contain at least 2 distinct ground-truth classes."}),
-            file=sys.stderr,
-        )
-        return 5
+        raise TrainingDatasetError("Training split must contain at least 2 distinct ground-truth classes.", 5)
 
     train_class_counts = [train_y.count(c) for c in range(len(CLASS_LABELS))]
     majority_class_idx = max(range(len(CLASS_LABELS)), key=lambda idx: train_class_counts[idx])
@@ -796,20 +784,35 @@ def main() -> int:
         "test_metrics": test_metrics,
     }
 
-    output_path = Path(args.output_model)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    output_path.write_text(json.dumps(artifact, indent=2), encoding="utf-8")
-
     summary = {
         "ok": True,
         "modelVersion": args.model_version,
-        "artifactPath": str(output_path),
         "algorithm": artifact["algorithm"],
         "selectedHyperparameters": artifact["hyperparameters"],
         "validationMetrics": best_val_metrics,
         "testMetrics": test_metrics,
     }
-    print(json.dumps(summary))
+    return summary, artifact
+
+
+def main() -> int:
+    args = parse_cli_args()
+    dataset_path = Path(args.dataset)
+    if not dataset_path.exists():
+        print(json.dumps({"error": f"Prepared dataset file not found: {dataset_path}"}), file=sys.stderr)
+        return 2
+
+    payload = json.loads(dataset_path.read_text(encoding="utf-8"))
+    try:
+        summary, artifact = train_dataset(payload, args)
+    except TrainingDatasetError as error:
+        print(json.dumps({"error": str(error)}), file=sys.stderr)
+        return error.exit_code
+
+    output_path = Path(args.output_model)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(json.dumps(artifact, indent=2), encoding="utf-8")
+    print(json.dumps({**summary, "artifactPath": str(output_path)}))
     return 0
 
 

@@ -97,6 +97,48 @@ async function runPythonTrainer(args: string[]): Promise<PythonProcessResult> {
   };
 }
 
+async function runBoundTrainer(
+  baseUrl: string,
+  prepared: ReturnType<typeof prepareLeakageFreeDataset>,
+  options: {
+    model_version: string; model_name: string; run_id: string; n_estimators: number;
+    learning_rate: number; max_depth: number; l2_reg: number; min_samples_leaf: number; tune: boolean;
+  },
+  artifactPath: string,
+): Promise<PythonTrainSummary> {
+  const url = new URL(baseUrl);
+  url.pathname = `${url.pathname.replace(/\/$/, '')}/train`;
+  const body = JSON.stringify({
+    dataset: {
+      manifest: { datasetVersionId: prepared.manifest.datasetVersionId },
+      records: prepared.recordsForPython.map(({ label, split, features }) => ({ label, split, features })),
+    },
+    options,
+  });
+  if (Buffer.byteLength(body) > 4_500_000) {
+    throw new Error('The prepared dataset exceeds the hosted training request limit.');
+  }
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body,
+    redirect: 'error',
+    signal: AbortSignal.timeout(240_000),
+  });
+  const data = await response.json().catch(() => null) as {
+    error?: string;
+    summary?: Omit<PythonTrainSummary, 'artifactPath'>;
+    artifact?: { model_version?: string; run_id?: string };
+  } | null;
+  if (!response.ok) throw new Error(data?.error || `The Python training service returned HTTP ${response.status}.`);
+  if (data?.summary?.ok !== true || data.summary.modelVersion !== options.model_version ||
+      data.artifact?.model_version !== options.model_version || data.artifact.run_id !== options.run_id) {
+    throw new Error('The Python training service returned an invalid model artifact.');
+  }
+  fs.writeFileSync(artifactPath, JSON.stringify(data.artifact), 'utf8');
+  return { ...data.summary, artifactPath };
+}
+
 export function normalizeHyperparameters(raw: Partial<TrainingHyperparameters> | undefined): TrainingHyperparameters {
   const num = (v: unknown, def: number, min: number, max: number) => {
     const n = Number(v);
@@ -200,22 +242,35 @@ export async function executeModelTrainingPipeline(params: {
     }
 
     logSystemEvent('INFO', 'MLTrainingPipeline', `Started Python GBDT training run ${runId} (${modelVersion})`);
-    const result = await runPythonTrainer(pyArgs);
+    const pythonServiceUrl = process.env.EDGE_PYTHON_URL?.trim();
+    let summary: PythonTrainSummary;
+    if (pythonServiceUrl) {
+      summary = await runBoundTrainer(pythonServiceUrl, prepared, {
+        model_version: modelVersion,
+        model_name: modelName,
+        run_id: runId,
+        n_estimators: hyper.nEstimators,
+        learning_rate: hyper.learningRate,
+        max_depth: hyper.maxDepth,
+        l2_reg: hyper.l2Regularization,
+        min_samples_leaf: hyper.minSamplesLeaf,
+        tune: hyper.tuneHyperparameters,
+      }, safeModelPath);
+    } else {
+      const result = await runPythonTrainer(pyArgs);
 
-    if (result.code !== 0) {
-      let errMsg = result.stderr.trim() || result.stdout.trim() || `Python trainer exited with code ${result.code}`;
-      try {
-        const parsedErr = JSON.parse(errMsg) as { error?: string };
-        if (parsedErr.error) errMsg = parsedErr.error;
-      } catch {
-        // Use raw stderr string
+      if (result.code !== 0) {
+        let errMsg = result.stderr.trim() || result.stdout.trim() || `Python trainer exited with code ${result.code}`;
+        try {
+          const parsedErr = JSON.parse(errMsg) as { error?: string };
+          if (parsedErr.error) errMsg = parsedErr.error;
+        } catch {
+          // Use raw stderr string
+        }
+        throw new Error(errMsg);
       }
-      failTrainingRun(runId, errMsg);
-      logSystemEvent('ERROR', 'MLTrainingPipeline', `Training run ${runId} failed: ${errMsg}`);
-      throw new Error(errMsg);
+      summary = JSON.parse(result.stdout.trim()) as PythonTrainSummary;
     }
-
-    const summary = JSON.parse(result.stdout.trim()) as PythonTrainSummary;
     const classLabels: GroundTruthClassLabel[] = ['GENUINE_CROSSING', 'STATIONARY_STRAY', 'UNCERTAIN'];
 
     completeTrainingRunSuccess({

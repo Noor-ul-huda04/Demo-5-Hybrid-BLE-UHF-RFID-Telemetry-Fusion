@@ -1,0 +1,33 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "services": {
+    "app": {
+      "root": ".",
+      "framework": "vite",
+      "devCommand": "vite --port $PORT"
+    },
+    "api": {
+      "root": ".",
+      "framework": "express",
+      "entrypoint": "server/vercel.ts",
+      "bindings": [
+        {
+          "type": "service",
+          "service": "edge_python",
+          "format": "url",
+          "env": "EDGE_PYTHON_URL"
+        }
+      ]
+    },
+    "edge_python": {
+      "root": "edge_python",
+      "framework": "fastapi",
+      "entrypoint": "training_api:app"
+    }
+  },
+  "rewrites": [
+    { "source": "/api", "destination": { "service": "api" } },
+    { "source": "/api/(.*)", "destination": { "service": "api" } },
+    { "source": "/(.*)", "destination": { "service": "app" } }
+  ]
+}

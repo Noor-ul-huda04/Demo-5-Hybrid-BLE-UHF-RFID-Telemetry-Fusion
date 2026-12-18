@@ -163,6 +163,8 @@ function AppShell() {
   const [switchingMode, setSwitchingMode] = useState(false);
   const [refreshingLive, setRefreshingLive] = useState(false);
   const dashboardReady = snapshot !== null;
+  const pollsForUpdates = snapshot?.updateTransport === 'polling';
+  const updateStatus = pollsForUpdates ? 'Polling' : wsConnected ? 'Connected' : 'Reconnecting';
 
   const warehouseName = snapshot?.hardwareConfig.warehouseName?.trim() ?? '';
   const [eventSearchSeed, setEventSearchSeed] = useState('');
@@ -273,7 +275,7 @@ function AppShell() {
   }, [dashboardReady]);
 
   useEffect(() => {
-    if (document.querySelector('meta[name="d5-read-only"]')) return;
+    if (!dashboardReady || pollsForUpdates || document.querySelector('meta[name="d5-read-only"]')) return;
     let ws: WebSocket | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let unmounted = false;
@@ -308,7 +310,7 @@ function AppShell() {
       if (reconnectTimer) clearTimeout(reconnectTimer);
       if (ws) ws.close();
     };
-  }, [applySnapshot]);
+  }, [applySnapshot, dashboardReady, pollsForUpdates]);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -652,9 +654,9 @@ function AppShell() {
           <div className="flex items-center justify-between font-semibold text-ink">
             <span>Data mode</span>
             <span
-              title={wsConnected ? 'Updates connected' : 'Reconnecting'}
+              title={`Updates: ${updateStatus}`}
               role="img"
-              aria-label={wsConnected ? 'Updates connected' : 'Reconnecting'}
+              aria-label={`Updates: ${updateStatus}`}
               className={`size-2 rounded-full ${wsConnected ? 'bg-emerald-600' : 'bg-chart-review'}`}
             />
           </div>
@@ -825,7 +827,7 @@ function AppShell() {
 
                     <div className="border-t border-slate-100 pt-2 space-y-1 text-caption text-slate-600">
                       <div>Status: {statusInfo.label}</div>
-                      <div>Updates: {wsConnected ? 'Connected' : 'Reconnecting'}</div>
+                      <div>Updates: {updateStatus}</div>
                       <div>Storage: On this computer</div>
                     </div>
 

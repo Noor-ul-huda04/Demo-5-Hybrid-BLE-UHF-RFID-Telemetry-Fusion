@@ -655,6 +655,7 @@ export interface InventoryChangeBucket {
 }
 
 export interface DashboardSnapshot {
+  updateTransport?: 'polling';
   operatingMode: OperatingMode;
   systemStatus: SystemConnectivityStatus;
   modelVersion: string;

@@ -158,8 +158,13 @@ export function createWarehouseApi(
     });
   });
 
-  app.get('/api/snapshot', (_req, res) => {
-    res.json(telemetryEngine.getSnapshot());
+  app.get('/api/snapshot', async (_req, res, next) => {
+    try {
+      await telemetryEngine.refreshForSnapshotRequest();
+      res.json(telemetryEngine.getSnapshot());
+    } catch (error) {
+      next(error);
+    }
   });
 
   // Operating mode switch (Operator+)

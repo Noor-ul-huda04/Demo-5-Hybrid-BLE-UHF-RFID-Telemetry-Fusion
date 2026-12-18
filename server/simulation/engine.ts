@@ -94,12 +94,15 @@ export class TelemetryEngine {
   private lastHistoryPollAtMs = 0;
   private lastAnomalyKeyTimes = new Map<string, number>();
   private onBroadcast: ((snapshot: DashboardSnapshot) => void) | null = null;
+  private usesRequestPolling = false;
+  private lastSimulationRequestAt = 0;
 
   setBroadcaster(fn: (snapshot: DashboardSnapshot) => void): void {
     this.onBroadcast = fn;
   }
 
-  initialize(): void {
+  initialize({ requestPolling = false } = {}): void {
+    this.usesRequestPolling = requestPolling;
     const cfg = getHardwareConfig();
     seedInitialInventory(false, cfg.operatingMode === 'SIMULATION');
     if (cfg.operatingMode === 'LIVE_HARDWARE') {
@@ -107,8 +110,32 @@ export class TelemetryEngine {
     } else if (!db.prepare("SELECT 1 FROM fusion_predictions WHERE source_mode = 'SIMULATED' LIMIT 1").get()) {
       this.bootstrapRealisticHistory();
     }
-    this.startLoop();
-    void this.syncGatewayAll(true);
+    if (!requestPolling) {
+      this.startLoop();
+      void this.syncGatewayAll(true);
+    }
+  }
+
+  async refreshForSnapshotRequest(): Promise<void> {
+    if (!this.usesRequestPolling) return;
+    const cfg = getHardwareConfig();
+    const now = Date.now();
+    if (cfg.operatingMode === 'SIMULATION') {
+      if (this.simState.running && now - this.lastSimulationRequestAt >= 2800) {
+        this.lastSimulationRequestAt = now;
+        this.tickSimulation();
+      }
+      return;
+    }
+    if (!cfg.gatewayApis?.enabled) return;
+    const latestDue = now - this.lastLatestPollAtMs >= cfg.gatewayApis.pollIntervalMs;
+    const historyDue = now - this.lastHistoryPollAtMs >= cfg.gatewayApis.historyPollIntervalMs;
+    if (historyDue) {
+      await this.syncGatewayAll();
+    } else if (latestDue && !this.isSyncingLatest) {
+      this.lastLatestPollAtMs = now;
+      await this.syncGatewayLatest();
+    }
   }
 
   private bootstrapRealisticHistory(): void {
@@ -1779,6 +1806,7 @@ export class TelemetryEngine {
 
     return {
       operatingMode: config.operatingMode,
+      updateTransport: this.usesRequestPolling ? 'polling' : undefined,
       systemStatus,
       modelVersion: activeModelInfo.modelVersion,
       activeModelStatus: {

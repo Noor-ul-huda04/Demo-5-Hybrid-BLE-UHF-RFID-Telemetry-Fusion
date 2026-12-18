@@ -29,6 +29,14 @@ Industrial AIoT engineering prototype combining passive EPC Gen2 UHF RFID observ
    python3 edge_python/edge_acquisition.py
    ```
 
+## Vercel Services
+
+The [Vercel configuration](vercel.json) routes browser requests to the Vite `app` and routes `/api` and `/api/*` to the Express `api`. The private `edge_python` service runs model training. Vercel injects `EDGE_PYTHON_URL` into Express at runtime. Leave that variable out of project environment settings.
+
+Run `vercel dev --local` to exercise the services together. The API starts with a separate demo database under `.vercel/warehouse-dev` unless you provide `DATA_DIR`. The browser uses HTTP updates for this entry point. The regular `npm run dev` command continues to use local Python and WebSockets. The optional MQTT acquisition script still uses `DEMO5_EDGE_API` to reach the warehouse ingest routes.
+
+Set the project's framework preset to **Services** before deploying this configuration. For a protected Vercel Preview, enable `WAREHOUSE_VERCEL_PREVIEW=1` in the Preview environment. Preview SQLite data, operator accounts, and model artifacts are temporary and can differ between function instances. The production API stays disabled until durable SQL and model artifact storage are implemented.
+
 ## Local Storage
 
 The server stores inventory, telemetry, fusion events, operator accounts and sessions, and warehouse settings in SQLite at `data/demo5_telemetry.db`. Set `DATA_DIR` to use another directory. Sign in with a local email and password. The first local account receives the Admin role. If you use the email of an existing operator during first-run setup, the operator's history stays linked to that account.
