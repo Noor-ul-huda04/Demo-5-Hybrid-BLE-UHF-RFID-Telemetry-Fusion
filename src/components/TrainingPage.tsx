@@ -17,7 +17,7 @@ export const TrainingPage: React.FC<{
   snapshot: DashboardSnapshot;
   onRefreshSnapshot: () => Promise<void>;
 }> = ({ snapshot, onRefreshSnapshot }) => {
-  const { session, authFetch, openAuthModal } = useAuth();
+  const { session, authFetch, openSignIn } = useAuth();
   const [overview, setOverview] = useState<TrainingOverviewSnapshot | null>(null);
   const [loadingOverview, setLoadingOverview] = useState(false);
   const [busyAction, setBusyAction] = useState(false);
@@ -56,7 +56,7 @@ export const TrainingPage: React.FC<{
 
   const handlePrepareDataset = async () => {
     if (!session.authenticated || !session.canTrain) {
-      openAuthModal();
+      openSignIn();
       return;
     }
     setBusyAction(true);
@@ -82,7 +82,7 @@ export const TrainingPage: React.FC<{
 
   const handleStartTraining = async () => {
     if (!session.authenticated || !session.canTrain) {
-      openAuthModal();
+      openSignIn();
       return;
     }
     setBusyAction(true);
@@ -119,7 +119,7 @@ export const TrainingPage: React.FC<{
 
   const handleDeployModel = async (modelVersion: string) => {
     if (!session.authenticated || !session.canDeploy) {
-      openAuthModal();
+      openSignIn();
       return;
     }
     setBusyAction(true);
@@ -146,7 +146,7 @@ export const TrainingPage: React.FC<{
   const handleImportCsvSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!session.authenticated || !session.canLabel) {
-      openAuthModal();
+      openSignIn();
       return;
     }
     if (!csvText.trim()) return;

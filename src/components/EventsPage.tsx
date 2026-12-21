@@ -105,7 +105,7 @@ export const EventsPage: React.FC<{
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
 
-    return snapshot.predictions.filter((p) => {
+    const matching = snapshot.predictions.filter((p) => {
       if (tab === 'VERIFIED' && p.disposition !== 'ACCEPTED') return false;
       if (tab === 'REJECTED' && p.disposition !== 'REJECTED') return false;
       if (tab === 'UNCERTAIN' && p.disposition !== 'REVIEW_REQUIRED') return false;
@@ -129,7 +129,11 @@ export const EventsPage: React.FC<{
         p.bleDeviceId.toLowerCase().includes(q)
       );
     });
-  }, [snapshot.predictions, tab, timeScope, customFrom, customTo, directionFilter, locationFilter, search, isLive, packagesByEpc, totesById]);
+    if (tab !== 'UNCERTAIN') return matching;
+    const priority = new Map(snapshot.exceptions.filter((item) => item.status === 'OPEN')
+      .map((item) => [item.predictionId, item.aiPriorityScore]));
+    return matching.sort((a, b) => (priority.get(b.id) ?? -1) - (priority.get(a.id) ?? -1));
+  }, [snapshot.predictions, snapshot.exceptions, tab, timeScope, customFrom, customTo, directionFilter, locationFilter, search, isLive, packagesByEpc, totesById]);
 
   const exportUrl = useMemo(() => {
     const params = new URLSearchParams({

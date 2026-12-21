@@ -1,4 +1,4 @@
-# Demo 5 — Hybrid BLE + UHF RFID Dock-Door & Aisle Telemetry Fusion Pipeline
+# AI-Enabled DockSense
 
 Industrial AIoT engineering prototype combining passive EPC Gen2 UHF RFID observations, 3-axis IMU BLE beacon telemetry, and dual IR optical gate ground truth through a calibrated Gradient-Boosted Decision Tree (GBDT) sensor fusion pipeline.
 

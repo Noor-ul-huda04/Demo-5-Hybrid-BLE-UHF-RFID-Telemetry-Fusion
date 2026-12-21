@@ -447,7 +447,7 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
       emissiveIntensity: 0.45,
       roughness: 0.3,
     });
-    const rubberWheelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.05, roughness: 0.9 });
+    const rubberWheelMat = new THREE.MeshStandardMaterial({ color: 0x172233, roughness: 0.9 });
 
     // =========================================================================
     // 1. COMPOSITE ALUMINUM DOCK-DOOR PORTAL GANTRY (8 distinct sub-parts)
@@ -576,72 +576,99 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
     // 3. ROLLING CART WITH SIX PAIRED TOTES
     // =========================================================================
     const cartGroup = new THREE.Group();
-    const deckGeo = new THREE.BoxGeometry(0.94, 0.08, 1.24);
+    const cartFrameMat = new THREE.MeshStandardMaterial({ color: 0x1b355f, metalness: 0.3, roughness: 0.5 });
+    const cartShelfMat = new THREE.MeshStandardMaterial({ color: 0x6c87a8, metalness: 0.28, roughness: 0.55 });
+    const cartAccentMat = new THREE.MeshStandardMaterial({ color: 0x38a89b, metalness: 0.15, roughness: 0.55 });
+    const deckGeo = new THREE.BoxGeometry(0.94, 0.065, 1.24);
+    const shelfEndGeo = new THREE.BoxGeometry(0.96, 0.075, 0.035);
+    const shelfSideGeo = new THREE.BoxGeometry(0.035, 0.075, 1.24);
     const cartTierPitch = 0.55;
-    const deck = new THREE.Mesh(deckGeo, darkSteelMat);
-    deck.position.set(0, 0.22, 0);
-    deck.castShadow = true;
-    deck.receiveShadow = true;
+    const deckHeight = 0.22;
+    const tierCount = Math.ceil(CART_TOTE_COUNT / 2);
     const cartInfo = schematicOnly ? { ...CART_INFO, detail: 'Moves inventory through the dock-door lane.' } : CART_INFO;
     const rackInfo = schematicOnly ? { ...RACK_INFO, detail: 'Stores inventory beside the dock-door lane.' } : RACK_INFO;
-    registerInspectable(deck, cartInfo);
-    cartGroup.add(deck);
-    for (let tier = 1; tier < Math.ceil(CART_TOTE_COUNT / 2); tier++) {
-      const shelf = new THREE.Mesh(deckGeo, darkSteelMat);
-      shelf.position.set(0, deck.position.y + tier * cartTierPitch, 0);
-      registerInspectable(shelf, cartInfo);
-      cartGroup.add(shelf);
+
+    for (let tier = 0; tier < tierCount; tier++) {
+      const y = deckHeight + tier * cartTierPitch;
+      const shelf = new THREE.Mesh(deckGeo, cartShelfMat);
+      shelf.position.y = y;
+      shelf.castShadow = true;
+      shelf.receiveShadow = true;
+      const front = new THREE.Mesh(shelfEndGeo, cartAccentMat);
+      const rear = new THREE.Mesh(shelfEndGeo, cartFrameMat);
+      front.position.set(0, y, 0.62);
+      rear.position.set(0, y, -0.62);
+      const left = new THREE.Mesh(shelfSideGeo, cartFrameMat);
+      const right = new THREE.Mesh(shelfSideGeo, cartFrameMat);
+      left.position.set(-0.467, y, 0);
+      right.position.set(0.467, y, 0);
+      for (const part of [shelf, front, rear, left, right]) {
+        registerInspectable(part, cartInfo);
+        cartGroup.add(part);
+      }
     }
-    const railHeight = (Math.ceil(CART_TOTE_COUNT / 2) - 1) * cartTierPitch;
-    const railGeo = new THREE.BoxGeometry(0.035, railHeight, 0.035);
+    const railHeight = (tierCount - 1) * cartTierPitch + 0.09;
+    const railGeo = new THREE.BoxGeometry(0.047, railHeight, 0.047);
     for (const x of [-0.45, 0.45]) {
       for (const z of [-0.6, 0.6]) {
-        const rail = new THREE.Mesh(railGeo, aluminumMat);
-        rail.position.set(x, deck.position.y + railHeight / 2, z);
+        const rail = new THREE.Mesh(railGeo, cartFrameMat);
+        rail.position.set(x, deckHeight + railHeight / 2, z);
+        rail.castShadow = true;
+        registerInspectable(rail, cartInfo);
         cartGroup.add(rail);
       }
     }
 
-    // Push Handle (uprights + crossbar)
-    const handlePostGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.9, 10);
+    // The handle sits behind the trays so the carton and beacon labels stay visible.
+    const handlePostGeo = new THREE.CylinderGeometry(0.022, 0.022, 1.36, 12);
     const hLeft = new THREE.Mesh(handlePostGeo, aluminumMat);
-    hLeft.position.set(-0.38, 0.68, -0.58);
+    hLeft.position.set(-0.39, 0.90, -0.68);
     const hRight = new THREE.Mesh(handlePostGeo, aluminumMat);
-    hRight.position.set(0.38, 0.68, -0.58);
-    const hBar = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.8, 10), darkSteelMat);
+    hRight.position.set(0.39, 0.90, -0.68);
+    const hBar = new THREE.Mesh(new THREE.CylinderGeometry(0.034, 0.034, 0.84, 14), cartAccentMat);
     hBar.rotation.z = Math.PI / 2;
-    hBar.position.set(0, 1.12, -0.58);
+    hBar.position.set(0, 1.58, -0.68);
     for (const part of [hLeft, hRight, hBar]) registerInspectable(part, cartInfo);
     cartGroup.add(hLeft, hRight, hBar);
     addCallout(cartGroup, hBar.position, [-0.63, 0.56, 0.75], CART_INFO.label, structureColor, portalViews);
 
-    // 4 Caster Wheels
-    const wheelMeshes: THREE.Mesh[] = [];
-    const wheelGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.06, 16);
+    const casterWheels: THREE.Group[] = [];
+    const wheelRadius = 0.11;
+    const wheelGeo = new THREE.CylinderGeometry(wheelRadius, wheelRadius, 0.072, 20);
     wheelGeo.rotateZ(Math.PI / 2);
+    const hubGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.09, 16);
+    hubGeo.rotateZ(Math.PI / 2);
+    const mountGeo = new THREE.BoxGeometry(0.12, 0.065, 0.12);
     [
       [-0.39, 0.11, -0.45],
       [0.39, 0.11, -0.45],
       [-0.39, 0.11, 0.45],
       [0.39, 0.11, 0.45],
     ].forEach(([wx, wy, wz]) => {
-      const wheel = new THREE.Mesh(wheelGeo, rubberWheelMat);
-      wheel.position.set(wx, wy, wz);
-      wheel.castShadow = true;
-      registerInspectable(wheel, cartInfo);
-      wheelMeshes.push(wheel);
-      cartGroup.add(wheel);
+      const caster = new THREE.Group();
+      caster.position.set(wx, wy, wz);
+      const tire = new THREE.Mesh(wheelGeo, rubberWheelMat);
+      tire.castShadow = true;
+      const hub = new THREE.Mesh(hubGeo, cartShelfMat);
+      caster.add(tire, hub);
+      const mount = new THREE.Mesh(mountGeo, cartFrameMat);
+      mount.position.set(wx, deckHeight - 0.02, wz);
+      for (const part of [tire, hub, mount]) registerInspectable(part, cartInfo);
+      casterWheels.push(caster);
+      cartGroup.add(caster, mount);
     });
 
     const toteBaseGeo = new THREE.BoxGeometry(0.76, 0.055, 0.5);
     const toteFrontGeo = new THREE.BoxGeometry(0.76, 0.28, 0.034);
     const toteSideGeo = new THREE.BoxGeometry(0.034, 0.28, 0.434);
     const cartonGeo = new THREE.BoxGeometry(0.58, 0.36, 0.4);
+    const cartonTapeGeo = new THREE.BoxGeometry(0.044, 0.004, 0.397);
     const rfidTagGeo = new THREE.PlaneGeometry(0.245, 0.079);
     const blePuckGeo = new THREE.CylinderGeometry(0.063, 0.063, 0.032, 18);
     const bleLedGeo = new THREE.SphereGeometry(0.016, 8, 8);
     const bleImuLabelGeo = new THREE.PlaneGeometry(0.105, 0.034);
     const cartonMat = new THREE.MeshStandardMaterial({ color: 0xd7ac72, roughness: 0.84 });
+    const cartonTapeMat = new THREE.MeshStandardMaterial({ color: 0xf4d6a4, roughness: 0.72 });
     const rfidTagTexture = makeLabelTexture('UHF RFID', '#884600');
     const bleImuTexture = makeLabelTexture('BLE IMU', '#213d82');
     const rfidTagMat = new THREE.MeshBasicMaterial({ map: rfidTagTexture, transparent: true, toneMapped: false });
@@ -666,6 +693,11 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
       const carton = new THREE.Mesh(cartonGeo, cartonMat);
       carton.position.y = 0.055;
       carton.castShadow = true;
+      if (onCart) {
+        const tape = new THREE.Mesh(cartonTapeGeo, cartonTapeMat);
+        tape.position.y = 0.182;
+        carton.add(tape);
+      }
       const tag = new THREE.Mesh(rfidTagGeo, rfidTagMat);
       tag.position.set(-0.15, 0.165, 0.201);
       const puck = new THREE.Mesh(blePuckGeo, blePuckMat);
@@ -851,8 +883,8 @@ export const Warehouse3DScene: React.FC<Warehouse3DSceneProps> = ({
         currentCartZ = THREE.MathUtils.damp(currentCartZ, targetZ, 7, dt);
         cartGroup.position.z = currentCartZ;
         const dz = currentCartZ - previousCartZ;
-        for (const w of wheelMeshes) {
-          w.rotation.x += dz / 0.11;
+        for (const wheel of casterWheels) {
+          wheel.rotation.x += dz / wheelRadius;
         }
       } else {
         currentCartZ = parkedCartZ;

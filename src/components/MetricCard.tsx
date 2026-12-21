@@ -15,6 +15,7 @@ export function MetricCard({
   tone = 'blue',
   detail,
   unavailable = false,
+  chart,
 }: {
   label: string;
   value: string | number;
@@ -22,19 +23,47 @@ export function MetricCard({
   tone?: keyof typeof iconTones;
   detail?: string;
   unavailable?: boolean;
+  chart?: {
+    label: string;
+    values: readonly number[];
+    scale?: number;
+    unit?: string;
+  };
 }) {
+  const chartMax = chart ? Math.max(chart.scale ?? 0, ...chart.values, 0) : 0;
+  const chartDescription = chart
+    ? `${chart.label}: ${chart.values.map((reading) => reading.toLocaleString()).join(', ')}${chart.unit ? ` ${chart.unit}` : ''}`
+    : undefined;
   return (
-    <div className="warehouse-panel warehouse-metric-card min-w-0">
-      <dt className="warehouse-metric-label flex min-h-9 items-center justify-between gap-1.5 sm:gap-2">
-        <span>{label}</span>
-        <span className={`grid size-8 shrink-0 place-items-center rounded-lg sm:size-9 sm:rounded-xl ${iconTones[tone]}`}>
-          <Icon className="size-[1.125rem]" aria-hidden="true" />
+    <div className="warehouse-panel warehouse-metric-card min-w-0" data-tone={tone} data-chart={Boolean(chart?.values.length)}>
+      <dt className="warehouse-metric-label">
+        <span className="min-w-0 text-pretty">{label}</span>
+        <span className={`warehouse-metric-icon ${iconTones[tone]}`}>
+          <Icon className="size-4" aria-hidden="true" />
         </span>
       </dt>
-      <dd className="warehouse-metric mt-2 wrap-anywhere">{typeof value === 'number' ? value.toLocaleString() : value}</dd>
+      <dd className="warehouse-metric wrap-anywhere">{typeof value === 'number' ? value.toLocaleString() : value}</dd>
       {detail && (
-        <dd className={`mt-1 text-caption tabular-nums ${unavailable ? 'font-medium text-red-700' : 'text-slate-600'}`}>
+        <dd className={`warehouse-metric-detail ${unavailable ? 'font-medium text-red-700' : 'text-slate-600'}`}>
           {detail}
+        </dd>
+      )}
+      {chart && chart.values.length > 0 && (
+        <dd className="warehouse-metric-chart">
+          <span className="warehouse-metric-chart-panel" role="img" aria-label={chartDescription} title={chartDescription}>
+            <span className="warehouse-metric-chart-bars" aria-hidden="true">
+              {chart.values.map((reading, index) => (
+                <span key={index} className="warehouse-metric-chart-track">
+                  {reading > 0 && (
+                    <span
+                      className="warehouse-metric-chart-bar"
+                      style={{ height: `${(100 * reading) / chartMax}%` }}
+                    />
+                  )}
+                </span>
+              ))}
+            </span>
+          </span>
         </dd>
       )}
     </div>

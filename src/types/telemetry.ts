@@ -175,6 +175,8 @@ export interface SensorReliabilityReport {
   rfNoiseFloorDbm: number;
   bleMotionAvailable?: boolean;
   bleMappingSource?: 'REGISTERED' | 'CORRELATED' | 'UNPAIRED';
+  evidenceWeights?: { tagReads: number; toteMotion: number; dockGate: number };
+  possibleReflection?: boolean;
   warnings: string[];
 }
 
@@ -325,6 +327,7 @@ export interface HardwareConfig {
     bleMissingThresholdSec: number;
     shockThresholdG: number;
     tempDeviationThresholdC: number;
+    temperatureWarningLimitC?: number | null;
     rfNoiseFloorDbm: number;
   };
 }
@@ -654,8 +657,24 @@ export interface InventoryChangeBucket {
   totes: Array<{ toteId: string; added: number; moved: number }>;
 }
 
+export interface WarehouseMonitoring {
+  sensors?: Array<{ deviceId: string; name: string; status: 'READY' | 'INTERMITTENT' | 'MISSING' | 'WAITING'; freshBeacons?: number; knownBeacons?: number }>;
+  movement?: Array<{ toteId: string; state: 'MOVING' | 'STATIONARY' | 'UNCLEAR' }>;
+  readPattern: {
+    status: 'COLLECTING' | 'STABLE' | 'CHANGED';
+    antennaId?: AntennaId;
+    changePoints?: number;
+  };
+  temperature: {
+    monitoredTotes: number;
+    warnings: Array<{ toteId: string; temperatureC: number; warningLevelC: number; minutesToWarning: number }>;
+  };
+  possibleCrossings: Array<{ toteId: string; epc: string; observedAt: string }>;
+}
+
 export interface DashboardSnapshot {
   updateTransport?: 'polling';
+  monitoring?: WarehouseMonitoring;
   operatingMode: OperatingMode;
   systemStatus: SystemConnectivityStatus;
   modelVersion: string;

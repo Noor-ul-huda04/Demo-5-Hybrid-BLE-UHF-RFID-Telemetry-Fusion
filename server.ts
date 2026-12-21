@@ -329,6 +329,11 @@ export function createWarehouseApi(
       0.5,
       50
     );
+    const warningLimit = nextSys.temperatureWarningLimitC;
+    nextSys.temperatureWarningLimitC = warningLimit == null ? null
+      : typeof warningLimit === 'number' && Number.isFinite(warningLimit)
+        ? Math.min(100, Math.max(-80, warningLimit))
+        : current.systemSettings.temperatureWarningLimitC ?? null;
     nextSys.rfNoiseFloorDbm = numOr(nextSys.rfNoiseFloorDbm, current.systemSettings.rfNoiseFloorDbm, -110, -30);
 
     const updated: HardwareConfig = {

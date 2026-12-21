@@ -28,6 +28,7 @@
   "rewrites": [
     { "source": "/api", "destination": { "service": "api" } },
     { "source": "/api/(.*)", "destination": { "service": "api" } },
+    { "source": "/login", "destination": { "service": "app", "path": "/" } },
     { "source": "/(.*)", "destination": { "service": "app" } }
   ]
 }

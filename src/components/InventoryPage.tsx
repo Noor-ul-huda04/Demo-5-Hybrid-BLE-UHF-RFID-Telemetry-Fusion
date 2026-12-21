@@ -143,13 +143,16 @@ export const InventoryPage: React.FC<{
     }
     return [...ids].sort();
   }, [showToteForm, isLiveForm, snapshot.liveGateway, snapshot.totes, editingTote?.toteId]);
+  const movementByTote = new Map(snapshot.monitoring?.movement?.map(({ toteId, state }) => [toteId, state]));
   const movement = (t: ToteRecord) => {
-    if (isLive) return getLiveToteMotion(snapshot, t.bleDeviceId);
-    const b = snapshot.bleBeacons.find((x) => x.toteId === t.toteId);
-    const motionAvailable = b && b.hasImu !== false && b.connectionStatus === 'CONNECTED';
-    return t.zoneRole === 'MOVING_CART' || t.handlingStatus === 'IN_TRANSIT' || (motionAvailable && b.motionEnergy > 0.14)
-      ? 'Moving'
-      : 'Stationary';
+    const state = movementByTote.get(t.toteId);
+    if (state === 'MOVING') return 'Moving';
+    if (state === 'STATIONARY') return 'Stationary';
+    if (isLive) {
+      const reading = getLiveToteMotion(snapshot, t.bleDeviceId);
+      return state === 'UNCLEAR' && reading === 'Stationary' ? 'Checking movement' : reading;
+    }
+    return 'Checking movement';
   };
   const locationLabel = (tote: ToteRecord) => isLive && !displayId(tote) && !tote.lastVerifiedCrossingAt
     ? 'Unknown'

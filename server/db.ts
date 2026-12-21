@@ -194,6 +194,24 @@ export function initSchema(): void {
       source_mode TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS temperature_samples (
+      source_mode TEXT NOT NULL,
+      ble_device_id TEXT NOT NULL,
+      timestamp TEXT NOT NULL,
+      temperature_c REAL NOT NULL,
+      PRIMARY KEY (source_mode, ble_device_id, timestamp)
+    );
+    CREATE INDEX IF NOT EXISTS idx_temperature_samples_source_time
+      ON temperature_samples(source_mode, timestamp DESC);
+    CREATE TABLE IF NOT EXISTS motion_samples (
+      source_mode TEXT NOT NULL,
+      ble_device_id TEXT NOT NULL,
+      timestamp TEXT NOT NULL,
+      motion_energy REAL NOT NULL,
+      PRIMARY KEY (source_mode, ble_device_id, timestamp)
+    );
+    CREATE INDEX IF NOT EXISTS idx_motion_samples_source_time ON motion_samples(source_mode, timestamp DESC);
+
     CREATE TABLE IF NOT EXISTS ir_events (
       id TEXT PRIMARY KEY,
       timestamp TEXT NOT NULL,
@@ -486,7 +504,7 @@ export function seedDefaultNotificationRules(): void {
       'RULE-GATEWAY-OFFLINE',
       'GATEWAY_OFFLINE',
       'Hardware Gateway Offline',
-      'Trigger critical alert in Live Hardware mode when RFID reader or BLE gateway drops offline.',
+      'Alert when a reader, gateway, or dock gate stops reporting in the current mode.',
       1,
       5,
       'CRITICAL',
@@ -513,6 +531,11 @@ export function seedDefaultNotificationRules(): void {
   for (const d of defaults) {
     stmt.run(d[0], d[1], d[2], d[3], d[4], d[5], d[6], nowIso);
   }
+  db.prepare(`
+    UPDATE notification_rules SET description = ?
+    WHERE rule_type = 'GATEWAY_OFFLINE' AND description = ?
+  `).run('Alert when a reader, gateway, or dock gate stops reporting in the current mode.',
+    'Trigger critical alert in Live Hardware mode when RFID reader or BLE gateway drops offline.');
 }
 
 export const DEFAULT_HARDWARE_CONFIG: HardwareConfig = {
@@ -563,6 +586,7 @@ export const DEFAULT_HARDWARE_CONFIG: HardwareConfig = {
     bleMissingThresholdSec: 12,
     shockThresholdG: 2.35,
     tempDeviationThresholdC: 3.5,
+    temperatureWarningLimitC: null,
     rfNoiseFloorDbm: -79,
   },
 };
@@ -597,6 +621,8 @@ export function seedInitialInventory(forceReset = false, includeDemoInventory = 
       DELETE FROM ir_events WHERE source_mode = 'SIMULATED';
       DELETE FROM rfid_observations WHERE source_mode = 'SIMULATED';
       DELETE FROM ble_telemetry_history WHERE source_mode = 'SIMULATED';
+      DELETE FROM temperature_samples WHERE source_mode = 'SIMULATED';
+      DELETE FROM motion_samples WHERE source_mode = 'SIMULATED';
       DELETE FROM ble_beacons WHERE source_mode = 'SIMULATED';
       DELETE FROM totes WHERE source_mode = 'SIMULATED';
       DELETE FROM inventory_change_buckets WHERE source_mode = 'SIMULATED';

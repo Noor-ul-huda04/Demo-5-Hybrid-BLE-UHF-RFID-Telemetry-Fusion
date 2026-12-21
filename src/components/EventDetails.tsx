@@ -33,6 +33,8 @@ export function EventDetails({
   const { features, reliability } = event;
   const hasMotion = reliability.bleMotionAvailable !== false && features.blePacketFreshnessSec < 999;
   const gateAvailable = reliability.irAvailabilityScore === 1;
+  const possibleReflections = reliability.possibleReflection ?? (features.antennaDiversity > 1 &&
+    reliability.warnings.some((warning) => warning.includes('multipath')));
   const observedAt = new Date(event.timestamp);
   const timeLabel = Number.isNaN(observedAt.getTime()) ? event.timestamp : observedAt.toLocaleTimeString([], { hour12: false });
   const sensorRows = [
@@ -42,6 +44,7 @@ export function EventDetails({
       reading: features.readCount > 0 ? `${features.readCount.toLocaleString()} ${features.readCount === 1 ? 'read' : 'reads'} · ${features.rssiMeanDbm} dBm` : 'No RFID reads',
       quality: features.readCount > 0 ? reliability.rfEvidenceScore ?? reliability.rssiStability : null,
       qualityLabel: reliability.rfEvidenceScore === undefined ? 'stability' : 'signal quality',
+      weight: reliability.evidenceWeights?.tagReads,
     },
     {
       label: 'BLE motion',
@@ -49,12 +52,14 @@ export function EventDetails({
       reading: hasMotion ? `${features.bleMotionEnergy > 0.12 ? 'Moving' : 'Stationary'} · ${features.bleMotionEnergy.toFixed(2)} g` : 'Motion data unavailable',
       quality: hasMotion ? reliability.bleFreshnessScore : null,
       qualityLabel: 'freshness',
+      weight: reliability.evidenceWeights?.toteMotion,
     },
     {
       label: 'IR gate',
       icon: DoorOpen,
       reading: !gateAvailable ? 'Gate data unavailable' : features.irGateConfirmed > 0 ? 'Passage detected' : 'No passage recorded',
       quality: null,
+      weight: reliability.evidenceWeights?.dockGate,
     },
   ];
 
@@ -109,6 +114,7 @@ export function EventDetails({
           <dd className="mt-1 space-y-1.5">
             <p className="text-sm font-semibold text-ink">{decisionReason(event)}</p>
             <p className="text-caption leading-relaxed text-slate-600">{decisionReasonDetail(event)}</p>
+            {possibleReflections && <p className="text-caption text-slate-600">The tag signal may have reflected off nearby surfaces.</p>}
           </dd>
         </div>
         <div className="rounded-xl border border-outline bg-canvas px-4 py-3">
@@ -124,7 +130,7 @@ export function EventDetails({
       <div className="overflow-hidden rounded-xl border border-outline">
         <h3 className="border-b border-outline px-4 py-2.5 text-sm font-semibold text-ink">Sensor readings</h3>
         <ul className="divide-y divide-outline">
-          {sensorRows.map(({ label, icon: Icon, reading, quality, qualityLabel }) => (
+          {sensorRows.map(({ label, icon: Icon, reading, quality, qualityLabel, weight }) => (
             <li key={label} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 text-caption">
               <span className="inline-flex items-center gap-2 font-semibold text-ink">
                 <Icon className="size-4 shrink-0 text-slate-600" aria-hidden="true" />{label}
@@ -133,6 +139,12 @@ export function EventDetails({
                 {reading}
                 {quality !== null && (
                   <span className="rounded-md bg-inset px-1.5 py-0.5 text-slate-600">{formatPercent(quality * 100)} {qualityLabel}</span>
+                )}
+                {weight !== undefined && (
+                  <span className="rounded-md bg-accent-tint px-1.5 py-0.5 text-action"
+                    title="Share of the sensor evidence check">
+                    {weight > 0 ? `${Math.round(weight * 100)}% of evidence` : 'Unavailable for this check'}
+                  </span>
                 )}
               </span>
             </li>

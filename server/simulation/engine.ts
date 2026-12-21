@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { apertureGatewayClient } from '../hardware/gatewayClient.ts';
 import { visibleToteId } from '../../src/lib/liveRfid.ts';
+import { buildWarehouseMonitoring, recordMotionSample, recordTemperatureSample } from '../ai/warehouseMonitoring.ts';
 import {
   buildReadQualityForecasts,
   classifyFusionEvent,
@@ -379,10 +380,18 @@ export class TelemetryEngine {
 
     // 2. Deduplicate and upsert live BLE beacons (prioritizing KSensor IMU + Type 8 Env beacons)
     const beaconByDmac = new Map<string, LiveBleBeaconRecord>();
+    const temperatureByDmac = new Map<string, LiveBleBeaconRecord>();
     for (const b of bleBeacons) {
       const prev = beaconByDmac.get(b.dmac);
-      if (!prev || (b.hasImu && !prev.hasImu) || (b.hasTemp && !prev.hasTemp)) {
+      const priority = b.hasImu ? 2 : b.hasTemp ? 1 : 0;
+      const previousPriority = prev?.hasImu ? 2 : prev?.hasTemp ? 1 : 0;
+      if (!prev || priority > previousPriority ||
+          (priority === previousPriority && Date.parse(b.time) > Date.parse(prev.time))) {
         beaconByDmac.set(b.dmac, b);
+      }
+      if (b.hasTemp && b.tempC !== null && Number.isFinite(b.tempC) && Number.isFinite(Date.parse(b.time))) {
+        const previous = temperatureByDmac.get(b.dmac);
+        if (!previous || Date.parse(b.time) > Date.parse(previous.time)) temperatureByDmac.set(b.dmac, b);
       }
     }
 
@@ -436,6 +445,12 @@ export class TelemetryEngine {
       for (const t of allLiveTotesAfterUhf) {
         if (t.bleDeviceId) toteByBleMap.set(t.bleDeviceId.toUpperCase(), t);
       }
+      for (const reading of bleBeacons) {
+        const tote = toteByBleMap.get(reading.dmac);
+        if (!tote) continue;
+        if (reading.hasTemp) recordTemperatureSample('LIVE_HARDWARE', tote.bleDeviceId, reading.time, reading.tempC);
+        if (reading.hasImu) recordMotionSample('LIVE_HARDWARE', tote.bleDeviceId, reading.time, reading.motionEnergy);
+      }
       for (const b of beaconByDmac.values()) {
         const targetTote = toteByBleMap.get(b.dmac);
         if (!targetTote) continue;
@@ -443,6 +458,7 @@ export class TelemetryEngine {
         const parsedTs = Date.parse(b.time);
         if (!Number.isFinite(parsedTs)) continue;
         const packetIso = new Date(parsedTs).toISOString();
+        const temperatureReading = temperatureByDmac.get(b.dmac);
         const freshnessSec = Math.max(0, Number(((Date.now() - parsedTs) / 1000).toFixed(1)));
         const bleConnStatus: 'CONNECTED' | 'STALE' | 'DISCONNECTED' =
           freshnessSec > cfg.systemSettings.bleMissingThresholdSec
@@ -465,10 +481,10 @@ export class TelemetryEngine {
           lastPacketAt: packetIso,
           packetFreshnessSec: freshnessSec,
           connectionStatus: bleConnStatus,
-          supportsTempHumidity: b.hasTemp,
-          externalTempC: b.tempC,
-          externalHumidityPct: b.humidityPct,
-          tempBaselineC: b.tempC !== null ? Number(b.tempC.toFixed(1)) : null,
+          supportsTempHumidity: Boolean(temperatureReading),
+          externalTempC: temperatureReading?.tempC ?? null,
+          externalHumidityPct: temperatureReading?.humidityPct ?? null,
+          tempBaselineC: temperatureReading?.tempC ?? null,
           tempGradientCPerMin: null,
           shockPeakG: b.hasImu && b.magG !== null ? b.magG : 0,
         });
@@ -839,6 +855,8 @@ export class TelemetryEngine {
         0,
         b.bleDeviceId
       );
+      if (b.supportsTempHumidity) recordTemperatureSample('SIMULATED', b.bleDeviceId, nowIso, nextTemp);
+      recordMotionSample('SIMULATED', b.bleDeviceId, nowIso, motionEnergy);
     }
   }
 
@@ -1492,6 +1510,8 @@ export class TelemetryEngine {
       Number(mag.toFixed(2)),
       beacon.bleDeviceId
     );
+    recordTemperatureSample('LIVE_HARDWARE', beacon.bleDeviceId, pkt.timestamp, pkt.externalTempC);
+    recordMotionSample('LIVE_HARDWARE', beacon.bleDeviceId, pkt.timestamp, motionEnergy);
 
     db.prepare(`
       UPDATE hardware_devices
@@ -1562,10 +1582,14 @@ export class TelemetryEngine {
     const rfidObservations = getRecentRfidObservations(140, activeSource);
     const irEvents = getRecentIrEvents(50, activeSource);
     const predictions = getRecentPredictions(160, activeSource);
+    const hardwareDevices = getHardwareDevices().filter((device) => device.sourceMode === activeSource);
+    const monitoring = buildWarehouseMonitoring({
+      sourceMode: activeSource, now: generatedAt.getTime(), config, totes, beacons: bleBeacons,
+      observations: rfidObservations, predictions, devices: hardwareDevices,
+    });
     const anomalies = getRecentAnomalies(50, activeSource);
     const exceptions = getExceptions(80, activeSource);
     const inspections = getInspections(120, activeSource);
-    const hardwareDevices = getHardwareDevices().filter((device) => device.sourceMode === activeSource);
     const operatorActions = getOperatorActions(40);
     const systemLogs = getSystemLogs(50);
 
@@ -1766,10 +1790,11 @@ export class TelemetryEngine {
           message = `Live UHF RSSI distribution shifted (PSI ${driftSummary.rssiDrift.psi} >= ${rule.thresholdValue}, shift ${driftSummary.rssiDrift.shiftDbm ?? 0} dBm).`;
         }
       } else if (rule.ruleType === 'GATEWAY_OFFLINE') {
-        if (config.operatingMode === 'LIVE_HARDWARE' && (systemStatus === 'OFFLINE' || systemStatus === 'DEGRADED')) {
-          measuredValue = systemStatus === 'OFFLINE' ? 2 : 1;
-          title = `Live Gateway ${systemStatus}`;
-          message = `Hardware connectivity is ${systemStatus} (RFID: ${liveGateway.rfidServiceStatus}, BLE: ${liveGateway.bleServiceStatus}).`;
+        const missing = monitoring.sensors?.filter((sensor) => sensor.status === 'MISSING') ?? [];
+        if (missing.length > 0 && missing.length >= rule.thresholdValue) {
+          measuredValue = missing.length;
+          title = missing.length === 1 ? `${missing[0].name} stopped reporting` : `${missing.length} devices stopped reporting`;
+          message = `Check the connection for ${missing.map(({ name }) => name).join(', ')}.`;
         }
       } else if (rule.ruleType === 'OVERRIDE_RATE_HIGH') {
         if (
@@ -1848,6 +1873,7 @@ export class TelemetryEngine {
       irEvents,
       predictions,
       decisionActivity,
+      monitoring,
       readQualityForecasts,
       anomalies,
       exceptions,

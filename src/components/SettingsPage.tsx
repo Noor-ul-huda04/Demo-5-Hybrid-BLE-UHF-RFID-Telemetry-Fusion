@@ -82,7 +82,7 @@ export const SettingsPage: React.FC<{
   onNavigate,
   onRefreshSnapshot,
 }) => {
-  const { session, authFetch, openAuthModal, previewRole, setPreviewRole } = useAuth();
+  const { session, authFetch, openSignIn, previewRole, setPreviewRole } = useAuth();
   const tab = canManageSettings || requestedTab === 'ALERTS' ? requestedTab : null;
   const [config, setConfig] = useState<HardwareConfig>(snapshot.hardwareConfig);
   const [warehouseDraft, setWarehouseDraft] = useState<string | null>(null);
@@ -109,7 +109,7 @@ export const SettingsPage: React.FC<{
     setConnectionError(null);
     try {
       const response = await authFetch('/api/gateway/test', { method: 'POST' });
-      if (response.status === 401) openAuthModal();
+      if (response.status === 401) openSignIn();
       if (!response.ok) {
         setConnectionError(response.status === 403
           ? 'An administrator account is required to test connections.'
@@ -176,7 +176,7 @@ export const SettingsPage: React.FC<{
 
   const handleSetAiPolicy = async (policy: 'ACTIVE_TRAINED' | 'SAFE_ABSTENTION') => {
     if (!session.authenticated || !session.canDeploy) {
-      openAuthModal();
+      openSignIn();
       return;
     }
     setAiActionBusy(true);
@@ -221,7 +221,7 @@ export const SettingsPage: React.FC<{
 
   const handleTrainModel = async (activate: boolean) => {
     if (!session.authenticated || !(activate ? session.canDeploy : session.canTrain)) {
-      openAuthModal();
+      openSignIn();
       return;
     }
     setAiActionBusy(true);
@@ -340,7 +340,7 @@ export const SettingsPage: React.FC<{
           {session.authenticated && session.role === 'ADMIN' && previewRole ? (
             <button type="button" className="warehouse-secondary" onClick={() => setPreviewRole(null)}>Exit role preview</button>
           ) : (
-            <button type="button" className="warehouse-secondary" onClick={openAuthModal}>
+            <button type="button" className="warehouse-secondary" onClick={openSignIn}>
               {session.authenticated ? 'Switch account' : 'Sign in'}
             </button>
           )}
@@ -647,6 +647,26 @@ export const SettingsPage: React.FC<{
                 />
               </div>
               <div>
+                <label htmlFor="temperature-warning-limit" className="block font-medium text-slate-700 mb-1">Maximum tote temperature (°C)</label>
+                <input
+                  id="temperature-warning-limit"
+                  type="number"
+                  step="0.5"
+                  min={-80}
+                  max={100}
+                  value={config.systemSettings.temperatureWarningLimitC ?? ''}
+                  onChange={(e) => setConfig({
+                    ...config,
+                    systemSettings: {
+                      ...config.systemSettings,
+                      temperatureWarningLimitC: e.target.value === '' ? null : e.target.valueAsNumber,
+                    },
+                  })}
+                  placeholder="Use the tote’s usual range"
+                  className="warehouse-field w-full"
+                />
+              </div>
+              <div>
                 <label className="block font-medium text-slate-700 mb-1">BLE reading age limit (s)</label>
                 <input
                   type="number"
@@ -908,7 +928,7 @@ export const SettingsPage: React.FC<{
             </div>
             <button
               type="button"
-              onClick={openAuthModal}
+              onClick={openSignIn}
               className="px-3.5 py-1.5 rounded-lg bg-action text-white font-medium hover:bg-action-hover"
             >
               {session.authenticated ? 'Switch Account' : 'Sign In'}

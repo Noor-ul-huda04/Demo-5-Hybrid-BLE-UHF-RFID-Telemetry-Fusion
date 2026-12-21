@@ -7,9 +7,9 @@ interface AuthContextValue {
   effectiveRole: UserRole;
   previewRole: UserRole | null;
   setPreviewRole: (role: UserRole | null) => void;
-  authModalOpen: boolean;
-  openAuthModal: () => void;
-  closeAuthModal: () => void;
+  signInOpen: boolean;
+  openSignIn: () => void;
+  closeSignIn: () => void;
   signInLocal: (params: {
     email: string;
     password: string;
@@ -43,6 +43,8 @@ function normalizeUiRole(role: MlOperatorRole | undefined): UserRole {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+const SIGN_IN_PATH = '/login';
+const isSignInPath = () => window.location.pathname.replace(/\/$/, '') === SIGN_IN_PATH;
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   // In-memory only: never persisted to localStorage or sessionStorage
@@ -51,9 +53,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   localTokenRef.current = localToken;
 
   const [session, setSession] = useState<MlAuthSessionInfo>(DEFAULT_SESSION);
-  const [hasLocalOperators, setHasLocalOperators] = useState(false);
+  const [hasLocalOperators, setHasLocalOperators] = useState(true);
   const [previewRole, setPreviewRole] = useState<UserRole | null>(null);
-  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [signInOpen, setSignInOpen] = useState(isSignInPath);
+
+  useEffect(() => {
+    const syncLocation = () => setSignInOpen(isSignInPath());
+    window.addEventListener('popstate', syncLocation);
+    return () => window.removeEventListener('popstate', syncLocation);
+  }, []);
+
+  const openSignIn = useCallback(() => {
+    if (!isSignInPath()) window.history.pushState({ dockSenseSignIn: true }, '', SIGN_IN_PATH);
+    setSignInOpen(true);
+  }, []);
+
+  const closeSignIn = useCallback(() => {
+    if (!isSignInPath()) return;
+    if (window.history.state?.dockSenseSignIn) {
+      window.history.back();
+    } else {
+      window.history.replaceState(null, '', '/');
+      setSignInOpen(false);
+    }
+  }, []);
 
   const getAuthHeaders = useCallback(async (): Promise<Record<string, string>> => {
     const activeLocal = localTokenRef.current;
@@ -114,7 +137,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setLocalToken(data.token);
       setSession(data.session);
       setHasLocalOperators(true);
-      setAuthModalOpen(false);
       return data.session;
     },
     []
@@ -162,7 +184,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           // Response may not be JSON
         }
         if (res.status === 401) {
-          setAuthModalOpen(true);
+          openSignIn();
         }
         throw new Error(message);
       }
@@ -180,7 +202,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       anchor.remove();
       setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
     },
-    [authFetch]
+    [authFetch, openSignIn]
   );
 
   const effectiveRole: UserRole = useMemo(() => {
@@ -196,9 +218,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     effectiveRole,
     previewRole,
     setPreviewRole,
-    authModalOpen,
-    openAuthModal: () => setAuthModalOpen(true),
-    closeAuthModal: () => setAuthModalOpen(false),
+    signInOpen,
+    openSignIn,
+    closeSignIn,
     signInLocal,
     signOutAll,
     refreshSession,

@@ -4,6 +4,7 @@ import type { DashboardSnapshot } from '../types/telemetry.ts';
 import { DecisionTrendChart } from './DecisionTrendChart.tsx';
 import { AntennaReadsChart } from './AntennaReadsChart.tsx';
 import { AnalyticsBreakdownChart } from './AnalyticsBreakdownChart.tsx';
+import { WarehouseMonitoringCard } from './WarehouseMonitoringCard.tsx';
 import { buildAnalyticsBreakdowns, buildRecentDecisionActivity, summarizeFusionDecisions } from '../lib/fusionMetrics.ts';
 import { registeredToteIds } from '../lib/liveRfid.ts';
 
@@ -162,6 +163,7 @@ export const AnalyticsPage: React.FC<{
       </div>
 
       {exportError && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-xs text-red-700">{exportError}</p>}
+      {snapshot.monitoring && <WarehouseMonitoringCard monitoring={snapshot.monitoring} totes={snapshot.totes} />}
 
       {totalPreds === 0 ? (
         <>

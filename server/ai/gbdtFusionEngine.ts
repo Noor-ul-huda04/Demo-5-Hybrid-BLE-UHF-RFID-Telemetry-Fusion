@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { getActiveDeployedModelRecord } from '../ml/trainingDb.ts';
 import { DEFAULT_GBDT_MODEL } from './defaultGbdtModel.ts';
+import { getNormalToteTemperature } from './warehouseMonitoring.ts';
 import type {
   AnalyticsSummary,
   BleBeaconState,
@@ -291,21 +292,27 @@ export function evaluateSensorReliability(params: {
   // Keep the conservative single-read stability estimate, while letting weak RF evidence lower its contribution.
   const rfMargin = meanRssi === null ? null : Math.max(0, Math.min(1, (meanRssi - rfNoiseFloorDbm) / 20));
   const rfEvidenceScore = rfMargin === null ? rssiStability : rssiStability * (0.5 + 0.5 * rfMargin);
-  const rawScore =
-    0.22 * rfEvidenceScore +
-    0.26 * bleFreshnessScore +
-    0.22 * gatewayConnectivityScore +
-    0.15 * epcBleMappingScore +
-    0.15 * irAvailabilityScore -
-    0.25 * bleMissingPenalty;
-
-  const overallScore = Number(Math.max(0.15, Math.min(0.99, rawScore)).toFixed(3));
   const bleMotionAvailable =
     gatewayConnected &&
     bleBeacon !== undefined &&
     bleHasImu &&
-    bleBeacon.connectionStatus !== 'MISSING' &&
-    bleBeacon.connectionStatus !== 'DISCONNECTED';
+    bleBeacon.connectionStatus === 'CONNECTED' &&
+    Number.isFinite(bleBeacon.packetFreshnessSec) &&
+    bleBeacon.packetFreshnessSec >= 0 &&
+    bleBeacon.packetFreshnessSec <= config.systemSettings.bleStaleThresholdSec;
+  const hasTagReads = rssis.length > 0;
+  const receptionQuality = bleMotionAvailable
+    ? bleFreshnessScore * epcBleMappingScore / (1 + Math.max(0, bleBeacon.missingPacketStreak ?? 0) * 0.15)
+    : 0;
+  const tagSupport = hasTagReads ? 0.34 * rfEvidenceScore : 0;
+  const motionSupport = 0.46 * receptionQuality;
+  const gateSupport = irAvailable ? 0.20 : 0;
+  const support = tagSupport + motionSupport + gateSupport;
+  const coverage = (hasTagReads ? 0.34 : 0) + (bleMotionAvailable ? 0.46 : 0) + gateSupport;
+  const rawScore = coverage > 0
+    ? (support / coverage) * (0.45 + 0.55 * coverage) - 0.20 * bleMissingPenalty
+    : 0;
+  const overallScore = Number(Math.max(0.15, Math.min(0.99, rawScore)).toFixed(3));
 
   return {
     overallScore,
@@ -319,6 +326,11 @@ export function evaluateSensorReliability(params: {
     rfNoiseFloorDbm,
     bleMotionAvailable,
     bleMappingSource,
+    evidenceWeights: support > 0 ? {
+      tagReads: tagSupport / support,
+      toteMotion: motionSupport / support,
+      dockGate: gateSupport / support,
+    } : undefined,
     warnings,
   };
 }
@@ -386,6 +398,10 @@ export function classifyFusionEvent(params: {
   const epcBleMappingConfidence = reliability.epcBleMappingScore;
 
   const irGateConfirmed = irAvailable && irEvent?.passageConfirmed ? 1.0 : 0.0;
+  const possibleReflection = antennaDiversity > 1 && irGateConfirmed === 0 &&
+    (reliability.warnings.some((warning) => warning.includes('multipath')) ||
+      (bleMotionAvailable && bleMotionEnergy <= 0.14 && !(hasEntry && hasExit)));
+  reliability.possibleReflection = possibleReflection;
   const irDirectionScore =
     irAvailable && irEvent && (irEvent.direction === 'INBOUND' || irEvent.direction === 'OUTBOUND') ? 1.0 : 0.0;
 
@@ -516,9 +532,12 @@ export function classifyFusionEvent(params: {
   }
 
   let disposition: FusionPrediction['disposition'] = 'REVIEW_REQUIRED';
+  const corroboratedCrossing = irGateConfirmed > 0 || (bleMotionAvailable && bleMotionEnergy > 0.14 && hasEntry && hasExit);
   if (
     activeArtifact &&
     predictedClass === 'GENUINE_CROSSING' &&
+    corroboratedCrossing &&
+    !possibleReflection &&
     calibratedConfidence >= config.systemSettings.confidenceAcceptThreshold
   ) {
     disposition = 'ACCEPTED';
@@ -572,6 +591,8 @@ export function classifyFusionEvent(params: {
     explanation = `The model predicted a crossing (${direction}) and the event met the acceptance threshold.`;
   } else if (disposition === 'REJECTED') {
     explanation = 'The model predicted a stationary read and the event met the rejection threshold.';
+  } else if (possibleReflection) {
+    explanation = 'The tag signal may have reflected off nearby surfaces. Check the tote before confirming this crossing.';
   } else if (modelClass !== 'UNCERTAIN') {
     const outcome = modelClass === 'GENUINE_CROSSING' ? 'a crossing' : 'a stationary read';
     explanation = `The model predicted ${outcome}. The event requires review because the sensor evidence or decision confidence did not meet the applicable threshold.`;
@@ -696,30 +717,37 @@ export function evaluateTempAndShockAnomalies(params: {
 }): TempShockAnomaly[] {
   const { bleBeacons, config, sourceMode } = params;
   const detected: TempShockAnomaly[] = [];
-  const nowIso = new Date().toISOString();
+  const now = Date.now();
+  const nowIso = new Date(now).toISOString();
 
   for (const b of bleBeacons) {
-    if (b.connectionStatus === 'MISSING' || b.connectionStatus === 'DISCONNECTED') continue;
+    if (b.connectionStatus !== 'CONNECTED') continue;
 
     // External temperature check (only when beacon physically supports temp/humidity)
-    if (b.supportsTempHumidity && b.externalTempC !== null && b.tempBaselineC !== null) {
-      const deltaC = b.externalTempC - b.tempBaselineC;
+    if (b.supportsTempHumidity && b.externalTempC !== null) {
+      const baselineC = getNormalToteTemperature(b, sourceMode, now, config.systemSettings.tempDeviationThresholdC);
+      const limitC = config.systemSettings.temperatureWarningLimitC;
+      const overLimit = limitC != null && b.externalTempC >= limitC;
+      const referenceC = overLimit ? limitC : baselineC;
+      const deltaC = referenceC === null ? 0 : b.externalTempC - referenceC;
       const absDelta = Math.abs(deltaC);
-      if (absDelta >= config.systemSettings.tempDeviationThresholdC) {
-        const score = Number(Math.min(0.99, absDelta / 10).toFixed(3));
+      if (referenceC !== null && (overLimit || absDelta >= config.systemSettings.tempDeviationThresholdC)) {
+        const score = Number(Math.min(0.99, overLimit ? Math.max(0.5, absDelta / 10) : absDelta / 10).toFixed(3));
         detected.push({
           id: `ANM-TMP-${b.toteId}-${Date.now()}`,
           timestamp: nowIso,
           toteId: b.toteId,
           bleDeviceId: b.bleDeviceId,
           anomalyType: Math.abs(b.tempGradientCPerMin ?? 0) >= 1.0 ? 'TEMP_GRADIENT' : 'TEMP_EXCURSION',
-          severity: absDelta >= 7 ? 'CRITICAL' : absDelta >= 5 ? 'HIGH' : 'MEDIUM',
+          severity: absDelta >= 7 ? 'CRITICAL' : overLimit || absDelta >= 5 ? 'HIGH' : 'MEDIUM',
           anomalyScore: score,
           measuredValue: Number(b.externalTempC.toFixed(1)),
-          baselineValue: Number(b.tempBaselineC.toFixed(1)),
+          baselineValue: Number(referenceC.toFixed(1)),
           unit: '°C',
           measurementScope: 'EXTERNAL_TOTE_MOUNTED_BEACON',
-          description: `External beacon surface/ambient temperature ${b.externalTempC.toFixed(1)}°C deviates ${deltaC >= 0 ? '+' : ''}${deltaC.toFixed(1)}°C from baseline ${b.tempBaselineC.toFixed(1)}°C (external tote-mounted sensor, not internal product core).`,
+          description: overLimit
+            ? `The tote’s external temperature reached ${b.externalTempC.toFixed(1)}°C. The warning level is ${referenceC.toFixed(1)}°C.`
+            : `The tote’s external temperature is ${b.externalTempC.toFixed(1)}°C. Its usual reading is around ${referenceC.toFixed(1)}°C.`,
           acknowledged: false,
           sourceMode,
         });
@@ -758,7 +786,7 @@ export function createExceptionFromPrediction(params: {
 }): ExceptionItem {
   const { pred, tote, existingCount } = params;
   const mismatchRisk = Number((tote.criticalityWeight * (1 - pred.calibratedConfidence + 0.25)).toFixed(3));
-  const affectedSkuCount = Number(tote.skuSummary.match(/(\d+)\s+units/)?.[1] ?? 12);
+  const affectedSkuCount = tote.packages?.length ?? Number(tote.skuSummary.match(/(\d+)\s+units/)?.[1] ?? (tote.epc ? 1 : 0));
   const expectedVerificationMinutes = Number((1.5 + (1 - pred.calibratedConfidence) * 4.2).toFixed(1));
   const rescanRecommended = pred.features.readCount < 3 || pred.reliability.bleFreshnessScore < 0.5;
 

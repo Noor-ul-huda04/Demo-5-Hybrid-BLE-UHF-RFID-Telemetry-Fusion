@@ -66,14 +66,18 @@ export const DashboardPage: React.FC<{
   const latestIdentity = latestPred && ((latestTote && visibleToteId(latestTote)) ?? (isLive
     ? registeredToteIds(snapshot.totes).get(latestPred.epc.toUpperCase()) ?? latestPred.epc
     : latestPred.toteId));
-  const { session, openAuthModal } = useAuth();
+  const { session, openSignIn } = useAuth();
   const summary = decisionActivity?.summary ?? summarizeFusionDecisions(predictions);
-  const decisionPeriod = isLive ? 'in recorded activity' : decisionActivity ? 'today' : 'in recent activity';
+  const decisionPeriod = isLive ? 'all checks' : decisionActivity ? 'today’s checks' : 'recent checks';
   const { total: totalPredCount, accepted: verifiedCount, rejected: strayCount, review: reviewCount } = summary;
   const hasPredictions = latestPred !== null || totalPredCount > 0;
   const sourceLabel = isLive ? 'Live hardware' : 'Simulation';
   const verifiedPct = percentage(verifiedCount, totalPredCount) ?? 0;
   const strayPct = percentage(strayCount, totalPredCount) ?? 0;
+  const decisionChartScale = Math.max(
+    0,
+    ...(decisionActivity?.buckets.map((bucket) => Math.max(bucket.ACCEPTED, bucket.REJECTED, bucket.REVIEW_REQUIRED)) ?? []),
+  );
 
 
   const latestBleAvailable =
@@ -87,7 +91,7 @@ export const DashboardPage: React.FC<{
       title: 'Sign in',
       done: session.authenticated,
       actionLabel: session.authenticated ? `Signed in (${session.role})` : 'Sign in',
-      onClick: () => openAuthModal(),
+      onClick: () => openSignIn(),
     },
     {
       title: 'Choose live or demo data',
@@ -121,43 +125,67 @@ export const DashboardPage: React.FC<{
       {isLive || hasPredictions ? (
         <dl className="warehouse-metric-grid" data-layout={isLive ? 'inventory' : undefined}>
           <MetricCard
-            label="Total RFID reads"
+            label="Total tag reads"
             icon={Radio}
             value={kpis.totalRfidReads}
+            chart={{
+              label: 'Recent tag reads by sensor',
+              values: antennaDistribution.map(({ movingReads, stationaryStrayReads }) => movingReads + stationaryStrayReads),
+            }}
           />
           <MetricCard
-            label="Accepted crossings"
+            label="Confirmed crossings"
             icon={CheckCircle2}
             tone="green"
             value={verifiedCount}
-            detail={`${verifiedPct.toFixed(1)}% of decisions ${decisionPeriod}`}
+            detail={`${verifiedPct.toFixed(1)}% of ${decisionPeriod}`}
+            chart={decisionActivity && {
+              label: 'Confirmed crossings over time',
+              values: decisionActivity.buckets.map((bucket) => bucket.ACCEPTED),
+              scale: decisionChartScale,
+            }}
           />
           {isLive && (
             <MetricCard
-              label="Needs review"
+              label="Needs a check"
               icon={ClipboardList}
               tone="gold"
               value={reviewCount}
-              detail={`${(percentage(reviewCount, totalPredCount) ?? 0).toFixed(1)}% of decisions ${decisionPeriod}`}
+              detail={`${(percentage(reviewCount, totalPredCount) ?? 0).toFixed(1)}% of ${decisionPeriod}`}
+              chart={decisionActivity && {
+                label: 'Events needing a check over time',
+                values: decisionActivity.buckets.map((bucket) => bucket.REVIEW_REQUIRED),
+                scale: decisionChartScale,
+              }}
             />
           )}
           <MetricCard
-            label="Rejected events"
+            label="Ignored events"
             icon={ShieldX}
             tone="red"
             value={strayCount}
-            detail={`${strayPct.toFixed(1)}% of decisions ${decisionPeriod}`}
+            detail={`${strayPct.toFixed(1)}% of ${decisionPeriod}`}
+            chart={decisionActivity && {
+              label: 'Ignored events over time',
+              values: decisionActivity.buckets.map((bucket) => bucket.REJECTED),
+              scale: decisionChartScale,
+            }}
           />
           <MetricCard
-            label="Average response time"
+            label="Average check time"
             icon={Clock}
-            tone="gold"
-            value={summary.meanLatencyMs === null ? 'N/A' : fmtLatencyMs(summary.meanLatencyMs)}
+            tone="neutral"
+            value={summary.meanLatencyMs === null ? 'Unavailable' : fmtLatencyMs(summary.meanLatencyMs)}
+            chart={{
+              label: 'Recent check times',
+              values: predictions.slice(0, 8).reverse().map(({ endToEndLatencyMs }) => endToEndLatencyMs),
+              unit: 'ms',
+            }}
             detail={isLive
               ? totalPredCount > 0
-                ? `From ${totalPredCount.toLocaleString()} recorded ${totalPredCount === 1 ? 'decision' : 'decisions'}`
-                : 'No decisions recorded'
-              : decisionActivity ? 'From today’s decisions' : 'From recent decisions'}
+                ? `From ${totalPredCount.toLocaleString()} ${totalPredCount === 1 ? 'check' : 'checks'}`
+                : 'No checks yet'
+              : decisionActivity ? 'From today’s checks' : 'From recent checks'}
           />
         </dl>
       ) : (

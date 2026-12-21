@@ -20,12 +20,14 @@ import { DashboardPage, type NavSection } from './components/DashboardPage.tsx';
 import { DevicesPage } from './components/DevicesPage.tsx';
 import { EventsPage } from './components/EventsPage.tsx';
 import { InventoryPage } from './components/InventoryPage.tsx';
+import { LoginPage } from './components/LoginPage.tsx';
 import { SettingsPage, type SettingsTab } from './components/SettingsPage.tsx';
 import { AuthProvider, useAuth } from './lib/authContext.tsx';
 import type {
   DashboardSnapshot,
   DemoPackageMove,
   HardwareConfig,
+  MlAuthSessionInfo,
   NotificationRuleConfig,
   OperatingMode,
   SystemConnectivityStatus,
@@ -56,7 +58,7 @@ const NAV_GROUPS: Array<{
   },
 ];
 const APP_LOGO_URL = '/images/app-logo.png';
-const APP_BRAND_NAME = 'Aperture Venture Studio';
+const APP_NAME = 'AI-Enabled DockSense';
 
 const warehouseBannerUrl = (section: NavSection) => `/images/warehouse-${section}.webp`;
 
@@ -142,14 +144,12 @@ function systemStatusBadge(status: SystemConnectivityStatus, waitingForReads: bo
 function AppShell() {
   const {
     session,
-    hasLocalOperators,
     effectiveRole,
     previewRole,
     setPreviewRole,
-    authModalOpen,
-    openAuthModal,
-    closeAuthModal,
-    signInLocal,
+    signInOpen,
+    openSignIn,
+    closeSignIn,
     signOutAll,
     authFetch,
   } = useAuth();
@@ -174,13 +174,6 @@ function AppShell() {
   const alertWaitingForSignIn = useRef<AlertAcknowledgement | null>(null);
   const acknowledgementInFlight = useRef(false);
 
-  // Unified Sign-In Modal state
-  const [authEmail, setAuthEmail] = useState('');
-  const [authPassword, setAuthPassword] = useState('');
-  const [authName, setAuthName] = useState('');
-  const [authBusy, setAuthBusy] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
-
   const profileRef = useRef<HTMLDivElement | null>(null);
   const navigationTriggerRef = useRef<HTMLButtonElement>(null);
   const closeNavigationRef = useRef<HTMLButtonElement>(null);
@@ -195,10 +188,14 @@ function AppShell() {
     setSnapshot((current) => !current || next.generatedAt >= current.generatedAt ? next : current);
   }, []);
 
-  const dismissAuthModal = useCallback(() => {
+  const dismissSignIn = useCallback(() => {
     alertWaitingForSignIn.current = null;
-    closeAuthModal();
-  }, [closeAuthModal]);
+    closeSignIn();
+  }, [closeSignIn]);
+
+  useEffect(() => {
+    if (!signInOpen) alertWaitingForSignIn.current = null;
+  }, [signInOpen]);
 
   const closeNavigation = () => {
     setMobileMenuOpen(false);
@@ -207,7 +204,7 @@ function AppShell() {
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
-    if (authModalOpen) {
+    if (signInOpen) {
       setMobileMenuOpen(false);
       return;
     }
@@ -224,7 +221,7 @@ function AppShell() {
       desktop.removeEventListener('change', handleResize);
       document.body.style.overflow = previousOverflow;
     };
-  }, [authModalOpen, mobileMenuOpen]);
+  }, [signInOpen, mobileMenuOpen]);
 
   const fetchSnapshot = useCallback(async (modeOverride?: OperatingMode) => {
     try {
@@ -327,7 +324,7 @@ function AppShell() {
       if (e.key === 'Escape') {
         setShowProfile(false);
         setMobileMenuOpen(false);
-        dismissAuthModal();
+        dismissSignIn();
       }
     };
     document.addEventListener('mousedown', onDocClick);
@@ -336,7 +333,7 @@ function AppShell() {
       document.removeEventListener('mousedown', onDocClick);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [dismissAuthModal]);
+  }, [dismissSignIn]);
 
   const postJson = async <T extends object = object,>(url: string, body?: unknown, method: 'POST' | 'PUT' = 'POST') => {
     const res = await authFetch(url, {
@@ -347,7 +344,7 @@ function AppShell() {
     const payload = (await res.json().catch(() => null)) as (T & { error?: string; snapshot?: DashboardSnapshot }) | null;
     if (!res.ok || !payload) {
       if (res.status === 401) {
-        openAuthModal();
+        openSignIn();
       }
       throw Object.assign(new Error(payload?.error || 'This action is currently unavailable.'), { status: res.status });
     }
@@ -422,7 +419,7 @@ function AppShell() {
     } catch (err) {
       if (err instanceof Error && 'status' in err && err.status === 401) {
         alertWaitingForSignIn.current = alert;
-        openAuthModal();
+        openSignIn();
       } else {
         setAlertFeedback({ message: err instanceof Error ? err.message : 'Could not acknowledge the alert.', error: true });
       }
@@ -435,7 +432,7 @@ function AppShell() {
   const handleAcknowledgeAlert = (alert: AlertAcknowledgement) => {
     if (!session.authenticated) {
       alertWaitingForSignIn.current = alert;
-      openAuthModal();
+      openSignIn();
       return;
     }
     void saveAlertAcknowledgement(alert);
@@ -484,28 +481,14 @@ function AppShell() {
     setSection('events');
   };
 
-  const handleLocalLoginSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthBusy(true);
-    setAuthError(null);
-    try {
-      const signedInSession = await signInLocal({
-        email: authEmail,
-        password: authPassword,
-        operatorName: authName || undefined,
-      });
-      setAuthPassword('');
-      setErrorBanner(null);
-      const alert = alertWaitingForSignIn.current;
-      alertWaitingForSignIn.current = null;
-      if (alert) {
-        if (signedInSession.canLabel) void saveAlertAcknowledgement(alert);
-        else setAlertFeedback({ message: 'Your account cannot acknowledge alerts.', error: true });
-      }
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Sign-in failed');
-    } finally {
-      setAuthBusy(false);
+  const handleSignedIn = (signedInSession: MlAuthSessionInfo) => {
+    setErrorBanner(null);
+    const alert = alertWaitingForSignIn.current;
+    alertWaitingForSignIn.current = null;
+    closeSignIn();
+    if (alert) {
+      if (signedInSession.canLabel) void saveAlertAcknowledgement(alert);
+      else setAlertFeedback({ message: 'Your account cannot acknowledge alerts.', error: true });
     }
   };
 
@@ -525,17 +508,26 @@ function AppShell() {
   }, [snapshot]);
 
   const totalNotifs = activeNotifications.length + activeAlerts.length + openReviewsCount;
+  const loginPage = signInOpen ? (
+    <LoginPage appName={APP_NAME} logoUrl={APP_LOGO_URL} returnToAlert={alertWaitingForSignIn.current !== null}
+      onBack={dismissSignIn} onSignedIn={handleSignedIn} />
+  ) : null;
 
   if (!snapshot) {
     return (
+      <>
+      {loginPage}
+      {!signInOpen && (
       <div className="min-h-screen bg-canvas flex items-center justify-center p-6">
         <div className="warehouse-panel px-6 py-5 text-center space-y-2 max-w-sm w-full">
-          <div className="text-sm font-semibold text-slate-900">Loading {APP_BRAND_NAME} · D5 Fusion</div>
+          <div className="text-sm font-semibold text-slate-900">Loading {APP_NAME}</div>
           <p className="text-xs text-slate-600">
             {errorBanner ? `Connection notice: ${errorBanner}` : 'Connecting to UHF RFID & BLE fusion server...'}
           </p>
         </div>
       </div>
+      )}
+      </>
     );
   }
 
@@ -549,7 +541,9 @@ function AppShell() {
   const statusInfo = systemStatusBadge(snapshot.systemStatus, waitingForReads);
 
   return (
-    <div className="min-h-screen bg-canvas text-slate-900 flex">
+    <>
+    {loginPage}
+    <div className="min-h-screen bg-canvas text-slate-900 flex" hidden={signInOpen}>
       {!mobileMenuOpen && (
         <a href="#workspace-content" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:font-semibold focus:text-accent">
           Skip to content
@@ -589,25 +583,20 @@ function AppShell() {
             }
           }
         }}
-        className={`warehouse-sidebar fixed inset-y-0 left-0 z-40 flex w-72 max-w-[calc(100%_-_2rem)] flex-col border-r border-outline bg-white text-ink transition-transform duration-150 motion-reduce:transition-none lg:visible lg:w-60 lg:translate-x-0 ${
+        className={`warehouse-sidebar fixed inset-y-0 left-0 z-40 flex w-72 max-w-[calc(100%_-_2rem)] flex-col border-r transition-transform duration-150 motion-reduce:transition-none lg:visible lg:w-60 lg:translate-x-0 ${
           mobileMenuOpen ? 'visible translate-x-0' : 'invisible -translate-x-full'
         }`}
       >
         {/* Brand Header */}
-        <div className="flex items-center justify-between border-b border-outline px-4 py-5">
-          <div className="flex items-center gap-3 min-w-0">
-            <img src={APP_LOGO_URL} width={28} height={28} alt="" className="size-9 shrink-0 rounded-lg" />
-            <div className="min-w-0">
-              <div className="font-display text-base font-bold leading-tight tracking-tight text-ink">{APP_BRAND_NAME}</div>
-              <div className="text-caption text-slate-600 leading-tight truncate">Warehouse operations</div>
-            </div>
-          </div>
+        <div className="warehouse-sidebar-brand flex shrink-0 items-center gap-2.5 border-b px-4 py-4">
+          <img src={APP_LOGO_URL} width={28} height={28} alt="" className="size-8 shrink-0 rounded-lg ring-1 ring-brand/15" />
+          <p className="min-w-0 flex-1 wrap-break-word text-[0.8125rem] font-semibold leading-tight">{APP_NAME}</p>
           <button
             ref={closeNavigationRef}
             type="button"
             aria-label="Close navigation"
             onClick={closeNavigation}
-            className="lg:hidden grid size-10 shrink-0 place-items-center rounded-lg text-slate-600 hover:bg-inset hover:text-ink"
+            className="warehouse-sidebar-close ml-auto grid size-10 shrink-0 place-items-center rounded-lg lg:hidden"
           >
             <X className="w-4 h-4" />
           </button>
@@ -617,7 +606,7 @@ function AppShell() {
         <nav className="min-h-0 flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label="Sidebar Navigation">
           {NAV_GROUPS.map((group) => (
             <div key={group.label} role="group" aria-label={group.label} className="space-y-1">
-              <p aria-hidden="true" className="px-3.5 pb-1 text-caption font-semibold text-slate-600">{group.label}</p>
+              <p aria-hidden="true" className="warehouse-sidebar-caption px-3.5 pb-1 text-caption font-semibold">{group.label}</p>
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const active = section === item.id;
@@ -634,17 +623,17 @@ function AppShell() {
                         window.requestAnimationFrame(() => pageTitleRef.current?.focus());
                       }
                     }}
-                    className={`warehouse-nav-item relative flex min-h-10 w-full items-center gap-3 rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors motion-reduce:transition-none ${
+                    className={`warehouse-sidebar-nav-item relative flex min-h-10 w-full items-center gap-3 rounded-lg px-3.5 py-2 text-sm font-medium whitespace-nowrap transition-colors motion-reduce:transition-none ${
                       active
                         ? 'font-semibold before:absolute before:inset-y-2.5 before:left-0 before:w-0.5 before:rounded-full before:bg-brand'
-                        : 'text-slate-600 hover:bg-inset hover:text-ink'
+                        : ''
                     }`}
                   >
                     <Icon aria-hidden="true" className="w-4 h-4 shrink-0" />
                     <span>{item.label}</span>
                     {restricted && (
                       <>
-                        <Lock aria-hidden="true" className="ml-auto h-3.5 w-3.5 shrink-0 text-slate-500" />
+                        <Lock aria-hidden="true" className="ml-auto h-3.5 w-3.5 shrink-0 opacity-75" />
                         <span className="sr-only"> (role required)</span>
                       </>
                     )}
@@ -656,8 +645,8 @@ function AppShell() {
         </nav>
 
         {/* Bottom Mode Quick Switcher */}
-        <div className="m-3 shrink-0 space-y-2.5 rounded-xl border border-outline bg-canvas p-3 text-xs">
-          <div className="flex items-center justify-between font-semibold text-ink">
+        <div className="warehouse-sidebar-switcher m-3 shrink-0 space-y-2.5 rounded-xl border p-3 text-xs">
+          <div className="flex items-center justify-between font-semibold">
             <span>Data mode</span>
             <span
               title={`Updates: ${updateStatus}`}
@@ -688,9 +677,9 @@ function AppShell() {
               Demo
             </button>
           </div>
-          <div className="text-caption text-slate-600 flex items-center justify-between">
-            <span>Role</span>
-            <span className="font-semibold text-ink">{effectiveRole}</span>
+          <div className="flex items-center justify-between text-caption">
+            <span className="warehouse-sidebar-caption">Role</span>
+            <span className="font-semibold">{effectiveRole}</span>
           </div>
         </div>
       </aside>
@@ -700,6 +689,7 @@ function AppShell() {
         {/* Top Workspace Header */}
         <header
           data-section={section}
+          data-mode={isLive ? 'live' : 'demo'}
           style={{ '--warehouse-header-image': `url("${warehouseBannerUrl(section)}")` } as React.CSSProperties}
           className="warehouse-page-header relative z-30 border-b"
         >
@@ -745,7 +735,7 @@ function AppShell() {
               {!session.authenticated && (
                 <button
                   type="button"
-                  onClick={openAuthModal}
+                  onClick={openSignIn}
                   className="warehouse-primary hidden min-h-10 items-center gap-1.5 px-3 text-xs md:inline-flex"
                 >
                   <Lock className="w-3.5 h-3.5" />
@@ -844,7 +834,7 @@ function AppShell() {
                             type="button"
                             onClick={() => {
                               setShowProfile(false);
-                              openAuthModal();
+                              openSignIn();
                             }}
                             className="w-full py-1.5 px-2.5 rounded-md border border-slate-300 text-slate-700 hover:bg-slate-50"
                           >
@@ -863,7 +853,7 @@ function AppShell() {
                           type="button"
                           onClick={() => {
                             setShowProfile(false);
-                            openAuthModal();
+                            openSignIn();
                           }}
                           className="w-full py-1.5 px-2.5 rounded-md bg-action text-white font-medium hover:bg-action-hover"
                         >
@@ -975,7 +965,7 @@ function AppShell() {
                   Exit role preview
                 </button>
               ) : !session.authenticated ? (
-                <button type="button" className="warehouse-primary px-4 py-2 text-sm" onClick={openAuthModal}>
+                <button type="button" className="warehouse-primary px-4 py-2 text-sm" onClick={openSignIn}>
                   Sign In
                 </button>
               ) : null}
@@ -1026,96 +1016,8 @@ function AppShell() {
         </main>
       </div>
 
-      {/* Unified Authentication Modal */}
-      {authModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="unified-auth-title"
-          className="fixed inset-0 z-50 bg-slate-950/50 flex items-center justify-center p-4"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) dismissAuthModal();
-          }}
-        >
-          <div className="warehouse-panel shadow-xl max-w-md w-full p-5 space-y-4 text-xs">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <img src={APP_LOGO_URL} width={28} height={28} alt="" className="size-8 shrink-0 rounded-lg" />
-                <div>
-                  <h2 id="unified-auth-title" className="warehouse-section-title">
-                    {APP_BRAND_NAME}
-                  </h2>
-                  <p className="text-slate-600">
-                    {alertWaitingForSignIn.current ? 'Sign in to acknowledge the selected alert.' : 'Sign in to D5 Fusion with your local account.'}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                aria-label="Close sign in dialog"
-                onClick={dismissAuthModal}
-                className="p-1 text-slate-500 hover:text-slate-900"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {authError && (
-              <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-red-800">{authError}</div>
-            )}
-
-            <form onSubmit={handleLocalLoginSubmit} className="space-y-2.5">
-              {!hasLocalOperators && (
-                <div className="rounded-lg border border-accent/25 bg-accent-tint px-3 py-2 text-accent">
-                  The first account can manage settings and users.
-                </div>
-              )}
-              <label className="block space-y-1">
-                <span className="font-medium text-slate-700">Email *</span>
-                <input
-                  type="email"
-                  autoComplete="username"
-                  required
-                  value={authEmail}
-                  onChange={(e) => setAuthEmail(e.target.value)}
-                  placeholder="operator@warehouse.local"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="font-medium text-slate-700">Password * (min 6 chars)</span>
-                <input
-                  type="password"
-                  autoComplete={hasLocalOperators ? 'current-password' : 'new-password'}
-                  required
-                  minLength={6}
-                  value={authPassword}
-                  onChange={(e) => setAuthPassword(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
-                />
-              </label>
-              <label className="block space-y-1">
-                <span className="font-medium text-slate-700">Operator Name (optional if existing)</span>
-                <input
-                  type="text"
-                  value={authName}
-                  onChange={(e) => setAuthName(e.target.value)}
-                  placeholder="e.g. Shift Lead"
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300"
-                />
-              </label>
-              <button
-                type="submit"
-                disabled={authBusy}
-                className="w-full py-2.5 px-4 rounded-lg bg-ink text-white font-semibold hover:bg-slate-800 disabled:opacity-50"
-              >
-                {authBusy ? 'Authenticating...' : hasLocalOperators ? 'Sign In' : 'Create Admin Account'}
-              </button>
-            </form>
-          </div>
-        </div>
-      )}
     </div>
+    </>
   );
 }
 
