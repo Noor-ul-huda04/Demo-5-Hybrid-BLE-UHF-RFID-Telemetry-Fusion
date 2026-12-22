@@ -1,21 +1,26 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  Bluetooth,
   CheckCircle2,
+  ChevronDown,
   Lock,
   Pause,
   Play,
+  Radio,
   RefreshCw,
   RotateCcw,
   Save,
+  Settings2,
   ShieldCheck,
+  Wifi,
   Zap,
 } from 'lucide-react';
 import { useAuth } from '../lib/authContext.tsx';
 import type {
   DashboardSnapshot,
+  GatewayApisConfig,
   GatewayConnectionTest,
-  GatewayServiceStatus,
   HardwareConfig,
   MlOperatorRole,
   NotificationRuleConfig,
@@ -23,6 +28,7 @@ import type {
 } from '../types/telemetry.ts';
 import type { NavSection } from './DashboardPage.tsx';
 import { ConnectionReadings } from './ConnectionReadings.tsx';
+import { ConnectionOverview } from './ConnectionOverview.tsx';
 
 export type SettingsTab = 'SYSTEM' | 'AI_MODEL' | 'RULES' | 'ALERTS' | 'INTEGRATION' | 'USERS';
 
@@ -35,13 +41,17 @@ const settingsSections = [
   { id: 'USERS', label: 'Users' },
 ] as const;
 
-const connectionStatusLabel: Record<GatewayServiceStatus, string> = {
-  CONNECTED: 'Receiving fresh readings',
-  STALE: 'Reachable. No recent readings.',
-  EMPTY: 'Reachable. No readings returned.',
-  UNAVAILABLE: 'Could not read sensor data',
-  DISCONNECTED: 'Could not connect',
-};
+const gatewayFeedGroups = [
+  { id: 'rfid', title: 'UHF RFID reader', icon: Radio, tone: 'bg-accent-tint text-accent',
+    fields: [['rfidLatestUrl', 'latest'], ['rfidHistoryUrl', 'history']] },
+  { id: 'ble', title: 'BLE gateway', icon: Bluetooth, tone: 'bg-emerald-50 text-emerald-700',
+    fields: [['bleLatestUrl', 'latest'], ['bleHistoryUrl', 'history']] },
+] as const;
+
+const refreshFields = [
+  { field: 'pollIntervalMs', id: 'gateway-poll-interval', label: 'Latest readings', min: 2000, max: 60000, step: 500 },
+  { field: 'historyPollIntervalMs', id: 'gateway-history-poll-interval', label: 'History', min: 5000, max: 300000, step: 1000 },
+] as const;
 
 interface OperatorRow {
   operatorId: string;
@@ -86,6 +96,7 @@ export const SettingsPage: React.FC<{
   const tab = canManageSettings || requestedTab === 'ALERTS' ? requestedTab : null;
   const [config, setConfig] = useState<HardwareConfig>(snapshot.hardwareConfig);
   const [warehouseDraft, setWarehouseDraft] = useState<string | null>(null);
+  const [gatewayDraft, setGatewayDraft] = useState<GatewayApisConfig | null>(null);
   const [ruleDrafts, setRuleDrafts] = useState<NotificationRuleConfig[]>(snapshot.notificationRules ?? []);
   const [savingRuleId, setSavingRuleId] = useState<string | null>(null);
   const [operators, setOperators] = useState<OperatorRow[]>([]);
@@ -245,6 +256,11 @@ export const SettingsPage: React.FC<{
 
   const isLive = snapshot.operatingMode === 'LIVE_HARDWARE';
   const simulationState = snapshot.simulationState;
+  const gatewayApis = gatewayDraft ?? config.gatewayApis;
+
+  const updateGatewayApis = (patch: Partial<GatewayApisConfig>) => {
+    setGatewayDraft((current) => ({ ...(current ?? config.gatewayApis), ...patch }));
+  };
 
   const safeNum = (raw: string, fallback: number) => {
     const parsed = Number(raw);
@@ -256,11 +272,20 @@ export const SettingsPage: React.FC<{
     setSavedMsg(null);
     setErrorMsg(null);
     try {
-      await onSaveConfig(tab === 'SYSTEM' && warehouseDraft !== null
-        ? { ...config, warehouseName: warehouseDraft }
-        : config);
+      const payload =
+        tab === 'SYSTEM' && warehouseDraft !== null
+          ? { ...config, warehouseName: warehouseDraft }
+          : tab === 'INTEGRATION' && gatewayDraft !== null
+            ? { ...config, gatewayApis: gatewayDraft }
+            : config;
+      await onSaveConfig(payload);
       if (tab === 'SYSTEM') setWarehouseDraft(null);
-      setSavedMsg('System configuration saved.');
+      if (tab === 'INTEGRATION') {
+        setGatewayDraft(null);
+        setConnectionTest(null);
+        setConnectionError(null);
+      }
+      setSavedMsg(tab === 'INTEGRATION' ? 'Gateway connection settings saved.' : 'System configuration saved.');
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to save settings');
     } finally {
@@ -872,45 +897,173 @@ export const SettingsPage: React.FC<{
 
       {/* TAB 5: INTEGRATION */}
       {tab === 'INTEGRATION' && (
-        <section className="space-y-4 text-xs" aria-labelledby="connection-test-title">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 id="connection-test-title" className="warehouse-subsection-title">Sensor connections</h2>
-              {!isLive && <p className="mt-1 text-slate-600">Switch to Live mode to test your connections.</p>}
-              {isLive && !config.gatewayApis.enabled && <p className="mt-1 text-slate-600">The gateway is disabled.</p>}
+        <section className="min-w-0 space-y-6 text-xs" aria-labelledby="connection-test-title">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-outline bg-linear-to-br from-accent-tint to-white px-4 py-4 sm:px-5 sm:py-5">
+            <div className="flex min-w-0 items-start gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white text-accent">
+                <Wifi className="size-5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <h2 id="connection-test-title" className="warehouse-section-title">Sensor connections</h2>
+                <p className="mt-0.5 text-slate-600">
+                  {!isLive ? 'Switch to Live mode to see and test your sensor feeds.'
+                    : gatewayDraft !== null ? 'Save your connection changes before testing.'
+                    : !config.gatewayApis.enabled ? 'Sensor updates are paused. Enable them in Gateway settings.'
+                    : 'Check whether the RFID reader and BLE gateway are sending data.'}
+                </p>
+              </div>
             </div>
-            <button
-              type="button"
-              disabled={testingConnection || !isLive || !config.gatewayApis.enabled}
-              onClick={() => void testConnection()}
-              className="warehouse-primary inline-flex min-h-10 items-center gap-2 px-4 text-xs"
-            >
-              <RefreshCw aria-hidden="true" className={`size-4 ${testingConnection ? 'animate-spin motion-reduce:animate-none' : ''}`} />
-              {testingConnection ? 'Testing connection…' : 'Test connection'}
-            </button>
-          </div>
-          <div aria-live="polite">
-            {connectionError && <p className="text-red-700">{connectionError}</p>}
-            {isLive && connectionTest && (
-              <>
-                <dl className="grid gap-3 sm:grid-cols-2">
-                  {connectionTest.feeds.map((feed) => (
-                    <div key={feed.key} className="space-y-1 rounded-xl border border-outline bg-canvas p-3">
-                      <dt className="font-semibold">{feed.key === 'rfid_latest' ? 'RFID reader' : 'BLE gateway'}</dt>
-                      <dd className={feed.serviceStatus === 'CONNECTED' ? 'text-emerald-700' : 'text-slate-700'}>
-                        {connectionStatusLabel[feed.serviceStatus]}
-                      </dd>
-                      {feed.receivedAt && (
-                        <dd className="text-caption text-slate-600">Last batch · {new Date(feed.receivedAt).toLocaleString()}</dd>
-                      )}
-                    </div>
-                  ))}
-                </dl>
-                <p className="mt-3 text-caption text-slate-600">Checked at {new Date(connectionTest.checkedAt).toLocaleTimeString()}</p>
-              </>
+            {isLive ? (
+              <button
+                type="button"
+                disabled={testingConnection || saving || !config.gatewayApis.enabled || gatewayDraft !== null}
+                onClick={() => void testConnection()}
+                className="warehouse-primary inline-flex min-h-10 items-center gap-2 px-4 text-xs"
+              >
+                <RefreshCw aria-hidden="true" className={`size-4 ${testingConnection ? 'animate-spin motion-reduce:animate-none' : ''}`} />
+                {testingConnection ? 'Testing connection…' : 'Test connection'}
+              </button>
+            ) : (
+              <button type="button" disabled={switchingMode} onClick={() => {
+                setConnectionTest(null);
+                setConnectionError(null);
+                void onSwitchMode('LIVE_HARDWARE');
+              }} className="warehouse-primary inline-flex min-h-10 items-center px-4 text-xs">
+                {switchingMode ? 'Switching…' : 'Switch to Live'}
+              </button>
             )}
           </div>
-          {isLive && <ConnectionReadings snapshot={snapshot} />}
+
+          {isLive && (
+            <>
+              {connectionError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-red-700">{connectionError}</p>}
+              <ConnectionOverview gateway={snapshot.liveGateway} test={connectionTest} enabled={config.gatewayApis.enabled} />
+              <ConnectionReadings snapshot={snapshot} />
+            </>
+          )}
+
+          <details className="group rounded-2xl border border-outline bg-white">
+            <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-xl px-4 py-2.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action [&::-webkit-details-marker]:hidden">
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-inset text-accent">
+                <Settings2 className="size-4" aria-hidden="true" />
+              </span>
+              <span className="grow text-sm font-semibold text-ink">Gateway settings</span>
+              {gatewayDraft !== null && <span className="text-caption font-medium text-amber-700">Unsaved changes</span>}
+              <ChevronDown className="size-4 shrink-0 text-slate-600 group-open:rotate-180" aria-hidden="true" />
+            </summary>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handleSave();
+              }}
+              className="@container rounded-b-2xl border-t border-outline bg-canvas/60"
+            >
+              <div className="space-y-5 p-4 sm:p-5">
+                <div className="flex items-center justify-between gap-4 rounded-xl border border-outline bg-white px-4 py-2.5">
+                  <div>
+                    <h3 id="gateway-updates-label" className="font-semibold text-ink">Sensor updates</h3>
+                    <p className="text-caption text-slate-600">Automatically fetch readings in Live mode.</p>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-labelledby="gateway-updates-label"
+                    aria-checked={gatewayApis.enabled}
+                    disabled={saving}
+                    onClick={() => updateGatewayApis({ enabled: !gatewayApis.enabled })}
+                    className="warehouse-switch rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-action"
+                  >
+                    <span className="warehouse-switch-track" aria-hidden="true"><span className="warehouse-switch-thumb" /></span>
+                  </button>
+                </div>
+                <section className="space-y-2.5" aria-labelledby="gateway-addresses-title">
+                  <h3 id="gateway-addresses-title" className="warehouse-subsection-title">Feed addresses</h3>
+                  <div className="grid gap-3 @min-[40rem]:grid-cols-2">
+                    {gatewayFeedGroups.map(({ id, title, icon: Icon, tone, fields }) => (
+                      <section key={id} aria-labelledby={`gateway-${id}-heading`} className="min-w-0 space-y-3 rounded-xl border border-outline bg-white p-4">
+                        <div className="flex items-center gap-2.5">
+                          <span className={`grid size-8 shrink-0 place-items-center rounded-lg ${tone}`}>
+                            <Icon className="size-4" aria-hidden="true" />
+                          </span>
+                          <h4 id={`gateway-${id}-heading`} className="font-semibold text-ink">{title}</h4>
+                        </div>
+                        {fields.map(([field, kind]) => {
+                          const inputId = `gateway-${id}-${kind}-url`;
+                          return (
+                            <div key={field} className="space-y-1">
+                              <label htmlFor={inputId} className="block font-medium text-slate-700">
+                                <span className="sr-only">{id === 'rfid' ? 'UHF RFID' : 'BLE'} </span>
+                                {kind === 'latest' ? 'Latest readings URL' : 'History URL'}
+                              </label>
+                              <input
+                                id={inputId}
+                                type="url"
+                                required
+                                disabled={saving}
+                                spellCheck={false}
+                                placeholder="https://"
+                                value={gatewayApis[field]}
+                                onChange={(e) => updateGatewayApis({ [field]: e.target.value })}
+                                className="warehouse-field block w-full"
+                              />
+                            </div>
+                          );
+                        })}
+                      </section>
+                    ))}
+                  </div>
+                </section>
+                <section className="space-y-3 rounded-xl border border-outline bg-white p-4" aria-labelledby="gateway-refresh-title">
+                  <h3 id="gateway-refresh-title" className="warehouse-subsection-title">Refresh intervals</h3>
+                  <div className="grid gap-3 @min-[24rem]:grid-cols-2">
+                    {refreshFields.map(({ field, id, label, min, max, step }) => (
+                      <div key={id} className="space-y-1">
+                        <label htmlFor={id} className="block font-medium text-slate-700">
+                          {label}<span className="sr-only"> refresh in milliseconds</span>
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            id={id}
+                            type="number"
+                            min={min}
+                            max={max}
+                            step={step}
+                            required
+                            disabled={saving}
+                            value={Number.isFinite(gatewayApis[field]) ? gatewayApis[field] : ''}
+                            onChange={(e) => updateGatewayApis({ [field]: safeNum(e.target.value, gatewayApis[field]) })}
+                            className="warehouse-field w-28 tabular-nums"
+                          />
+                          <span className="text-caption text-slate-600" aria-hidden="true">ms</span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 rounded-b-2xl border-t border-outline bg-white px-4 py-3 sm:px-5">
+                {gatewayDraft !== null && (
+                  <button
+                    type="button"
+                    disabled={saving || testingConnection}
+                    onClick={() => setGatewayDraft(null)}
+                    className="warehouse-secondary min-h-10 px-4 text-xs"
+                  >
+                    Discard
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={saving || testingConnection || gatewayDraft === null}
+                  className="warehouse-primary inline-flex min-h-10 items-center gap-2 px-4 text-xs"
+                >
+                  <Save className="size-3.5" aria-hidden="true" />
+                  {saving ? 'Saving…' : 'Save settings'}
+                </button>
+              </div>
+            </form>
+          </details>
         </section>
       )}
 

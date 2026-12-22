@@ -51,6 +51,7 @@ import {
 } from '../db.ts';
 import type {
   AntennaId,
+  BleBeaconState,
   DashboardSnapshot,
   GatewayId,
   IrGateEvent,
@@ -213,9 +214,9 @@ export class TelemetryEngine {
             c: number;
           }
         ).c;
-        if (initial || liveRfidCount === 0) {
+        if (initial || liveRfidCount === 0 || history.bleHistoryBeacons.length > 0) {
           this.processLiveGatewayBatch({
-            rfidRecords: history.rfidHistoryRecords.slice(0, 120),
+            rfidRecords: initial || liveRfidCount === 0 ? history.rfidHistoryRecords.slice(0, 120) : [],
             bleBeacons: history.bleHistoryBeacons,
             rfidOk: history.rfidOk,
             bleOk: history.bleOk,
@@ -451,6 +452,28 @@ export class TelemetryEngine {
         if (reading.hasTemp) recordTemperatureSample('LIVE_HARDWARE', tote.bleDeviceId, reading.time, reading.tempC);
         if (reading.hasImu) recordMotionSample('LIVE_HARDWARE', tote.bleDeviceId, reading.time, reading.motionEnergy);
       }
+      const existingBeaconByDmac = new Map(
+        getAllBleBeacons('LIVE_HARDWARE').map((beacon) => [beacon.bleDeviceId.toUpperCase(), beacon]),
+      );
+      const latestMotionByBeacon = new Map<string, { timestamp: string; motionEnergy: number }>();
+      const motionRows = db.prepare(`
+        SELECT m.ble_device_id, m.timestamp, m.motion_energy
+        FROM motion_samples m
+        INNER JOIN (
+          SELECT ble_device_id, MAX(timestamp) AS max_ts
+          FROM motion_samples
+          WHERE source_mode = 'LIVE_HARDWARE'
+          GROUP BY ble_device_id
+        ) latest ON latest.ble_device_id = m.ble_device_id AND latest.max_ts = m.timestamp
+        WHERE m.source_mode = 'LIVE_HARDWARE'
+      `).all() as Array<{ ble_device_id: string; timestamp: string; motion_energy: number }>;
+      for (const row of motionRows) {
+        latestMotionByBeacon.set(row.ble_device_id.toUpperCase(), {
+          timestamp: row.timestamp,
+          motionEnergy: Number(row.motion_energy),
+        });
+      }
+
       for (const b of beaconByDmac.values()) {
         const targetTote = toteByBleMap.get(b.dmac);
         if (!targetTote) continue;
@@ -458,7 +481,64 @@ export class TelemetryEngine {
         const parsedTs = Date.parse(b.time);
         if (!Number.isFinite(parsedTs)) continue;
         const packetIso = new Date(parsedTs).toISOString();
+        const existing = existingBeaconByDmac.get(b.dmac);
+        const existingTs = existing?.lastPacketAt ? Date.parse(existing.lastPacketAt) : 0;
+        const isOlderPacket = Boolean(existing?.lastPacketAt && Number.isFinite(existingTs) && parsedTs < existingTs);
         const temperatureReading = temperatureByDmac.get(b.dmac);
+        const latestMotion = latestMotionByBeacon.get(targetTote.bleDeviceId.toUpperCase());
+        const latestMotionTs = latestMotion ? Date.parse(latestMotion.timestamp) : 0;
+        const missingWindowMs = cfg.systemSettings.bleMissingThresholdSec * 1000;
+
+        // Do not regress a newer beacon timestamp with older history packets; only backfill recent missing IMU slot
+        if (isOlderPacket) {
+          const backfillImu =
+            b.hasImu &&
+            !existing?.hasImu &&
+            existingTs - parsedTs <= missingWindowMs &&
+            b.accelX !== null &&
+            b.accelY !== null &&
+            b.accelZ !== null &&
+            b.motionEnergy !== null;
+          if (backfillImu) {
+            const freshnessSec = Math.max(0, Number(((Date.now() - existingTs) / 1000).toFixed(1)));
+            const bleConnStatus: 'CONNECTED' | 'STALE' | 'DISCONNECTED' =
+              freshnessSec > cfg.systemSettings.bleMissingThresholdSec
+                ? 'DISCONNECTED'
+                : freshnessSec > cfg.systemSettings.bleStaleThresholdSec
+                  ? 'STALE'
+                  : 'CONNECTED';
+            upsertLiveBleBeacon({
+              bleDeviceId: targetTote.bleDeviceId,
+              epc: targetTote.epc,
+              toteId: targetTote.toteId,
+              accelX: b.accelX!,
+              accelY: b.accelY!,
+              accelZ: b.accelZ!,
+              motionEnergy: b.motionEnergy!,
+              hasImu: true,
+              gatewayId: 'GW-BLE-01',
+              rssiDbm: existing?.rssiDbm ?? b.rssiDbm,
+              lastPacketAt: existing!.lastPacketAt!,
+              packetFreshnessSec: freshnessSec,
+              connectionStatus: bleConnStatus,
+              supportsTempHumidity: Boolean(existing?.supportsTempHumidity || temperatureReading),
+              externalTempC: existing?.externalTempC ?? temperatureReading?.tempC ?? null,
+              externalHumidityPct: existing?.externalHumidityPct ?? temperatureReading?.humidityPct ?? null,
+              tempBaselineC: existing?.tempBaselineC ?? temperatureReading?.tempC ?? null,
+              tempGradientCPerMin: existing?.tempGradientCPerMin ?? null,
+              shockPeakG: b.magG ?? existing?.shockPeakG ?? 0,
+            });
+          }
+          continue;
+        }
+
+        // Preserve recent IMU readings when a multi-slot beacon emits a non-IMU frame (type 4/8/env-only)
+        const preserveExistingImu =
+          !b.hasImu &&
+          Boolean(existing?.lastPacketAt && existing?.hasImu) &&
+          Number.isFinite(latestMotionTs) &&
+          parsedTs - latestMotionTs <= Math.max(missingWindowMs, 30_000);
+
         const freshnessSec = Math.max(0, Number(((Date.now() - parsedTs) / 1000).toFixed(1)));
         const bleConnStatus: 'CONNECTED' | 'STALE' | 'DISCONNECTED' =
           freshnessSec > cfg.systemSettings.bleMissingThresholdSec
@@ -471,22 +551,22 @@ export class TelemetryEngine {
           bleDeviceId: targetTote.bleDeviceId,
           epc: targetTote.epc,
           toteId: targetTote.toteId,
-          accelX: b.accelX ?? 0,
-          accelY: b.accelY ?? 0,
-          accelZ: b.accelZ ?? 0,
-          motionEnergy: b.hasImu && b.motionEnergy !== null ? b.motionEnergy : 0,
-          hasImu: b.hasImu,
+          accelX: b.hasImu ? (b.accelX ?? 0) : preserveExistingImu ? existing!.accelX : 0,
+          accelY: b.hasImu ? (b.accelY ?? 0) : preserveExistingImu ? existing!.accelY : 0,
+          accelZ: b.hasImu ? (b.accelZ ?? 0) : preserveExistingImu ? existing!.accelZ : 0,
+          motionEnergy: b.hasImu && b.motionEnergy !== null ? b.motionEnergy : preserveExistingImu ? existing!.motionEnergy : 0,
+          hasImu: b.hasImu || preserveExistingImu,
           gatewayId: 'GW-BLE-01',
           rssiDbm: b.rssiDbm,
           lastPacketAt: packetIso,
           packetFreshnessSec: freshnessSec,
           connectionStatus: bleConnStatus,
-          supportsTempHumidity: Boolean(temperatureReading),
+          supportsTempHumidity: Boolean(temperatureReading || existing?.supportsTempHumidity),
           externalTempC: temperatureReading?.tempC ?? null,
           externalHumidityPct: temperatureReading?.humidityPct ?? null,
           tempBaselineC: temperatureReading?.tempC ?? null,
           tempGradientCPerMin: null,
-          shockPeakG: b.hasImu && b.magG !== null ? b.magG : 0,
+          shockPeakG: b.hasImu && b.magG !== null ? b.magG : preserveExistingImu ? existing!.shockPeakG : 0,
         });
       }
 
@@ -706,7 +786,7 @@ export class TelemetryEngine {
     `);
     for (const b of beacons) {
       const lastMs = b.lastPacketAt ? Date.parse(b.lastPacketAt) : 0;
-      const ageSec = lastMs > 0 ? Number(((nowMs - lastMs) / 1000).toFixed(1)) : 999;
+      const ageSec = lastMs > 0 ? Math.max(0, Number(((nowMs - lastMs) / 1000).toFixed(1))) : 999;
       let status = b.connectionStatus;
       if (!b.lastPacketAt || ageSec > cfg.systemSettings.bleMissingThresholdSec) {
         status = 'DISCONNECTED';
@@ -1491,7 +1571,7 @@ export class TelemetryEngine {
 
     db.prepare(`
       UPDATE ble_beacons
-      SET accel_x = ?, accel_y = ?, accel_z = ?, motion_energy = ?, gateway_id = ?,
+      SET accel_x = ?, accel_y = ?, accel_z = ?, motion_energy = ?, has_imu = 1, gateway_id = ?,
           rssi_dbm = ?, last_packet_at = ?, packet_freshness_sec = 0.1, connection_status = 'CONNECTED',
           external_temp_c = COALESCE(?, external_temp_c),
           external_humidity_pct = COALESCE(?, external_humidity_pct),
@@ -1576,9 +1656,52 @@ export class TelemetryEngine {
     const totes = getAllTotes(activeSource);
     const registeredTotes = activeSource === 'LIVE_HARDWARE' ? totes.filter(visibleToteId) : totes;
     const toteBleIds = new Map(totes.map((tote) => [tote.toteId, tote.bleDeviceId]));
-    const bleBeacons = getAllBleBeacons(activeSource).filter(
+    const rawBeacons = getAllBleBeacons(activeSource).filter(
       (beacon) => activeSource === 'SIMULATED' || toteBleIds.get(beacon.toteId) === beacon.bleDeviceId
     );
+    let bleBeacons = rawBeacons;
+    if (activeSource === 'LIVE_HARDWARE') {
+      const latestMotion = db.prepare(`
+        SELECT timestamp, motion_energy
+        FROM motion_samples
+        WHERE source_mode = 'LIVE_HARDWARE' AND ble_device_id = ?
+        ORDER BY timestamp DESC LIMIT 1
+      `);
+      const nowMs = generatedAt.getTime();
+      bleBeacons = rawBeacons.map((beacon) => {
+        const motion = latestMotion.get(beacon.bleDeviceId) as { timestamp: string; motion_energy: number } | undefined;
+        const lastMotionAt = motion?.timestamp ?? null;
+        const lastMotionEnergy = motion?.motion_energy ?? null;
+        if (!beacon.lastPacketAt) {
+          return {
+            ...beacon,
+            lastMotionAt,
+            lastMotionEnergy,
+            packetFreshnessSec: 999,
+            connectionStatus: 'DISCONNECTED' as const,
+          };
+        }
+        const parsedMs = Date.parse(beacon.lastPacketAt);
+        const rawAgeSec = Number.isFinite(parsedMs) ? (nowMs - parsedMs) / 1000 : NaN;
+        const packetFreshnessSec =
+          !Number.isFinite(rawAgeSec) || rawAgeSec < -30
+            ? 999
+            : Math.min(999, Math.max(0, Number(rawAgeSec.toFixed(1))));
+        const connectionStatus: BleBeaconState['connectionStatus'] =
+          packetFreshnessSec > config.systemSettings.bleMissingThresholdSec
+            ? 'DISCONNECTED'
+            : packetFreshnessSec > config.systemSettings.bleStaleThresholdSec
+              ? 'STALE'
+              : 'CONNECTED';
+        return {
+          ...beacon,
+          lastMotionAt,
+          lastMotionEnergy,
+          packetFreshnessSec,
+          connectionStatus,
+        };
+      });
+    }
     const rfidObservations = getRecentRfidObservations(140, activeSource);
     const irEvents = getRecentIrEvents(50, activeSource);
     const predictions = getRecentPredictions(160, activeSource);

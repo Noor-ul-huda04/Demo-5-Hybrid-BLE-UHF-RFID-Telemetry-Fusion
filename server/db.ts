@@ -1005,10 +1005,10 @@ function initializeComponentBeacon(toteId: string, epc: string, bleDeviceId: str
   db.prepare(`
     INSERT OR IGNORE INTO ble_beacons (
       ble_device_id, epc, tote_id, accel_x, accel_y, accel_z, motion_energy,
-      gateway_id, rssi_dbm, last_packet_at, packet_freshness_sec, connection_status,
+      has_imu, gateway_id, rssi_dbm, last_packet_at, packet_freshness_sec, connection_status,
       supports_temp_humidity, external_temp_c, external_humidity_pct, temp_baseline_c,
       temp_gradient_c_per_min, shock_peak_g, missing_packet_streak, source_mode
-    ) VALUES (?, ?, ?, 0, 0, 1.0, 0.01, NULL, NULL, NULL, 999, 'DISCONNECTED', 0, NULL, NULL, NULL, NULL, 1.0, 0, ?)
+    ) VALUES (?, ?, ?, 0, 0, 0, 0, 0, NULL, NULL, NULL, 999, 'DISCONNECTED', 0, NULL, NULL, NULL, NULL, 0, 0, ?)
   `).run(bleDeviceId, epc, toteId, sourceMode);
 }
 

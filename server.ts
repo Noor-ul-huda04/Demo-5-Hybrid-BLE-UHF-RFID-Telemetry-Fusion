@@ -290,6 +290,32 @@ export function createWarehouseApi(
       return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
     };
     const nextApis = { ...current.gatewayApis, ...(incoming.gatewayApis ?? {}) };
+    nextApis.enabled = typeof nextApis.enabled === 'boolean' ? nextApis.enabled : current.gatewayApis.enabled;
+    const urlFields: Array<[keyof Pick<typeof nextApis, 'rfidLatestUrl' | 'rfidHistoryUrl' | 'bleLatestUrl' | 'bleHistoryUrl'>, string]> = [
+      ['rfidLatestUrl', 'RFID latest URL'],
+      ['rfidHistoryUrl', 'RFID history URL'],
+      ['bleLatestUrl', 'BLE latest URL'],
+      ['bleHistoryUrl', 'BLE history URL'],
+    ];
+    for (const [field, label] of urlFields) {
+      const rawUrl = nextApis[field];
+      if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
+        res.status(400).json({ error: `${label} is required.` });
+        return;
+      }
+      const trimmed = rawUrl.trim();
+      try {
+        const parsed = new URL(trimmed);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+          res.status(400).json({ error: `${label} must start with http:// or https://.` });
+          return;
+        }
+      } catch {
+        res.status(400).json({ error: `${label} must be a valid URL.` });
+        return;
+      }
+      nextApis[field] = trimmed;
+    }
     nextApis.pollIntervalMs = numOr(nextApis.pollIntervalMs, current.gatewayApis.pollIntervalMs, 2000, 60000);
     nextApis.historyPollIntervalMs = numOr(
       nextApis.historyPollIntervalMs,
@@ -352,8 +378,12 @@ export function createWarehouseApi(
       'Saved hardware adapter & threshold configuration',
       session.operatorName ?? 'Admin'
     );
-    broadcastSnapshot(telemetryEngine.getSnapshot());
-    res.json({ ok: true, config: updated });
+    if (updated.operatingMode === 'LIVE_HARDWARE' && updated.gatewayApis.enabled) {
+      await telemetryEngine.syncGatewayAll(false);
+    }
+    const snapshot = telemetryEngine.getSnapshot();
+    broadcastSnapshot(snapshot);
+    res.json({ ok: true, config: updated, snapshot });
   });
 
   app.post('/api/hardware/probe', async (req, res) => {

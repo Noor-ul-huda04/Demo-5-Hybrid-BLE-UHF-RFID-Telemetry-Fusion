@@ -144,21 +144,25 @@ export const InventoryPage: React.FC<{
     return [...ids].sort();
   }, [showToteForm, isLiveForm, snapshot.liveGateway, snapshot.totes, editingTote?.toteId]);
   const movementByTote = new Map(snapshot.monitoring?.movement?.map(({ toteId, state }) => [toteId, state]));
-  const movement = (t: ToteRecord) => {
-    const state = movementByTote.get(t.toteId);
-    if (state === 'MOVING') return 'Moving';
-    if (state === 'STATIONARY') return 'Stationary';
+  const movement = (t: ToteRecord): ReturnType<typeof getLiveToteMotion> => {
     if (isLive) {
-      const reading = getLiveToteMotion(snapshot, t.bleDeviceId);
-      return state === 'UNCLEAR' && reading === 'Stationary' ? 'Checking movement' : reading;
+      return getLiveToteMotion(snapshot, t.bleDeviceId);
     }
-    return 'Checking movement';
+    const state = movementByTote.get(t.toteId);
+    if (state === 'MOVING') return { status: 'Moving' };
+    if (state === 'STATIONARY') return { status: 'Stationary' };
+    return { status: 'Checking movement' };
   };
   const locationLabel = (tote: ToteRecord) => isLive && !displayId(tote) && !tote.lastVerifiedCrossingAt
     ? 'Unknown'
     : LOCATION_LABELS[tote.currentLocation];
-  const movingCount = registeredTotes.filter((tote) => movement(tote) === 'Moving').length;
-  const stationaryCount = registeredTotes.filter((tote) => movement(tote) === 'Stationary').length;
+  const toteMotion = new Map(visibleTotes.map((tote) => [tote.toteId, movement(tote)]));
+  const getMotion = (tote: ToteRecord) => toteMotion.get(tote.toteId) ?? movement(tote);
+  const movingCount = registeredTotes.filter((tote) => getMotion(tote).status === 'Moving').length;
+  const stationaryCount = registeredTotes.filter((tote) => getMotion(tote).status === 'Stationary').length;
+  const detailMotion = isLive && detailTote
+    ? getMotion(snapshot.totes.find((tote) => tote.toteId === detailTote.toteId) ?? detailTote)
+    : null;
   const dockLocations = [LOCATION_LABELS.DOCK_STAGING, LOCATION_LABELS.PORTAL_TRANSIT];
   const dockCount = registeredTotes.filter((tote) => dockLocations.includes(locationLabel(tote))).length;
   const rackCount = registeredTotes.filter((tote) => locationLabel(tote) === LOCATION_LABELS.STEEL_RACK_2_5M).length;
@@ -401,7 +405,7 @@ export const InventoryPage: React.FC<{
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filtered.map((item) => {
-                const status = movement(item);
+                const { status, detail } = getMotion(item);
                 const isMoving = status === 'Moving';
                 const timestamps = toteEpcs(item).flatMap((epc) => {
                   const timestamp = readingTimes.get(epc);
@@ -442,14 +446,15 @@ export const InventoryPage: React.FC<{
                     <td className="py-2.5 px-3 whitespace-nowrap">
                       <span
                         className={`inline-flex items-center gap-1.5 font-medium ${
-                          isMoving ? 'text-emerald-700' : 'text-amber-700'
+                          isMoving ? 'text-emerald-700' : status === 'Stationary' ? 'text-slate-700' : 'text-amber-700'
                         }`}
                       >
                         <span
-                          className={`w-2 h-2 rounded-full ${isMoving ? 'bg-emerald-600' : 'bg-slate-500'}`}
+                          className={`w-2 h-2 rounded-full ${isMoving ? 'bg-emerald-600' : status === 'Stationary' ? 'bg-slate-500' : 'bg-amber-500'}`}
                         />
                         {status}
                       </span>
+                      {detail && <div className="mt-0.5 max-w-40 whitespace-normal text-caption text-slate-600">{detail}</div>}
                     </td>
                     <td className="py-2.5 px-3 text-slate-700 whitespace-nowrap">
                       {locationLabel(item)}
@@ -682,7 +687,8 @@ export const InventoryPage: React.FC<{
               </div>}
               <div>
                 <div className="text-slate-500">BLE Sensor</div>
-                <div className="text-slate-900">{detailTote.bleDeviceId || 'Unpaired'}</div>
+                <div className="break-all text-slate-900">{detailTote.bleDeviceId || 'Unpaired'}</div>
+                {detailMotion && <p className="mt-1 text-caption text-slate-600">{detailMotion.status}{detailMotion.detail && ` · ${detailMotion.detail}`}</p>}
               </div>
               <div>
                 <div className="text-slate-500">Crossings / Strays</div>

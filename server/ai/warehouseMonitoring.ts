@@ -13,7 +13,7 @@ export function recordTemperatureSample(sourceMode: SourceTag, beaconId: string,
 }
 
 export function recordMotionSample(sourceMode: SourceTag, beaconId: string, timestamp: string, energy: number | null): void {
-  recordSensorSample('motion_samples', 'motion_energy', 2_000, sourceMode, beaconId, timestamp, energy);
+  recordSensorSample('motion_samples', 'motion_energy', 0, sourceMode, beaconId, timestamp, energy);
 }
 
 function recordSensorSample(
@@ -23,7 +23,7 @@ function recordSensorSample(
   const measuredAt = Date.parse(timestamp);
   if (value === null || !Number.isFinite(value) || !Number.isFinite(measuredAt)) return;
   const now = Date.now();
-  if (measuredAt < now - 60 * MINUTE_MS || measuredAt > now) return;
+  if (measuredAt < now - 60 * MINUTE_MS || measuredAt > now + 30_000) return;
   const sampleTime = new Date(measuredAt).toISOString();
   const sampleStart = new Date(measuredAt - intervalMs).toISOString();
   db.prepare(`
@@ -85,7 +85,7 @@ function analyzeToteMotion(params: {
   const sampleRows = db.prepare(`
     SELECT ble_device_id, timestamp, motion_energy FROM motion_samples
     WHERE source_mode = ? AND timestamp BETWEEN ? AND ? ORDER BY timestamp ASC
-  `).all(sourceMode, new Date(now - 5 * MINUTE_MS).toISOString(), new Date(now).toISOString()) as Array<{
+  `).all(sourceMode, new Date(now - 5 * MINUTE_MS).toISOString(), new Date(now + 30_000).toISOString()) as Array<{
     ble_device_id: string; timestamp: string; motion_energy: number;
   }>;
   const byBeacon = new Map<string, typeof sampleRows>();
@@ -107,15 +107,20 @@ function analyzeToteMotion(params: {
   return beacons.flatMap((beacon) => {
     const tote = registered.get(beacon.toteId);
     if (!tote || tote.bleDeviceId !== beacon.bleDeviceId) return [];
+    if (beacon.hasImu === false) {
+      return [{ toteId: tote.toteId, state: 'UNCLEAR' as const }];
+    }
     const samples = byBeacon.get(beacon.bleDeviceId) ?? [];
     const latest = samples.at(-1);
+    const latestAgeMs = latest ? Math.max(0, now - Date.parse(latest.timestamp)) : Infinity;
     if (!latest || beacon.connectionStatus !== 'CONNECTED' ||
-        now - Date.parse(latest.timestamp) > config.systemSettings.bleStaleThresholdSec * 1000) {
+        latestAgeMs > config.systemSettings.bleStaleThresholdSec * 1000) {
       return [{ toteId: tote.toteId, state: 'UNCLEAR' as const }];
     }
     const recent = samples.filter((sample) => now - Date.parse(sample.timestamp) <= 15_000);
+    const settlingWindow = recent.slice(-2);
     const state = latest.motion_energy > 0.14 ? 'MOVING' as const
-      : recent.length >= 2 && recent.every((sample) => sample.motion_energy <= 0.14) && recentTags.has(tote.toteId)
+      : settlingWindow.every((sample) => sample.motion_energy <= 0.14)
         ? 'STATIONARY' as const : 'UNCLEAR' as const;
     const baseline = samples.filter((sample) => Date.parse(latest.timestamp) - Date.parse(sample.timestamp) > 15_000);
     if (baseline.length >= 6 && beacon.shockPeakG < config.systemSettings.shockThresholdG) {

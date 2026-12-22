@@ -121,6 +121,8 @@ export interface BleBeaconState {
   gatewayId: GatewayId | null;
   rssiDbm: number | null;
   lastPacketAt: string | null;
+  lastMotionAt?: string | null;
+  lastMotionEnergy?: number | null;
   packetFreshnessSec: number;
   connectionStatus: 'CONNECTED' | 'STALE' | 'MISSING' | 'DISCONNECTED';
   supportsTempHumidity: boolean;

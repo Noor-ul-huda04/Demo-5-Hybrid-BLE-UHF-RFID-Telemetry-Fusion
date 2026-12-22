@@ -457,7 +457,7 @@ function AppShell() {
 
   const handleSaveConfig = async (config: HardwareConfig) => {
     await postJson('/api/hardware/config', config, 'PUT');
-    await fetchSnapshot();
+    await fetchSnapshot(pollsForUpdates ? snapshot?.operatingMode : undefined);
   };
 
   const handleProbeHardware = async () => {

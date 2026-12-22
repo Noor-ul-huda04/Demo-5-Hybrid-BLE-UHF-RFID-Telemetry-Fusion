@@ -65,26 +65,69 @@ export function gatewayObservedBleIds(gateway: LiveGatewaySnapshot): Set<string>
   return new Set(gateway.bleLatest.beacons.map(({ dmac }) => dmac));
 }
 
-export function getLiveToteMotion(snapshot: DashboardSnapshot, bleDeviceId: string) {
-  if (!bleDeviceId) return 'Beacon unpaired';
+export function getLiveToteMotion(snapshot: DashboardSnapshot, bleDeviceId: string): { status: string; detail?: string } {
+  const targetId = bleDeviceId.trim().toUpperCase();
+  if (!targetId) return { status: 'Beacon unpaired' };
+
   const { liveGateway, systemStatus, generatedAt } = snapshot;
-  if (!liveGateway.endpoints.some((endpoint) => endpoint.key === 'ble_latest' && endpoint.ok)) {
-    return systemStatus === 'OFFLINE' ? 'BLE unavailable' : 'Waiting for BLE';
+  const packets = liveGateway.bleLatest.beacons.filter(({ dmac }) => dmac.trim().toUpperCase() === targetId);
+  const persisted = snapshot.bleBeacons.find((beacon) => beacon.bleDeviceId.trim().toUpperCase() === targetId);
+  const hasFeed = liveGateway.endpoints.some(({ key, ok }) => (key === 'ble_latest' || key === 'ble_history') && ok);
+  if (!packets.length && !persisted?.lastPacketAt && !persisted?.lastMotionAt) {
+    return hasFeed
+      ? { status: 'Beacon not seen', detail: 'Check the paired BLE ID' }
+      : { status: systemStatus === 'OFFLINE' ? 'BLE unavailable' : 'Waiting for BLE' };
   }
-  const packets = liveGateway.bleLatest.beacons.filter(({ dmac }) => dmac.toUpperCase() === bleDeviceId.toUpperCase());
-  if (!packets.length) return 'Beacon not seen';
-  const motionPackets = packets.filter((packet): packet is typeof packet & { motionEnergy: number } =>
-    packet.hasImu && packet.motionEnergy !== null && Number.isFinite(packet.motionEnergy),
-  );
-  if (!motionPackets.length) return 'No motion data';
+
   const asOf = Date.parse(generatedAt);
-  const maxAge = snapshot.hardwareConfig.systemSettings.bleStaleThresholdSec * 1000;
-  const latest = motionPackets.reduce((mostRecent, packet) =>
-    !Number.isFinite(Date.parse(mostRecent.time)) || Date.parse(packet.time) > Date.parse(mostRecent.time) ? packet : mostRecent,
-  );
-  const age = asOf - Date.parse(latest.time);
-  if (!Number.isFinite(age) || age < 0 || age > maxAge) return 'Motion reading stale';
-  return latest.motionEnergy > 0.14 ? 'Moving' : 'Stationary';
+  const maxFutureSkewMs = 30_000;
+  const { bleStaleThresholdSec, bleMissingThresholdSec } = snapshot.hardwareConfig.systemSettings;
+  const motion = packets.flatMap(({ hasImu, motionEnergy, time }) =>
+    hasImu && motionEnergy !== null && Number.isFinite(motionEnergy)
+      ? [{ energy: motionEnergy, time: Date.parse(time) }] : []);
+  // Use the timestamped IMU sample independently of the beacon's latest advertisement.
+  // Older snapshots stored the sample value on the beacon itself.
+  const savedEnergy = persisted?.lastMotionEnergy === undefined && persisted?.hasImu === true
+    ? persisted.motionEnergy : persisted?.lastMotionEnergy;
+  const savedTime = persisted?.lastMotionAt === undefined && persisted?.hasImu === true
+    ? persisted.lastPacketAt : persisted?.lastMotionAt;
+  if (typeof savedEnergy === 'number' && Number.isFinite(savedEnergy) && savedTime) {
+    motion.push({ energy: savedEnergy, time: Date.parse(savedTime) });
+  }
+
+  if (!Number.isFinite(asOf)) return { status: 'Waiting for BLE' };
+  const latest = motion.reduce<(typeof motion)[number] | undefined>((best, sample) =>
+    Number.isFinite(sample.time) && sample.time <= asOf + maxFutureSkewMs && (!best || sample.time > best.time)
+      ? sample : best, undefined);
+
+  if (latest) {
+    const age = Math.max(0, (asOf - latest.time) / 1000);
+    if (age > bleStaleThresholdSec) {
+      return { status: 'Motion reading stale', detail: `Last motion sample ${formatBleAge(age)} ago · ${bleStaleThresholdSec}s limit` };
+    }
+    return { status: latest.energy > 0.14 ? 'Moving' : 'Stationary' };
+  }
+
+  const seenTimes = [...packets.map(({ time }) => Date.parse(time)), Date.parse(persisted?.lastPacketAt ?? '')]
+    .filter(Number.isFinite);
+  if (motion.some(({ time }) => time > asOf + maxFutureSkewMs) ||
+      (seenTimes.length > 0 && seenTimes.every((time) => time > asOf + maxFutureSkewMs))) {
+    return { status: 'Check beacon clock', detail: 'Reading time is ahead of DockSense' };
+  }
+
+  const lastSeen = Math.max(...seenTimes.filter((time) => time <= asOf + maxFutureSkewMs));
+  if (!Number.isFinite(lastSeen)) return { status: 'Beacon not seen', detail: 'No readable packet timestamp' };
+  const age = Math.max(0, (asOf - lastSeen) / 1000);
+  return age > bleMissingThresholdSec
+    ? { status: 'Beacon not seen', detail: `Last seen ${formatBleAge(age)} ago` }
+    : { status: 'No motion data', detail: 'Beacon seen without an X, Y, Z reading' };
+}
+
+function formatBleAge(seconds: number): string {
+  if (seconds < 60) return `${Math.floor(seconds)}s`;
+  if (seconds < 3600) return `${Math.floor(seconds / 60)}m`;
+  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h`;
+  return `${Math.floor(seconds / 86400)}d`;
 }
 
 export function getCurrentRfidReads(snapshot: DashboardSnapshot) {

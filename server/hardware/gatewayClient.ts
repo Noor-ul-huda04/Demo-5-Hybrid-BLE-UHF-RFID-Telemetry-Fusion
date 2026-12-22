@@ -38,6 +38,11 @@ interface RawBleObj {
   data1?: string;
   vbatt?: number;
   temp?: number;
+  humidity?: number;
+  x0?: number;
+  y0?: number;
+  z0?: number;
+  alarm?: number;
   advCnt?: number;
   secCnt?: number;
   uuid?: string;
@@ -46,6 +51,30 @@ interface RawBleObj {
   refpower?: number;
   nid?: string;
   sid?: string;
+}
+
+function readFiniteNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function computeAccelMetrics(rawX: number, rawY: number, rawZ: number): {
+  accelX: number;
+  accelY: number;
+  accelZ: number;
+  magG: number;
+  motionEnergy: number;
+} {
+  const accelX = Number((rawX / 1000).toFixed(3));
+  const accelY = Number((rawY / 1000).toFixed(3));
+  const accelZ = Number((rawZ / 1000).toFixed(3));
+  const mag = Math.sqrt(accelX ** 2 + accelY ** 2 + accelZ ** 2);
+  return {
+    accelX,
+    accelY,
+    accelZ,
+    magG: Number(mag.toFixed(3)),
+    motionEnergy: Number(Math.abs(mag - 1.0).toFixed(3)),
+  };
 }
 
 function mapAntToId(ant: number | null): AntennaId | null {
@@ -154,12 +183,12 @@ export function decodeKSensorPayload(hexRaw: string): {
     pos += 4;
   }
   if ((mask & 0x0008) !== 0 && pos + 12 <= payload.length) {
-    accelX = Number((readI16(pos) / 1000).toFixed(3));
-    accelY = Number((readI16(pos + 4) / 1000).toFixed(3));
-    accelZ = Number((readI16(pos + 8) / 1000).toFixed(3));
-    const mag = Math.sqrt(accelX ** 2 + accelY ** 2 + accelZ ** 2);
-    magG = Number(mag.toFixed(3));
-    motionEnergy = Number(Math.abs(mag - 1.0).toFixed(3));
+    const accel = computeAccelMetrics(readI16(pos), readI16(pos + 4), readI16(pos + 8));
+    accelX = accel.accelX;
+    accelY = accel.accelY;
+    accelZ = accel.accelZ;
+    magG = accel.magG;
+    motionEnergy = accel.motionEnergy;
     pos += 12;
   }
 
@@ -235,6 +264,49 @@ function normalizeBleObject(o: RawBleObj, gmac: string, receivedAt: string): Liv
       rawDataHex,
       hasImu,
       hasTemp: ksensor.tempC !== null,
+    };
+  }
+
+  const x0 = readFiniteNumber(o.x0);
+  const y0 = readFiniteNumber(o.y0);
+  const z0 = readFiniteNumber(o.z0);
+  const hasJsonAccel = x0 !== null && y0 !== null && z0 !== null;
+  if (frameType === 1 || hasJsonAccel) {
+    const vbattMv = readFiniteNumber(o.vbatt);
+    const tempRaw = readFiniteNumber(o.temp);
+    const humidityRaw = readFiniteNumber(o.humidity);
+    const tempC = tempRaw !== null ? Number(tempRaw.toFixed(2)) : null;
+    const humidityPct = humidityRaw !== null ? Number(humidityRaw.toFixed(2)) : null;
+    const accel = hasJsonAccel ? computeAccelMetrics(x0, y0, z0) : null;
+    return {
+      dmac,
+      frameType,
+      frameKind: 'KSENSOR_IMU',
+      frameLabel: accel ? 'KSensor IMU + Env' : 'KSensor Temp/Batt',
+      rssiDbm,
+      time: ts.iso,
+      rawTime: ts.raw,
+      receivedAt,
+      gmac,
+      vbattMv,
+      tempC,
+      humidityPct,
+      accelX: accel?.accelX ?? null,
+      accelY: accel?.accelY ?? null,
+      accelZ: accel?.accelZ ?? null,
+      magG: accel?.magG ?? null,
+      motionEnergy: accel?.motionEnergy ?? null,
+      uuid: null,
+      majorId: null,
+      minorId: null,
+      refPower: null,
+      nid: null,
+      sid: null,
+      advCnt: readFiniteNumber(o.advCnt),
+      secCnt: readFiniteNumber(o.secCnt),
+      rawDataHex,
+      hasImu: Boolean(accel),
+      hasTemp: tempC !== null,
     };
   }
 
