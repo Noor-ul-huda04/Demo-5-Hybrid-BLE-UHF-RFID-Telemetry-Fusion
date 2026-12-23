@@ -160,7 +160,10 @@ function AppShell() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [wsConnected, setWsConnected] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
-  const [switchingMode, setSwitchingMode] = useState(false);
+  const [switchingToMode, setSwitchingToMode] = useState<OperatingMode | null>(null);
+  const switchingMode = switchingToMode !== null;
+  const modeSwitchInFlight = useRef(false);
+  const snapshotRequest = useRef<AbortController | null>(null);
   const [refreshingLive, setRefreshingLive] = useState(false);
   const dashboardReady = snapshot !== null;
   const pollsForUpdates = snapshot?.updateTransport === 'polling';
@@ -224,23 +227,31 @@ function AppShell() {
   }, [signInOpen, mobileMenuOpen]);
 
   const fetchSnapshot = useCallback(async (modeOverride?: OperatingMode) => {
+    if (modeSwitchInFlight.current || (snapshotRequest.current && !snapshotRequest.current.signal.aborted)) return;
+    const controller = new AbortController();
+    snapshotRequest.current = controller;
     try {
       const url = modeOverride ? `/api/snapshot?mode=${encodeURIComponent(modeOverride)}` : '/api/snapshot';
-      const res = await fetch(url);
+      const res = await fetch(url, { signal: controller.signal });
       if (!res.ok) {
         const body = (await res.json().catch(() => null)) as { error?: string } | null;
         throw new Error(body?.error || `HTTP ${res.status}`);
       }
       const data = (await res.json()) as DashboardSnapshot;
+      if (controller.signal.aborted) return;
       applySnapshot(data);
       setErrorBanner(null);
     } catch (err) {
+      if (controller.signal.aborted) return;
       setErrorBanner(err instanceof Error ? err.message : 'Failed to load telemetry snapshot');
+    } finally {
+      if (snapshotRequest.current === controller) snapshotRequest.current = null;
     }
   }, [applySnapshot]);
 
   useEffect(() => {
     void fetchSnapshot();
+    return () => snapshotRequest.current?.abort();
   }, [fetchSnapshot]);
 
   useEffect(() => {
@@ -354,14 +365,21 @@ function AppShell() {
   };
 
   const handleSwitchMode = async (mode: OperatingMode) => {
-    setSwitchingMode(true);
+    if (modeSwitchInFlight.current || snapshot?.operatingMode === mode) return;
+    modeSwitchInFlight.current = true;
+    snapshotRequest.current?.abort();
+    setSwitchingToMode(mode);
+    let refreshAfterSwitch = false;
     try {
-      await postJson('/api/mode', { operatingMode: mode });
+      const result = await postJson('/api/mode', { operatingMode: mode });
+      refreshAfterSwitch = result.snapshot?.updateTransport === 'polling';
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : 'Unable to switch operating mode');
     } finally {
-      setSwitchingMode(false);
+      modeSwitchInFlight.current = false;
+      setSwitchingToMode(null);
     }
+    if (refreshAfterSwitch) void fetchSnapshot(mode);
   };
 
   const handleRefreshLive = async () => {
@@ -655,7 +673,7 @@ function AppShell() {
               className={`size-2 rounded-full ${wsConnected ? 'bg-emerald-600' : 'bg-chart-review'}`}
             />
           </div>
-          <div role="group" aria-label="Data mode" className="warehouse-toggle-group grid grid-cols-2 text-xs">
+          <div role="group" aria-label="Data mode" aria-busy={switchingMode} className="warehouse-toggle-group grid grid-cols-2 text-xs">
             <button
               type="button"
               disabled={switchingMode}
@@ -664,7 +682,7 @@ function AppShell() {
               className="warehouse-toggle-option"
               data-tone="green"
             >
-              Live
+              {switchingToMode === 'LIVE_HARDWARE' ? 'Switching…' : 'Live'}
             </button>
             <button
               type="button"
@@ -674,7 +692,7 @@ function AppShell() {
               className="warehouse-toggle-option"
               data-tone="accent"
             >
-              Demo
+              {switchingToMode === 'SIMULATION' ? 'Switching…' : 'Demo'}
             </button>
           </div>
           <div className="flex items-center justify-between text-caption">

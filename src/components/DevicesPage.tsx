@@ -182,11 +182,11 @@ export const DevicesPage: React.FC<{
 
         {/* Right: 3D Portal Topology */}
         <div className="2xl:col-span-4 min-w-0 warehouse-panel warehouse-card flex flex-col justify-between gap-4">
-          <h2 className="warehouse-section-title">Dock-door topology</h2>
+          <h2 className="warehouse-section-title">{isLive ? 'Live hardware layout' : 'Dock-door topology'}</h2>
           <div className="flex-1">
             <Warehouse3DScene
               key={snapshot.operatingMode}
-              schematicOnly={isLive}
+              liveLayout={isLive}
               showTopologyLabels={true}
               cartProgressPct={isLive ? undefined : snapshot.simulationState?.activeCartProgressPct}
               rfidActive={isLive ? Boolean(rfidEp?.ok && rfidEp.serviceStatus === 'CONNECTED') : true}

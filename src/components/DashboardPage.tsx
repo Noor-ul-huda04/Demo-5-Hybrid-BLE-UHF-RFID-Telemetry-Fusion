@@ -228,7 +228,7 @@ export const DashboardPage: React.FC<{
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="warehouse-section-title">
-                Dock-door portal <span className="font-normal text-slate-500">· Real-time</span>
+                {isLive ? 'Live hardware layout' : 'Dock-door portal'}
               </h2>
               {isLive && (
                 <div className="text-caption text-slate-500 mt-0.5">
@@ -241,7 +241,7 @@ export const DashboardPage: React.FC<{
               onClick={() => onNavigate('devices')}
               className="warehouse-secondary shrink-0"
             >
-              View portal
+              {isLive ? 'View topology' : 'View portal'}
             </button>
           </div>
 
@@ -249,7 +249,7 @@ export const DashboardPage: React.FC<{
             <div className="min-w-0">
               <Warehouse3DScene
                 key={snapshot.operatingMode}
-                schematicOnly={isLive}
+                liveLayout={isLive}
                 cartProgressPct={isLive ? undefined : simulationState?.activeCartProgressPct}
                 rfidActive={rfidOnline}
                 irActive={irOnline}
@@ -304,7 +304,7 @@ export const DashboardPage: React.FC<{
                   </span>
                 </button>
 
-                <div className="flex items-center justify-between gap-2 px-1 py-2.5">
+                {!isLive && <div className="flex items-center justify-between gap-2 px-1 py-2.5">
                   <div className="flex items-center gap-2 text-xs font-medium text-slate-800">
                     <span className={`w-2 h-2 rounded-full ${irOnline ? 'bg-emerald-600' : 'bg-slate-400'}`} />
                     <span>IR Gate</span>
@@ -314,9 +314,9 @@ export const DashboardPage: React.FC<{
                       irOnline ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'
                     }`}
                   >
-                    {irOnline ? 'Online' : isLive ? 'Standby' : 'Fault'}
+                    {irOnline ? 'Online' : 'Fault'}
                   </span>
-                </div>
+                </div>}
 
                 <div className="flex items-center justify-between gap-2 px-1 py-2.5">
                   <div className="flex items-center gap-2 text-xs font-medium text-slate-800">

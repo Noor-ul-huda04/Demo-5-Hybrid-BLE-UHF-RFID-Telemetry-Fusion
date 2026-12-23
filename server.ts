@@ -178,9 +178,10 @@ export function createWarehouseApi(
       res.status(400).json({ error: 'operatingMode must be SIMULATION or LIVE_HARDWARE' });
       return;
     }
-    await telemetryEngine.switchOperatingMode(mode);
-    logOperatorAction('SWITCH_MODE', mode, `Mode switched by ${session.operatorName ?? session.operatorId}`, session.operatorName ?? 'Operator');
-    res.json({ ok: true, snapshot: telemetryEngine.getSnapshot() });
+    telemetryEngine.switchOperatingMode(mode, session.operatorName ?? session.operatorId ?? 'Operator');
+    const snapshot = telemetryEngine.getSnapshot();
+    res.json({ ok: true, snapshot });
+    broadcastSnapshot(snapshot);
   });
 
   // Demo simulation controls (Operator+)

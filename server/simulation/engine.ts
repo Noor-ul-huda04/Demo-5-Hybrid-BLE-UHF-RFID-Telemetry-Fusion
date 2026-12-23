@@ -122,7 +122,7 @@ export class TelemetryEngine {
     if (!this.usesRequestPolling) return;
     let cfg = getHardwareConfig();
     if (requestedMode && requestedMode !== cfg.operatingMode) {
-      await this.switchOperatingMode(requestedMode);
+      this.switchOperatingMode(requestedMode);
       cfg = getHardwareConfig();
     }
     const now = Date.now();
@@ -136,7 +136,14 @@ export class TelemetryEngine {
     if (!cfg.gatewayApis?.enabled) return;
     const latestDue = now - this.lastLatestPollAtMs >= cfg.gatewayApis.pollIntervalMs;
     const historyDue = now - this.lastHistoryPollAtMs >= cfg.gatewayApis.historyPollIntervalMs;
-    if (historyDue) {
+    // Publish the first latest readings without waiting for the larger history responses.
+    if (this.lastLatestPollAtMs === 0 && !this.isSyncingLatest) {
+      this.lastLatestPollAtMs = now;
+      await this.syncGatewayLatest();
+    } else if (this.lastHistoryPollAtMs === 0 && !this.isSyncingHistory) {
+      this.lastHistoryPollAtMs = now;
+      await this.syncGatewayHistory(true);
+    } else if (historyDue) {
       await this.syncGatewayAll();
     } else if (latestDue && !this.isSyncingLatest) {
       this.lastLatestPollAtMs = now;
@@ -174,8 +181,9 @@ export class TelemetryEngine {
           void this.syncGatewayLatest();
         }
         if (now - this.lastHistoryPollAtMs >= historyInterval) {
+          const initial = this.lastHistoryPollAtMs === 0;
           this.lastHistoryPollAtMs = now;
-          void this.syncGatewayHistory();
+          void this.syncGatewayHistory(initial);
         }
       }, 1000);
     }
@@ -277,7 +285,7 @@ export class TelemetryEngine {
     }
   }
 
-  async syncGatewayHistory(): Promise<void> {
+  async syncGatewayHistory(initial = false): Promise<void> {
     if (this.isSyncingHistory) return;
     this.isSyncingHistory = true;
     try {
@@ -286,7 +294,7 @@ export class TelemetryEngine {
       const history = await apertureGatewayClient.fetchHistory(cfg.gatewayApis);
       if (getHardwareConfig().operatingMode === 'LIVE_HARDWARE' && (history.rfidOk || history.bleOk)) {
         this.processLiveGatewayBatch({
-          rfidRecords: history.rfidHistoryRecords.slice(0, 80),
+          rfidRecords: history.rfidHistoryRecords.slice(0, initial ? 120 : 80),
           bleBeacons: history.bleHistoryBeacons,
           rfidOk: history.rfidOk,
           bleOk: history.bleOk,
@@ -1361,44 +1369,51 @@ export class TelemetryEngine {
     return snapshot;
   }
 
-  async switchOperatingMode(mode: 'SIMULATION' | 'LIVE_HARDWARE'): Promise<void> {
+  switchOperatingMode(mode: 'SIMULATION' | 'LIVE_HARDWARE', operatorName = 'Operator'): void {
     const cfg = getHardwareConfig();
+    if (cfg.operatingMode === mode) return;
+    const isLive = mode === 'LIVE_HARDWARE';
     cfg.operatingMode = mode;
-    if (mode === 'LIVE_HARDWARE' && this.usesRequestPolling && cfg.gatewayApis && !cfg.gatewayApis.enabled) {
+    if (isLive && this.usesRequestPolling && cfg.gatewayApis && !cfg.gatewayApis.enabled) {
       cfg.gatewayApis = { ...cfg.gatewayApis, enabled: true };
     }
-    saveHardwareConfig(cfg);
 
-    if (mode === 'LIVE_HARDWARE') {
-      this.simState.running = false;
-      db.prepare(`
-        UPDATE hardware_devices
-        SET status = 'DISCONNECTED', data_freshness_sec = NULL, last_error = 'Polling live Aperture Gateway APIs...',
-            last_heartbeat_at = CASE WHEN source_mode = 'SIMULATED' THEN NULL ELSE last_heartbeat_at END,
-            packet_count = CASE WHEN source_mode = 'SIMULATED' THEN 0 ELSE packet_count END,
-            source_mode = 'LIVE_HARDWARE'
-        WHERE device_id != 'EDGE-PC-01'
-      `).run();
-      logSystemEvent('INFO', 'ModeSwitch', 'Switched to LIVE mode — syncing Aperture Gateway UHF RFID + BLE APIs');
-      await this.syncGatewayAll(true);
-    } else {
-      seedInitialInventory();
-      this.simState.running = true;
-      const simPredCount = (
-        db.prepare("SELECT COUNT(*) as c FROM fusion_predictions WHERE source_mode = 'SIMULATED'").get() as {
-          c: number;
-        }
-      ).c;
-      if (simPredCount === 0) {
-        this.bootstrapRealisticHistory();
+    // Commit the mode, device state, and Demo heartbeat together. Individual
+    // heartbeat writes would otherwise each wait for a SQLite disk sync.
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      saveHardwareConfig(cfg);
+      if (isLive) {
+        db.prepare(`
+          UPDATE hardware_devices
+          SET status = 'DISCONNECTED', data_freshness_sec = NULL, last_error = 'Polling live Aperture Gateway APIs...',
+              last_heartbeat_at = CASE WHEN source_mode = 'SIMULATED' THEN NULL ELSE last_heartbeat_at END,
+              packet_count = CASE WHEN source_mode = 'SIMULATED' THEN 0 ELSE packet_count END,
+              source_mode = 'LIVE_HARDWARE'
+          WHERE device_id != 'EDGE-PC-01'
+        `).run();
+        logSystemEvent('INFO', 'ModeSwitch', 'Switched to Live mode. Waiting for the next gateway update.');
       } else {
-        this.updateSimulatedBleHeartbeat();
+        seedInitialInventory();
+        if (!db.prepare("SELECT 1 FROM fusion_predictions WHERE source_mode = 'SIMULATED' LIMIT 1").get()) {
+          this.bootstrapRealisticHistory();
+        } else {
+          this.updateSimulatedBleHeartbeat();
+        }
+        logSystemEvent('INFO', 'ModeSwitch', 'Switched to Demo mode.');
       }
-      logSystemEvent('INFO', 'ModeSwitch', 'Switched to DEMO mode');
+      logOperatorAction('SWITCH_MODE', mode, `Operating mode switched to ${mode}`, operatorName);
+      db.exec('COMMIT');
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
     }
 
-    logOperatorAction('SWITCH_MODE', mode, `Operating mode switched to ${mode}`);
-    this.emitSnapshot();
+    this.simState.running = !isLive;
+    if (isLive) {
+      this.lastLatestPollAtMs = 0;
+      this.lastHistoryPollAtMs = 0;
+    }
   }
 
   // Real hardware telemetry ingestion handlers (LIVE_HARDWARE mode)
@@ -1716,7 +1731,7 @@ export class TelemetryEngine {
     const operatorActions = getOperatorActions(40);
     const systemLogs = getSystemLogs(50);
 
-    const storedRfidTotals = activeSource === 'LIVE_HARDWARE'
+    const { reads: totalRfidReads, stray: suspectedFalseReads } = activeSource === 'LIVE_HARDWARE'
       ? db.prepare(`
           SELECT COALESCE(SUM(read_count), 0) AS reads, COALESCE(SUM(stray_reads), 0) AS stray
           FROM (
@@ -1726,33 +1741,16 @@ export class TelemetryEngine {
             GROUP BY timestamp, epc, reader_id, antenna_id
           )
         `).get() as { reads: number; stray: number }
-      : undefined;
-    const totalRfidReads = storedRfidTotals?.reads ?? (
-      db
-        .prepare('SELECT COALESCE(SUM(read_count), 0) as s FROM rfid_observations WHERE source_mode = ?')
-        .get(activeSource) as { s: number }
-    ).s;
-    const verifiedPortalCrossings = (
-      db
-        .prepare(
-          "SELECT COUNT(*) as c FROM fusion_predictions WHERE source_mode = ? AND predicted_class = 'GENUINE_CROSSING' AND disposition = 'ACCEPTED'"
-        )
-        .get(activeSource) as {
-        c: number;
-      }
-    ).c;
-    const rejectedRfidEvents = (
-      db
-        .prepare(
-          "SELECT COUNT(*) as c FROM fusion_predictions WHERE source_mode = ? AND predicted_class = 'STATIONARY_STRAY'"
-        )
-        .get(activeSource) as { c: number }
-    ).c;
-    const suspectedFalseReads = storedRfidTotals?.stray ?? (
-      db
-        .prepare('SELECT COUNT(*) as c FROM rfid_observations WHERE source_mode = ? AND is_suspected_stray = 1')
-        .get(activeSource) as { c: number }
-    ).c;
+      : db.prepare(`
+          SELECT COALESCE(SUM(read_count), 0) AS reads, COALESCE(SUM(is_suspected_stray = 1), 0) AS stray
+          FROM rfid_observations WHERE source_mode = ?
+        `).get(activeSource) as { reads: number; stray: number };
+    const { accepted: verifiedPortalCrossings, stray: rejectedRfidEvents } = db.prepare(`
+      SELECT
+        COALESCE(SUM(predicted_class = 'GENUINE_CROSSING' AND disposition = 'ACCEPTED'), 0) AS accepted,
+        COALESCE(SUM(predicted_class = 'STATIONARY_STRAY'), 0) AS stray
+      FROM fusion_predictions WHERE source_mode = ?
+    `).get(activeSource) as { accepted: number; stray: number };
     const activeAnomalies = (
       db
         .prepare('SELECT COUNT(*) as c FROM anomalies WHERE source_mode = ? AND acknowledged = 0')
