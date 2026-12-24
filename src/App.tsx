@@ -14,6 +14,7 @@ import {
   Warehouse,
   X,
 } from 'lucide-react';
+import APP_LOGO_URL from './assets/warehouse-logo.png?inline';
 import { AlertsPage, type AlertAcknowledgement, type AlertFeedback } from './components/AlertsPage.tsx';
 import { AnalyticsPage } from './components/AnalyticsPage.tsx';
 import { DashboardPage, type NavSection } from './components/DashboardPage.tsx';
@@ -57,8 +58,7 @@ const NAV_GROUPS: Array<{
     ],
   },
 ];
-const APP_LOGO_URL = '/images/app-logo.png';
-const APP_NAME = 'AI-Enabled DockSense';
+const APP_NAME = 'WMS';
 
 const warehouseBannerUrl = (section: NavSection) => `/images/warehouse-${section}.webp`;
 
@@ -538,7 +538,7 @@ function AppShell() {
       {!signInOpen && (
       <div className="min-h-screen bg-canvas flex items-center justify-center p-6">
         <div className="warehouse-panel px-6 py-5 text-center space-y-2 max-w-sm w-full">
-          <div className="text-sm font-semibold text-slate-900">Loading {APP_NAME}</div>
+          <div className="text-lg font-bold text-slate-900">Loading {APP_NAME}</div>
           <p className="text-xs text-slate-600">
             {errorBanner ? `Connection notice: ${errorBanner}` : 'Connecting to UHF RFID & BLE fusion server...'}
           </p>
@@ -608,7 +608,7 @@ function AppShell() {
         {/* Brand Header */}
         <div className="warehouse-sidebar-brand flex shrink-0 items-center gap-2.5 border-b px-4 py-4">
           <img src={APP_LOGO_URL} width={28} height={28} alt="" className="size-8 shrink-0 rounded-lg ring-1 ring-brand/15" />
-          <p className="min-w-0 flex-1 wrap-break-word text-[0.8125rem] font-semibold leading-tight">{APP_NAME}</p>
+          <p className="min-w-0 flex-1 wrap-break-word text-xl font-bold tracking-tight leading-tight">{APP_NAME}</p>
           <button
             ref={closeNavigationRef}
             type="button"

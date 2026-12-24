@@ -50,7 +50,7 @@ export function LoginPage({
       });
       onSignedIn(session);
     } catch (cause) {
-      setError(cause instanceof TypeError ? 'Could not reach DockSense. Please try again.'
+      setError(cause instanceof TypeError ? 'Could not reach WMS. Please try again.'
         : cause instanceof Error ? cause.message : 'Could not sign in. Please try again.');
     } finally {
       setBusy(false);
@@ -65,7 +65,7 @@ export function LoginPage({
         <div aria-hidden="true" className="absolute inset-0 -z-10 bg-linear-to-r from-slate-950 via-slate-950/80 to-slate-950/35" />
         <div className="flex items-center gap-3 text-white">
           <img src={logoUrl} alt="" width={36} height={36} className="size-9 rounded-xl ring-1 ring-white/25" />
-          <span className="text-sm font-semibold">{appName}</span>
+          <span className="text-2xl font-bold tracking-tight">{appName}</span>
         </div>
         <div className="hidden flex-1 items-center py-12 text-white lg:flex">
           <div className="w-full max-w-xl">
@@ -73,9 +73,9 @@ export function LoginPage({
               Know what crosses the dock
             </h2>
             <p className="mt-4 max-w-sm text-sm text-blue-100">
-              DockSense matches package scans with tote movement to check what passed through the door.
+              WMS matches package scans with tote movement to check what passed through the door.
             </p>
-            <ol aria-label="How DockSense checks a crossing"
+            <ol aria-label="How WMS checks a crossing"
               className="mt-9 grid grid-cols-3 divide-x divide-white/15 rounded-2xl border border-white/20 bg-slate-950/65 p-2 backdrop-blur-sm">
               {crossingSteps.map(({ label, icon: Icon, color }) => (
                 <li key={label} className="grid content-start gap-3 p-2.5 xl:p-4">

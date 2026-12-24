@@ -705,7 +705,7 @@ export function ensureBundledDefaultModelDeployed(): string | null {
   return raw.model_version;
 }
 
-export async function ensureBackendModelTrainedAndDeployed(): Promise<{
+export async function ensureBackendModelTrainedAndDeployed({ useBundledModelOnStartup = false } = {}): Promise<{
   deployedModelVersion: string | null;
   trainedNow: boolean;
 }> {
@@ -724,7 +724,7 @@ export async function ensureBackendModelTrainedAndDeployed(): Promise<{
 
   const validExisting = overview.models.find((m) => {
     try {
-      const safePath = resolveSafeModelPath(path.basename(m.artifactPath));
+      const safePath = resolveSafeModelPath(m.artifactPath);
       return fs.existsSync(safePath);
     } catch {
       return false;
@@ -739,6 +739,10 @@ export async function ensureBackendModelTrainedAndDeployed(): Promise<{
       action: 'DEPLOY',
     });
     return { deployedModelVersion: validExisting.modelVersion, trainedNow: false };
+  }
+
+  if (useBundledModelOnStartup) {
+    return { deployedModelVersion: ensureBundledDefaultModelDeployed(), trainedNow: false };
   }
 
   seedCalibrationDatasetIfNeeded();

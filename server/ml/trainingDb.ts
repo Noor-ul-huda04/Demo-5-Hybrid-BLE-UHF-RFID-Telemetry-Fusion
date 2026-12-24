@@ -49,7 +49,7 @@ export function ensureModelDirectories(): void {
 
 export function resolveSafeModelPath(fileName: string): string {
   ensureModelDirectories();
-  const safeBase = path.basename(fileName);
+  const safeBase = path.win32.basename(fileName);
   const resolved = path.resolve(MODELS_DIR, safeBase);
   if (!resolved.startsWith(MODELS_DIR + path.sep)) {
     throw new Error('Invalid model artifact path');
@@ -59,7 +59,7 @@ export function resolveSafeModelPath(fileName: string): string {
 
 export function resolveSafeDatasetPath(fileName: string): string {
   ensureModelDirectories();
-  const safeBase = path.basename(fileName);
+  const safeBase = path.win32.basename(fileName);
   const resolved = path.resolve(DATASETS_DIR, safeBase);
   if (!resolved.startsWith(DATASETS_DIR + path.sep)) {
     throw new Error('Invalid dataset artifact path');
@@ -1678,7 +1678,7 @@ export function deployModelVersion(params: {
   if (!target) {
     throw new Error(`Model version ${params.modelVersion} not found.`);
   }
-  const safePath = resolveSafeModelPath(path.basename(String(target.artifact_path)));
+  const safePath = resolveSafeModelPath(String(target.artifact_path));
   if (!fs.existsSync(safePath)) {
     throw new Error(`Model artifact file for ${params.modelVersion} is missing on disk.`);
   }
@@ -1771,7 +1771,7 @@ export function getActiveDeployedModelRecord(): {
     .get() as { model_version: string; model_name: string; artifact_path: string } | undefined;
   if (!row) return null;
   try {
-    const safePath = resolveSafeModelPath(path.basename(row.artifact_path));
+    const safePath = resolveSafeModelPath(row.artifact_path);
     if (!fs.existsSync(safePath)) return null;
     return {
       modelVersion: row.model_version,

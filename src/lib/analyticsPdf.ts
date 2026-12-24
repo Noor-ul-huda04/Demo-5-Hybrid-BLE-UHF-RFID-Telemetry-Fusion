@@ -36,7 +36,7 @@ export async function createAnalyticsPdf({
 }) {
   const pdf = await PDFDocument.create();
   pdf.setTitle('Warehouse analytics');
-  pdf.setAuthor('AI-Enabled DockSense');
+  pdf.setAuthor('WMS');
   const [regular, bold] = await Promise.all([
     pdf.embedFont(StandardFonts.Helvetica),
     pdf.embedFont(StandardFonts.HelveticaBold),
@@ -104,7 +104,7 @@ export async function createAnalyticsPdf({
     y -= tableGap;
   }
 
-  drawText('AI-Enabled DockSense', margin, y, 10, bold, blue);
+  drawText('WMS', margin, y, 10, bold, blue);
   y -= 32;
   drawText('Warehouse analytics', margin, y, 26, bold);
   y -= 20;

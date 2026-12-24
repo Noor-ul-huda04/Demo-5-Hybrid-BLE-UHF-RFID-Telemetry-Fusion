@@ -112,7 +112,7 @@ export function getLiveToteMotion(snapshot: DashboardSnapshot, bleDeviceId: stri
     .filter(Number.isFinite);
   if (motion.some(({ time }) => time > asOf + maxFutureSkewMs) ||
       (seenTimes.length > 0 && seenTimes.every((time) => time > asOf + maxFutureSkewMs))) {
-    return { status: 'Check beacon clock', detail: 'Reading time is ahead of DockSense' };
+    return { status: 'Check beacon clock', detail: 'Reading time is ahead of WMS' };
   }
 
   const lastSeen = Math.max(...seenTimes.filter((time) => time <= asOf + maxFutureSkewMs));

@@ -1427,11 +1427,11 @@ export function createWarehouseApi(
   return app;
 }
 
-async function startServer(): Promise<void> {
+export async function startServer({ useBundledModelOnStartup = false } = {}): Promise<void> {
   initSchema();
   initTrainingSchema();
   try {
-    await ensureBackendModelTrainedAndDeployed();
+    await ensureBackendModelTrainedAndDeployed({ useBundledModelOnStartup });
   } catch (err) {
     console.error('Startup GBDT auto-training check failed (falling back safely):', err);
   }
